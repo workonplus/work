@@ -1,8 +1,8 @@
 // FORGETWORK ①-c(요청 4411): '기다리는 것' 순수 계산 — 사용자 결정(12/14): 기한 없는 약속은 말한 날 + 3일, 기한이 있으면 기한 + 하루.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanWaiting, lateFrom, isLate, waitingGroups, waitingLateCount, waitingLine, waitingPatch} from '../app/forget-waiting-model.mjs';
-import {remindChoices, waitingSource} from '../app/forget-waiting-open.js';
+import {cleanWaiting, lateFrom, isLate, waitingGroups, waitingLateCount, waitingLine, waitingPatch, waitingSource} from '../app/forget-waiting-model.mjs';
+import {remindChoices} from '../app/forget-waiting-open.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (n, o = {}) => ({id: U(n), origin: 'telegram', who_name: '가상 위원장', what: `가상 자료 ${n}`, due_day: null, said_day: '2026-12-10', source_ref: `wait:tg:x:${n}`, status: 'waiting', remind_at: null, ...o});
@@ -28,6 +28,8 @@ test('줄 글: 누가 · 무엇, 아래 줄은 지난 날 수 / 기다리는 중
   const [a, b] = cleanWaiting([row(1), row(2, {due_day: '2026-12-20'})]);
   const now = at('2026-12-15T01:00:00Z'); // 12/15 KST
   assert.deepEqual(waitingLine(a, now), {body: '가상 위원장 · 가상 자료 1', meta: '12/10에 말함 · 3일 지남'});
+  assert.equal(waitingLine({...a, room: '가상 방'}, now).meta, '12/10에 말함 · 3일 지남 · 가상 방');
+  assert.match(waitingLine({...b, room: '가상 방'}, now).meta, /까지 기다림 · 가상 방 \d+\/\d+$/);
   assert.deepEqual(waitingLine(b, now), {body: '가상 위원장 · 가상 자료 2', meta: '12/20까지 기다림'});
 });
 
@@ -50,9 +52,10 @@ test('고치는 칸은 status·remind_at·decided_at·updated_at뿐', () => {
   assert.equal(waitingPatch('delete', t), null);
 });
 
-test('출처: 새 줄은 방·날·메시지 번호, 옛 줄은 소식, 번호가 숫자가 아니면 날까지만', () => {
-  assert.deepEqual(waitingSource('wait:tg:r:-100123:2026-12-30:4567'), {room: '-100123', day: '2026-12-30', message: '4567'});
-  assert.equal(waitingSource('wait:tg:r:-100123:2026-12-30:x9').message, '');
+test('출처: 새 줄은 방·날과 텔레그램의 그 메시지 주소, 주소가 없는 방이면 빈 값, 옛 줄은 지난 요약의 소식', () => {
+  assert.deepEqual(waitingSource('wait:tg:r:-100123:2026-12-30:4567'), {room: '-100123', day: '2026-12-30', url: 'https://t.me/c/123/4567'});
+  assert.equal(waitingSource('wait:tg:r:-100123:2026-12-30:x9').url, '');
+  assert.equal(waitingSource('wait:tg:r:-4567:2026-12-30:12').url, '');
   assert.deepEqual(waitingSource(`wait:tg:${'a'.repeat(32)}:1`), {feedRef: `tg:${'a'.repeat(32)}:1`});
   assert.equal(waitingSource('wait:call:x:1'), null);
 });

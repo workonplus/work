@@ -17,9 +17,9 @@ export const CALM_GAP = 350;
 export const AGE_MS = 1000;
 // 화면이 '늦게 와도 되는 재료'를 읽을 때 쓰는 껍데기: rt와 똑같이 쓰되 읽기가 뒷줄(behind)로 간다 — 첫 그림에 필요한 읽기가 그 뒤에 서지 않는다.
 export const laterRuntime = rt => { const shell = Object.create(rt); shell.api = (path, options) => rt.api(path, {...options, behind: true}); return shell; };
-// 지금 미리 여는 중인 화면(없으면 null). 화면 모듈이 처음 읽을 때 '아직 보이지 않는다'를 알고 큰 목록을 덜 받는 데 쓴다(telegram-feed.js).
+// 지금 미리 여는 중인 화면(없으면 null). 화면 모듈이 처음 읽을 때 '아직 보이지 않는다'를 알고 큰 목록을 덜 받는 데 쓴다(openingNow).
 let opening = null;
-export const openingAhead = () => opening;
+const openingAhead = () => opening;
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
 export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null, slow = SLOW_MS, age = AGE_MS, now = () => Date.now()} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];

@@ -3,14 +3,16 @@
 // 운영자 기능(텔레그램·통화)이 없으면 읽지도 그리지도 않는다. 서버·글은 모두 지어낸 것, AI 호출 없음.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {installTgServer,telegramRows,T} from './helpers/tg-room-day-server.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const NOW='2026-12-16T01:00:00Z'; // 한국 12/16 10:00
 const U=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const row=(n,o={})=>({id:U(n),origin:'telegram',who_name:'가상 위원장',what:`가상 자료 ${n} 보내 주기`,due_day:null,said_day:'2026-12-10',source_ref:`wait:tg:x:${n}`,status:'waiting',remind_at:null,created_at:'2026-12-10T01:00:00Z',...o});
-async function open(page,{width=412,features,rows=[row(1),row(2,{due_day:'2026-12-20',who_name:'가상 사무국장'})]}={}){
+async function open(page,{width=412,features,rows=[row(1),row(2,{due_day:'2026-12-20',who_name:'가상 사무국장'})],before=null}={}){
   await page.setViewportSize({width,height:900});
   const state={rows:structuredClone(rows),patches:[],reads:0};
   await openHome(page,{now:NOW,...(features?{features}:{}),beforeLoad:async()=>{
+    await before?.(page);
     await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_waiting_items',r=>{
       const req=r.request();
       if(req.method()==='GET'){state.reads++;return r.fulfill({json:state.rows.filter(x=>x.status==='waiting')});}
@@ -88,4 +90,24 @@ test('운영자 기능(텔레그램·통화)이 없으면 읽지도 그리지도
   await expect(page.locator('#basketView [data-forget-section]')).toBeVisible();
   await expect(group(page)).toHaveCount(0);
   expect(s.reads).toBe(0);
+});
+
+// 요청 5420(2026-12-31 사용자 결정): 원문을 앱에 두지 않는다. 새 줄은 텔레그램의 그 메시지를 바로 열고, 그런 주소가 없는 방이면 누르지 않는 줄에 방·날짜만, 옛 줄은 지난 요약의 그 소식.
+for(const width of [412,1280])test(`${width}px 약속이 나온 자리: 메시지 링크 · 방과 날짜만 · 옛 줄은 지난 요약`,async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const OLD='tg:'+'a'.repeat(32)+':1',asked=[];
+  page.on('request',r=>{if(/app_tg_archive/.test(r.url()))asked.push(r.url());});
+  await open(page,{width,rows:[row(1,{source_ref:'wait:tg:r:-1001234567:2026-12-10:89'}),row(2,{source_ref:'wait:tg:r:-4567:2026-12-10:12'}),row(3,{source_ref:`wait:${OLD}`})],before:async()=>{
+    for(const t of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+t,r=>r.fulfill({json:[]}));
+    await installTgServer(page,{items:telegramRows(),rooms:[{room_key:'-1001234567',room_label:'가상 채널'},{room_key:'-4567',room_label:'가상 작은 방'}]});
+    await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_feed_items'&&u.searchParams.has('source_ref'),r=>r.fulfill({json:[{id:T.a1,room_key:'room-a',day:'2026-10-06'}]}));
+  }});
+  const at=n=>rows(page).filter({hasText:`가상 자료 ${n} `}),link=at(1).locator('a[data-wait-link]');
+  await expect(link).toHaveAttribute('href','https://t.me/c/1234567/89');await expect(link).toHaveAttribute('target','_blank');
+  await expect(at(1).locator('.nbx-meta')).toContainText('12/10에 말함 · 4일 지남 · 가상 채널');
+  await expect(at(2).locator('.nbx-body-btn,[data-nbx-open]')).toHaveCount(0);await expect(at(2).locator('.nbx-meta')).toContainText('가상 작은 방');
+  await at(3).locator('[data-wait-open]').click();
+  await expect(page.locator(`#tgDetail [data-tg-di="${T.a1}"] [data-tg-raw]`)).toBeVisible();
+  await page.goBack();await expect(at(3)).toBeVisible();
+  expect(asked).toEqual([]);expect(errors).toEqual([]);
 });

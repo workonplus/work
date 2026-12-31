@@ -48,6 +48,8 @@ class VoiceLive(
     private var webKnows = false
     /** 위젯으로 왔고 웹2 화면이 준비되기를 기다린다. */
     private var opening = false
+    /** 마이크를 쓰거나 쓰려고 묻는 중(WebMic이 이때는 웹에 마이크를 빌려 주지 않는다). */
+    val busy: Boolean get() = flow != null || asking != null || systemFor != null
     private val openLate = Runnable { if (opening) { opening = false; system(true) } }
     private val stopLate = Runnable { flow?.let { it.finish(VoiceRules.Off.STOP); quiet() } }
     private val readyLate = Runnable { flow?.let { act(if (earOnDevice) VoiceFlow.Next.Swap else it.finish(VoiceRules.Off.ERROR)) } }

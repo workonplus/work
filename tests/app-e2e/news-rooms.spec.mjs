@@ -1,5 +1,5 @@
 // 정한 텔레그램 방 기본 모으기(이슈 5430, 설계 docs/design/news-rooms.md): 뉴스방 글이 [읽을 거리]의 사회운동 글 틀에서 보인다.
-// 줄 이름은 같은 단체가 카탈로그에 있으면 그 이름, 없으면 방 이름. 본문은 내 수집함 사본에서 읽고 글자로만 그린다. AI 요약·시사점 단추 없음.
+// 줄 이름은 같은 단체가 카탈로그에 있으면 그 이름, 없으면 방 이름. 본문은 앱에 없어(요청 5420) 원래 주소만 보인다. AI 요약·시사점 단추 없음.
 // 서버는 흉내 낸다. 글·방·단체는 모두 가상.
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
@@ -13,7 +13,6 @@ const POSTS = [
   row(2, 'tg-22222', '가상 연대방에 올린 글', '2026-10-06T00:40:00Z'),
   row(3, 'hq', '가상 홈페이지 성명', '2026-10-06T00:30:00Z', { url: 'https://union.example.org/s/3' }),
 ];
-const BODY = '첫 문단 가상 본문\n\n<img src=x onerror="window.__x=1"><b>굵게 아님</b>\n자세히 https://union.example.org/s/9 보기\njavascript:alert(1)';
 
 async function open(page, size) {
   await page.setViewportSize(size);
@@ -27,13 +26,13 @@ async function open(page, size) {
       if (p === '/functions/v1/news-feed') return ok({ ok: true, sources: [], limits: {} });
       if (p === '/functions/v1/ai-assist' && req.postDataJSON()?.kind === 'now_detail') { seen.ai++; return ok({ ok: true }); }
       if (p === '/rest/v1/app_feed_rooms') return ok([{ room_key: '11111', room_label: '가상 소식방', news_source: 'hq' }, { room_key: '22222', room_label: '가상 연대방', news_source: null }]);
-      if (p === '/rest/v1/app_tg_archive_messages') { seen.archive.push(decodeURIComponent(u.search)); return ok([{ body: BODY }]); }
+      if (p === '/rest/v1/app_tg_archive_messages') { seen.archive.push(decodeURIComponent(u.search)); return ok([]); }
       if (p === '/rest/v1/app_outside_sources') return ok([{ source_key: 'hq', enabled: true, last_ok_at: '2026-10-05T09:07:00Z', last_error: null }]);
       if (p === '/rest/v1/app_outside_seen') return ok([{ seen_at: '2026-10-05T00:00:00Z' }]);
       if (p === '/rest/v1/app_outside_articles') {
         const id = /^eq\.(.*)$/.exec(q.get('id') || '')?.[1], keys = /^in\.\((.*)\)$/.exec(q.get('source_key') || '')?.[1]?.split(',');
         if (keys) seen.keys.push(keys);
-        if (q.get('source_key') === 'like.tg-*') return ok(POSTS.filter(r => r.id === id && r.source_key.startsWith('tg-')).map(r => ({ tg_room_key: r.source_key.slice(3), tg_message_id: Number(r.id[7]) })));
+        if (q.get('source_key') === 'like.tg-*') return ok(POSTS.filter(r => r.id === id && r.source_key.startsWith('tg-')).map(r => ({ id: r.id })));
         return ok(POSTS.filter(r => (!id || r.id === id) && (!keys || keys.includes(r.source_key))));
       }
       if (p.startsWith('/rest/v1/app_outside_') || p.startsWith('/rest/v1/app_news_') || p.startsWith('/rest/v1/app_now_') || p === '/rest/v1/app_feed_body_edits') return req.method() === 'POST' ? route.fulfill({ status: 201 }) : ok([]);
@@ -45,21 +44,15 @@ async function open(page, size) {
 }
 
 for (const [label, size] of [['PC 1280', { width: 1280, height: 860 }], ['폰 412', { width: 412, height: 860 }]]) {
-  test(`${label}: 방 글이 목록에 단체·방 이름으로 보이고, 열면 본문이 글자로만 나오며 요약 단추가 없다`, async ({ page }) => {
+  test(`${label}: 방 글이 목록에 단체·방 이름으로 보이고, 열면 본문 없이 텔레그램 원래 주소만, 요약 단추가 없다`, async ({ page }) => {
     const seen = await open(page, size);
     const line = t => page.locator('.nw-row').filter({ hasText: t });
     await expect(line('가상 소식방에 올린 글').locator('.nw-src')).toHaveText('가상노조');
     await expect(line('가상 연대방에 올린 글').locator('.nw-src')).toHaveText('가상 연대방');
     await line('가상 연대방에 올린 글').locator('[data-now-open]').click();
-    const prose = page.locator('[data-nd-prose]');
-    await expect(prose).toContainText('첫 문단 가상 본문');
-    await expect(prose).toContainText('<b>굵게 아님</b>');
-    await expect(prose.locator('img, b, script')).toHaveCount(0);
-    await expect(prose.locator('a')).toHaveCount(1);
-    await expect(prose.locator('a')).toHaveAttribute('href', 'https://union.example.org/s/9');
+    await expect(page.locator('[data-nd-why] a').first()).toHaveAttribute('href', 'https://t.me/c/11111/2');
     await expect(page.locator('[data-nd-part]')).toHaveCount(0);
-    expect(await page.evaluate(() => window.__x)).toBeUndefined();
-    expect(seen.archive.at(-1)).toContain('room_key=eq.22222&message_id=eq.2');
+    expect(seen.archive).toEqual([]);
     expect(seen.ai).toBe(0);
     expect(seen.errors).toEqual([]);
   });
