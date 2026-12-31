@@ -111,7 +111,7 @@ test('같은 입구: 로그인 안내는 우리 인가 서버 하나만 가리�
   // 읽기 도구에는 읽기 표시가 있어야 다른 AI 앱이 읽기를 쓰기로 보고 매번 확인창을 띄우지 않는다. 쓰기 도구는 읽기 표시가 없어야 한다(확인창이 뜬다).
   for (const t of core.TOOLS) assert.equal(t.annotations?.readOnlyHint, true, t.name);
   // 쓰기 묶음의 도구는 모두 표시가 분명히 적혀 있고(빠지면 앱마다 다르게 본다), 기록을 바꾸는 도구는 읽기 표시가 없다(확인창이 뜬다).
-  for (const t of [...core.WRITE_TOOLS, ...core.ATTACH_TOOLS, ...core.LIBRARY_TOOLS, ...core.LIFE_TOOLS, ...core.TG_SEND_TOOLS]) assert.equal(typeof t.annotations?.readOnlyHint, 'boolean', t.name);
+  for (const t of [...core.WRITE_TOOLS, ...core.ATTACH_TOOLS, ...core.LIBRARY_TOOLS, ...core.LIFE_TOOLS, ...core.MEAL_TOOLS, ...core.TG_SEND_TOOLS]) assert.equal(typeof t.annotations?.readOnlyHint, 'boolean', t.name);
   for (const name of ['note_create', 'note_edit', 'update_create', 'update_edit', 'trash', 'ledger_add', 'tg_send_confirm']) assert.equal(core.findTool(name).annotations.readOnlyHint, false, name);
   // 이 입구는 열쇠 확인 없이 아무것도 하지 않고, 누구나 클라이언트를 만드는 주소를 부르지 않는다.
   assert.doesNotMatch(code, /oauth\/clients\/register|registration_endpoint|service_role|SERVICE_ROLE/);

@@ -40,7 +40,7 @@
 .st-ul{ margin:4px 0 12px; padding-left:18px; font-size:var(--ds-text-read); line-height:1.6; }
 .st-ul li{ margin-bottom:4px; }
 .st-src{ margin:0 0 12px; padding:12px; font-size:var(--ds-text-read); line-height:1.7; white-space:pre-line; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
-.st p.st-q{ margin-bottom:12px; font-weight:var(--ds-weight-strong); }
+.st p.st-q{ margin-bottom:12px; font-weight:var(--ds-weight-strong); white-space:pre-line; scroll-margin-top:calc(var(--kptu-stick-top,0px) + var(--ds-gap-pane)); }
 #appView .st .st-opt{ display:block; width:100%; height:auto; min-height:var(--kptu-touch-target); margin:0 0 6px; padding:9px 12px; font-size:var(--ds-text-read); font-weight:var(--ds-weight-regular); line-height:1.5; text-align:left; white-space:normal; color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-radius-control); opacity:1; }
 #appView .st .st-opt.is-on{ border-color:var(--kptu-primary); box-shadow:inset 0 0 0 1px var(--kptu-primary); }
 #appView .st .st-opt.is-right{ background:var(--st-ok-bg); border-color:var(--st-ok); }
@@ -57,6 +57,19 @@
 .st-table :is(th,td){ padding:5px 7px; overflow-wrap:break-word; text-align:left; vertical-align:top; border:var(--ds-line-width) solid var(--kptu-border); }
 
 .st-table .is-num{ text-align:right; font-variant-numeric:tabular-nums; }
+
+/* 실전 묶음: 지문 칸과 문제 칸. 폰은 위아래(지문을 접었다 폄), 폴드 펼침부터는 나란히 두고 지문 칸이 제자리에 붙어 길면 그 칸만 스크롤한다. */
+.st-set-src .st-src p:last-child{ margin-bottom:0; }
+@media (max-width:599px){
+  .st-set-src > [data-st-fold]{ display:block; margin:0 0 4px auto; }
+  .st-set-src.is-folded > .st-set-body{ display:none; }
+}
+@media (min-width:600px){
+  .st:has(.st-set){ max-width:calc(var(--ds-read-line-width) * 1.5); }
+  .st-set{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:calc(var(--ds-gap-pane) * 2); }
+  .st-set-src{ position:sticky; top:calc(var(--kptu-stick-top,0px) + var(--ds-gap-bar)); max-height:calc(100dvh - var(--kptu-stick-top,0px) - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - var(--ds-bar-touch) * 2 - var(--ds-gap-bar) * 2); overflow-y:auto; overscroll-behavior:contain; } /* 위 두 줄(차례·시간) 몫을 빼 처음부터 칸 끝이 아래 메뉴에 가리지 않는다 */
+  #appView .st .st-set-src > [data-st-fold]{ display:none; }
+}
 
 /* 말하기 */
 .st-stage{ --st-rec:var(--kptu-danger); display:flex; flex-direction:column; gap:12px; min-height:60dvh; }

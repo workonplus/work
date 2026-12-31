@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { budgetTables } from './helpers/speed-real-data.mjs';
-import { heavyServer, MENUS, QUICK, groupsOf, sum } from './helpers/egress-data.mjs';
+import { heavyServer, MENUS, QUICK, groupsOf, sum, isFirst, firstRows } from './helpers/egress-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -22,7 +22,7 @@ test.beforeEach(() => test.setTimeout(240000)); // 두 시험 모두 화면 여�
 test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 상한을 넘지 않는다', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 412, height: 900});
-  const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables, marks: true});
+  const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables, marks: true, answer: (url, body, method, tables) => method === 'GET' ? firstRows(url, tables) : undefined});
   const round = async () => {
     for (const view of SCREENS) await shownThenQuiet(page, server, view);
     await settle(server);
@@ -47,27 +47,28 @@ test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 
 });
 
 // 요청 4954(12/29): 하루 양은 '앱을 새로 켠 횟수 × 켤 때 받는 양'이 정한다. 그래서 운영만큼 무거운 자료로 켜기(작은 화면 미리 열기까지)와 메뉴 한 바퀴를 따로 묶는다.
-// 큰 목록을 받는 화면(BIG_VIEWS)은 이어서 BIG_STAY_MS 동안 보고 있을 때만 미리 열린다 — 자료 전체 읽기가 그보다 일찍 나가면 실패한다.
+// 큰 목록을 받는 화면(BIG_VIEWS)은 이어서 BIG_STAY_MS 동안 보고 있을 때만 미리 열린다. 자료 전체는 그때도 받지 않고 업무 자료에 들어갈 때 받는다 — 들어가기 전에 나가면 실패한다.
 test('켜기 예산: 앱을 한 번 켜고 메뉴를 한 바퀴 돌 때 받는 양이 상한을 넘지 않는다', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 1280, height: 800});
   const server = await installSpeedServer(page, {...heavyServer, delays: QUICK}), limit = budget.start;
-  const whole = address => { const url = new URL(address); return url.pathname === '/rest/v1/app_documents' && !/(^|&)(meeting_id|id|file_id|document_id|organization_id|project_id)=/.test(url.search.slice(1)); };
+  const whole = address => { const url = new URL(address); return url.pathname === '/rest/v1/app_documents' && !isFirst(url) && !/(^|&)(meeting_id|id|file_id|document_id|organization_id|project_id)=/.test(url.search.slice(1)); };
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
   await signInWithSession(page); await homeTodayShown(page, 60000); await settle(server, 800); server.take();
-  const at = Date.now();
   await page.goto(`${appOrigin}/app/`); await homeTodayShown(page, 60000);
   // 미리 여는 화면 표는 앱이 쓰는 그 파일에서 읽는다.
-  const {small, stay} = await page.evaluate(async () => { const m = await import('/app/open-ahead.mjs'); return {small: m.AHEAD_VIEWS.filter(view => !m.BIG_VIEWS.includes(view)), stay: m.BIG_STAY_MS}; });
-  for (const view of small) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout: 14000, message: view, intervals: [100]}).toBe(true);
-  await settle(server, 800);
-  const opened = server.take(), early = opened.asks.findIndex(([address]) => whole(address));
-  if (early >= 0) expect(opened.asks[early][2] - at, '자료 전체는 켜고 바로 받지 않는다').toBeGreaterThan(stay); // 느린 기계에서 이미 그 시간을 넘겼으면 그 앞까지만 잰다
-  const start = (early < 0 ? opened.asks : opened.asks.slice(0, early)).reduce((n, [, bytes]) => n + bytes, 0);
+  const {small, big, stay} = await page.evaluate(async () => { const m = await import('/app/open-ahead.mjs'); return {small: m.AHEAD_VIEWS.filter(view => !m.BIG_VIEWS.includes(view)), big: m.BIG_VIEWS, stay: m.BIG_STAY_MS}; });
+  const ready = async (views, timeout) => { for (const view of views) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout, message: view, intervals: [100]}).toBe(true); };
+  await ready(small, 14000); await settle(server, 800);
+  const opened = server.take(), late = opened.asks.findIndex(([address]) => isFirst(new URL(address))); // 느린 기계에서 이미 stay를 넘겼으면 큰 화면(업무 자료가 첫째)을 열기 앞까지만 켜기로 센다
+  const start = (late < 0 ? opened.asks : opened.asks.slice(0, late)).reduce((n, [, bytes]) => n + bytes, 0);
+  await ready(big, stay + 14000); await settle(server);
+  const more = server.take(), stayed = sum(opened.bytes) + sum(more.bytes);
+  expect([...opened.asks, ...more.asks].filter(([address]) => whole(address)), '자료 전체는 업무 자료에 들어가기 전에 받지 않는다').toEqual([]);
   const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } await settle(server); spans.push(server.take()); return spans; };
   const first = await round(), second = await round(), bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0);
-  const got = {start, start_and_round: sum(opened.bytes) + bytes(first), second_round: bytes(second)};
-  console.log('EGRESS_START ' + JSON.stringify({...got, requests: [sum(opened.counts), first.reduce((n, s) => n + sum(s.counts), 0), second.reduce((n, s) => n + sum(s.counts), 0)], groups: groupsOf(opened, ...first)}));
+  const got = {start, stay: stayed, start_and_round: stayed + bytes(first), second_round: bytes(second)};
+  console.log('EGRESS_START ' + JSON.stringify({...got, requests: [sum(opened.counts) + sum(more.counts), first.reduce((n, s) => n + sum(s.counts), 0), second.reduce((n, s) => n + sum(s.counts), 0)], groups: groupsOf(opened, more, ...first)}));
   for (const [name, max] of Object.entries(limit)) expect(got[name], name).toBeLessThanOrEqual(max);
   expect(errors).toEqual([]);
 });
