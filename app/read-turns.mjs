@@ -17,6 +17,9 @@ export const CALM_GAP = 350;
 export const AGE_MS = 1000;
 // 화면이 '늦게 와도 되는 재료'를 읽을 때 쓰는 껍데기: rt와 똑같이 쓰되 읽기가 뒷줄(behind)로 간다 — 첫 그림에 필요한 읽기가 그 뒤에 서지 않는다.
 export const laterRuntime = rt => { const shell = Object.create(rt); shell.api = (path, options) => rt.api(path, {...options, behind: true}); return shell; };
+// 지금 미리 여는 중인 화면(없으면 null). 화면 모듈이 처음 읽을 때 '아직 보이지 않는다'를 알고 큰 목록을 덜 받는 데 쓴다(openingNow).
+let opening = null;
+const openingAhead = () => opening;
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
 export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null, slow = SLOW_MS, age = AGE_MS, now = () => Date.now()} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];
@@ -90,7 +93,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     frontNow: () => frontView, // 지금 누른(보이는) 화면 — 화면 프로그램이 사람이 누른 것인지 안다
     openingNow: openingAhead,
     // 미리 열기가 화면 하나를 여는 동안(view) 나간 읽기는 그 화면의 뒷줄이다. 그 사이 사람이 누르거나 치면(touch) 그 뒤 읽기는 다시 지금 화면 것으로 본다.
-    ahead(view) { aheadView = view || null; touched = false; },
+    ahead(view) { aheadView = opening = view || null; touched = false; },
     touch() { touched = true; },
     lift(path, options = {}) {
       if (options.back || options.singleFlight === false || aheadNow()) return; // 미리 열기가 또 물은 것은 올리지 않는다(뒷줄 그대로)
