@@ -3,7 +3,7 @@
 // - 원문 받아 오기(News에서 온 줄은 News 쪽 본문이 있으면 그것 먼저 — S68-32): 기존 Edge note-import(노트 '주소로 가져오기'와 같은 입구, 읽기 전용·로그인 owner만·내부 주소 차단·크기/시간/리다이렉트/robots 검사)에
 //   주소 하나만 보낸다. 답의 글자 블록을 글자로만 원문 사본 칸에 넣는다(HTML 없음). AI·발송·공유로 잇지 않는다.
 // - 한 번에 하나씩 차례로 받는다(같은 줄은 한 번). 바뀌면 'kptu:reading-changed'. 기기에 아무것도 저장하지 않는다(메모리뿐).
-import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle} from './reading-model.mjs';
+import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow} from './reading-model.mjs';
 import {requestFailReason} from './note-import-model.mjs';
 import {openOnScreen} from './source-open.js';
 
@@ -30,6 +30,19 @@ export const noteColumn = () => noteCol;
 const colMissing = (e, col) => new RegExp(`(^|\\D)400(\\D|$)|42703|PGRST204|PGRST200|${col}`).test(`${e?.status || ''} ${e?.code || ''} ${e?.message || ''}`);
 const listCols = () => LIST_COLS + (folderCol !== false ? ',folder_id' : '') + (noteCol !== false ? ',' + NOTE_COLS : '');
 const itemCols = (note = NOTE_COLS) => LIST_COLS + (noteCol === true ? ',' + note : '');
+// 예전에 확인 안내 쪽(사람인지 확인 중 등)을 원문으로 저장한 줄: 본문까지 읽어야 알 수 있으므로 글을 열 때 알아보고(reading-model seenRow),
+// 그 줄이 그대로인 동안(body_at 같음) 목록·읽음 저장의 답에서도 같은 상태로 보인다. 메모리뿐 — 서버 줄은 고치거나 지우지 않는다.
+const walls = new Map(); // id → {at: body_at, state}
+function seen(row) {
+  if (!row?.id) return row;
+  if ('body' in row) {
+    const now = seenRow(row);
+    if (now === row) walls.delete(row.id); else walls.set(row.id, {at: row.body_at, state: now.body_state});
+    return now;
+  }
+  const w = walls.get(row.id);
+  return w && w.at === row.body_at ? {...row, body_state: w.state} : row;
+}
 export async function listItems() {
   const w = ws();
   if (!w) return [];
@@ -40,7 +53,7 @@ export async function listItems() {
       if (folderCol === null) folderCol = true;
       if (noteCol === null) noteCol = true;
       // 직접 쓴 글인데 그 노트가 휴지통에 있으면(끼워 읽은 노트가 null) 목록에 두지 않는다 — 전에는 열리지 않는 '제목 없음' 줄로 남았다. 노트를 되살리면 다시 보인다.
-      return (Array.isArray(rows) ? rows : []).filter(r => !(r?.origin === 'note' && r.note === null));
+      return (Array.isArray(rows) ? rows : []).filter(r => !(r?.origin === 'note' && r.note === null)).map(seen);
     } catch (e) {
       if (noteCol === null && colMissing(e, 'note')) { noteCol = false; continue; }
       if (folderCol === null && colMissing(e, 'folder_id')) { folderCol = false; continue; }
@@ -51,7 +64,7 @@ export async function listItems() {
 // whole: 글을 여는 때 — 직접 쓴 글이면 노트의 서식 본문·첨부까지 같은 요청 한 번으로(요청 5504번).
 export async function getItem(id, {whole = false} = {}) {
   if (!isId(id) || !ws()) return null;
-  return first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols(whole ? NOTE_FULL_COLS : NOTE_COLS)},body&limit=1`));
+  return seen(first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols(whole ? NOTE_FULL_COLS : NOTE_COLS)},body&limit=1`)));
 }
 async function byUrl(url) {
   return first(await api(`${T}?workspace_id=eq.${enc(ws())}&url=eq.${enc(url)}&select=${LIST_COLS}&limit=1`));
@@ -116,7 +129,7 @@ export async function patchItem(id, body, {keepalive = false} = {}) {
   const row = first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${LIST_COLS}`, {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, keepalive}));
   if (!row?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
   emit({id, kind: 'patch'});
-  return row;
+  return seen(row);
 }
 export async function removeItem(id) {
   await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}`, {method: 'DELETE'});
@@ -265,7 +278,7 @@ function fetchShared(row, title) {
   running.set(row.id, job);
   return job;
 }
-window.addEventListener('kptu:session-changed', () => { running.clear(); linkedTo.clear(); chain = Promise.resolve(); });
+window.addEventListener('kptu:session-changed', () => { running.clear(); linkedTo.clear(); walls.clear(); chain = Promise.resolve(); });
 
 // ---- 폰 공유 창 '저장한 글'(basket-share.js가 부름) ----
 // 주소 하나를 저장한 글에 넣고(같은 주소면 그 줄), 원문은 뒤에서 받는다. 창 없이 위쪽 작은 알림: '저장한 글에 넣었어요 [열기]'.

@@ -11,6 +11,7 @@
 //   여러 요청이 동시에 와도 출처별 다음 차례 시각을 먼저 잡아 두므로 같은 사이트 간격은 줄지 않는다.
 // outside-feed는 아직 자기 읽기를 쓴다(그 함수의 다른 PR과 겹치지 않게 이번에는 손대지 않음 — 옮기기는 후속).
 import { decodeBody, robotsAllows } from "../outside-feed/parse.ts";
+import { headerWall } from "./bot-wall.mjs";
 import { cleanArticleUrl, openArticleUrl, urlKey } from "./news-url.ts";
 import { BROWSER_ACCEPT_FEED, BROWSER_ACCEPT_HTML, readerHeaders } from "./reader-headers.ts";
 export { cleanArticleUrl, openArticleUrl, urlKey };
@@ -153,6 +154,11 @@ export function makeFeedReader(o: ReaderOptions): FeedReader {
         try { await got.res.body?.cancel(); } catch { /* ignore */ }
         return { ok: false, code: "robots" };
       }
+    }
+    // 사이트가 머리말로 '확인 화면'이라고 밝힌 답(200이든 403·503이든)은 글로 읽지 않는다(풀지 않음, bot-wall.mjs).
+    if (headerWall(got.res.headers)) {
+      try { await got.res.body?.cancel(); } catch { /* ignore */ }
+      return { ok: false, code: "bot_check" };
     }
     if (!got.res.ok) {
       try { await got.res.body?.cancel(); } catch { /* ignore */ }

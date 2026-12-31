@@ -33,6 +33,7 @@
 //   NEWS-모두에게열기 E2: app_news_article_bodies(공용 본문 블록 넣기·고치기).
 //   본문 블록(NEWS-전면개편 P2b, 4.7절): media 단계가 피드를 읽은 뒤 새 기사마다 글 쪽 1번(같은 reader라 요청 사이 GAP_MS, 예산 RUN_BUDGET_MS,
 //   매체마다 한 번 MEDIA_BODY_PER_RUN건), 남은 것은 pending 단계가 읽는다. 누를 때 열기(open)도 같은 줄을 고친다. 로그·응답에는 건수·키·단계 코드만(제목·본문·주소·키워드 없음).
+import { isWallTitle, savedWall } from "../_shared/bot-wall.mjs";
 import { readerUserAgent } from "../_shared/reader-headers.ts";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl } from "../_shared/outside-catalog.ts";
@@ -554,12 +555,13 @@ async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row,
   return page.state;
 }
 // 줄에 든 제목이 주소뿐이면 없는 것으로 본다(도메인·주소가 제목으로 남지 않게, 11/02).
-const ownTitle = (row: Row) => (typeof row.title === "string" && row.title && !isUrlTitle(row.title) ? row.title : "");
+// 확인 안내 쪽의 제목이 예전에 글 제목으로 저장된 것도 같다(다시 읽으면 진짜 제목으로 바뀐다).
+const ownTitle = (row: Row) => (typeof row.title === "string" && row.title && !isUrlTitle(row.title) && !isWallTitle(row.title) ? row.title : "");
 // 읽은 쪽 결과 → 한 줄 고칠 칸. 제목·매체·날짜·요약은 비어 있을 때만 채운다.
 function pagePatch(row: Row, page: ReturnType<typeof readArticlePage>, nowIso: string, sum: string | null): Row {
   const patch: Row = { state: page.state, fetched_at: nowIso, updated_at: nowIso, lang: page.lang };
   if (page.state === "bot_check") return patch;
-  if (!ownTitle(row) && page.title) { const t = newsTitle(page.title); patch.title = t; patch.title_key = titleKey(t); }
+  if (!ownTitle(row) && page.title) { const t = newsTitle(page.title); patch.title = t; patch.title_key = titleKey(t); if (isWallTitle(row.title)) patch.title_ko = null; }
   if (!row.publisher && page.publisher) patch.publisher = page.publisher;
   if (!row.published_at && page.published_at) patch.published_at = page.published_at;
   if (page.body && page.body_kind) { patch.body = page.body; patch.body_kind = page.body_kind; }
@@ -1422,9 +1424,9 @@ async function saveUrl(db: Db, readers: Readers, log: FeedLog, ws: string, raw: 
       blocks = failedBody(readFailReason(got.code), ruleId(OPEN_ARTICLE_KEY, OPEN_ARTICLE_RULE));
     } else {
       // 리다이렉트로 옮겨 간 주소(같은 열린 주소 규칙을 통과한 곳)를 기사 주소로. 거절 목록이면 처음 주소 그대로.
-      const moved = saveTarget(got.url);
-      if (moved) { url = moved.url; key = moved.key; }
       const info = readArticlePage(got.text, nowMs, openRule(got.url));
+      const moved = info.wall ? null : saveTarget(got.url); // 로그인·동의 화면으로 넘어간 주소는 글 주소가 아니다
+      if (moved) { url = moved.url; key = moved.key; }
       const title = info.state === "bot_check" || !info.title ? null : newsTitle(info.title);
       page = { state: info.state, title, title_key: title ? titleKey(title) : null, publisher: info.state === "bot_check" ? null : info.publisher,
         published_at: info.state === "bot_check" ? null : info.published_at, lang: info.lang,
@@ -1787,7 +1789,13 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
       if (action === "open") {
         // S69-02: again(true만) — 글 보기 ⋯ [원문 다시 가져오기]. 이미 전문이 있는 글도 한 번 더 읽어, 더 긴 전문이면 바꾼다(아래).
         if (!exactKeys(b, ["id"]) && !(exactKeys(b, ["id", "again"]) && b.again === true)) throw new Fail(400, "INVALID_BODY");
-        const art = await ownArticle(reads, b.id);
+        let art = await ownArticle(reads, b.id);
+        // 예전에 확인 안내 쪽을 본문으로 저장한 기사는 '못 읽은 기사'와 같다: 줄은 지우지 않고, 한 번 더 읽어 진짜 글이 나오면 바꾼다. 그 안내 글로 만든 요약도 쓰지 않는다.
+        if (!handOwned(art) && savedWall({ title: String(art.title ?? ""), body: String(art.body ?? "") })) {
+          const last = typeof art.fetched_at === "string" ? Date.parse(art.fetched_at) : NaN;
+          if (Number.isFinite(last) && nowMs - last >= 0 && nowMs - last < REOPEN_COOLDOWN_MS) return json({ ok: true, status: "recent" });
+          art = { ...art, body: null, body_kind: null, summary: null };
+        }
         let betterThan: number | undefined;
         const shortHand = b.again === true && handShort(art);
         if (shortHand) {

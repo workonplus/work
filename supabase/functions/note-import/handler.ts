@@ -155,7 +155,7 @@ export function failReason(code: string, guard: GuardState, expired: boolean): F
   if (code === "url_outside" || code === "redirect_outside") return "blocked";
   if (code === "robots" || code === "robots_denied") return "robots";
   // 사이트가 우리 읽기를 거절(401·403) = 봇 확인과 같은 뜻으로 알린다(화면 '이 사이트가 읽기를 막아 두었어요'). 넘지 않는다.
-  if (code === "http_401" || code === "http_403") return "bot_check";
+  if (code === "http_401" || code === "http_403" || code === "bot_check") return "bot_check";
   if (code === "too_large") return "too_big";
   if (code === "timeout") return "timeout";
   if (code === "redirect_loop") return "redirect";
@@ -179,6 +179,7 @@ export function buildResult(got: { text: string; url: string; contentType: strin
   const page = given ?? readArticlePage(got.text, nowMs, pageRule(got.url));
   if (page.state === "bot_check") return failed("bot_check");
   if (looksLikeLoginPage(got.text, got.url, page.blocks.state === "ok" || page.state === "paywall")) return failed("login");
+  if (page.wall) return failed(page.wall === "login" ? "login" : "no_body"); // 동의 화면의 제목·글은 쓰지 않는다
   const author = readAuthor(got.text);
   const meta: Meta = {
     url: got.url, title: page.title, site: page.publisher,

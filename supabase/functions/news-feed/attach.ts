@@ -11,7 +11,7 @@ import { BODY_MAX, type PageInfo, type PageRule } from "./page.ts";
 export const ATTACH_PAGE_MIN = 200; // 페이지 본문 글자가 이보다 적으면 첨부를 본다(page.ts FULL_MIN_CHARS와 같은 값)
 
 export const needsAttachment = (page: PageInfo) =>
-  page.state === "ok" && !(page.blocks.state === "ok" && page.blocks.chars >= ATTACH_PAGE_MIN);
+  page.state === "ok" && !page.wall && !(page.blocks.state === "ok" && page.blocks.chars >= ATTACH_PAGE_MIN);
 
 export async function withAttachment(page: PageInfo, html: string, pageUrl: string, reader: ByteReader, rule: PageRule,
   log?: (code: string, detail?: Record<string, unknown>) => void): Promise<PageInfo> {

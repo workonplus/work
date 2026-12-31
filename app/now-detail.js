@@ -2,6 +2,7 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {sendSignal, setMark} from './now-marks.js';
 import {quickAct, freshRead} from './quick-act.js';
 import {keyOf, deleteMine, dropSaved, DELETE_LABEL, DELETE_BOTH_LABEL, SAVE_LABEL, SAVED_LABEL, SAVED_ARIA, RELEASE_LABEL, RELEASE_ARIA} from './now-row-acts.js';
+import {savedWall} from './bot-wall.mjs';
 import {readMarkOf, readMemoNote, readBody, readArticleCols, readSentences, readSavedDetail} from './feed-shared.js';
 import {isRoomKey} from './news-rooms.js';
 import {createMemoThread} from './memo-thread.js';
@@ -119,13 +120,14 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   const readFeedBody = item => readBody(item);
   // 옛 글: 예전 저장 글자.
   async function readLegacyText(item) {
+    const real = text => (savedWall({body: text}) ? '' : text); // 확인 안내 쪽(사람인지 확인 중 등)이 저장된 것은 본문이 아니다
     if (item.type === 'news') {
       const r = await readArticleCols(item, 'body,body_kind');
-      return legacyBody(plainText(r?.body).trim(), {lead: r?.body_kind === 'lead'});
+      return legacyBody(real(plainText(r?.body).trim()), {lead: r?.body_kind === 'lead'});
     }
     const rows = await readSentences(item.id);
     const text = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.text === 'string').sort((a, b) => a.idx - b.idx).map(r => r.text.trim()).filter(Boolean).join(' ');
-    return legacyBody(text);
+    return legacyBody(real(text));
   }
   // 번역 한 줄(저장본): 뉴스는 원문 줄 맞추기용 body도 함께. title_ko = [번역] 뒤 머리·목록 제목을 한국어로 바꾸는 값(서버가 저장한 것).
   const readTranslation = item => readArticleCols(item, item.type === 'news' ? 'body,body_ko,title_ko' : 'body_ko,title_ko');

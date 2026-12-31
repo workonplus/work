@@ -1,6 +1,7 @@
 // S68-09 READ-읽을거리함(사용자 11/22 "Raindrop 가져올 것 ㄱ", 위치 "B: 메뉴에 새 칸"): 읽을 거리의 순수 계산. DOM·네트워크 없음(node --test).
 // 저장은 서버 표 public.app_reading_items(DB 20261122100000 — 자기 작업공간 주인만). 원문 받아 오기는 기존 Edge note-import 답(글자 블록)을 그대로 쓴다.
 // 밑줄은 기존 표 app_news_highlights(종류 'reading')와 공용 부품 text-highlights.js. 여기서는 주소 다듬기·줄 값·거르기·원문 글자·상태 한 줄만 만든다.
+import {isWallTitle, savedWall, blocksWall} from './bot-wall.mjs';
 import {readImportUrl, hostOf, resultOutcome, failInfo, makeSource, NOTE_BODY_MAX, NOTE_TITLE_MAX} from './note-import-model.mjs';
 import {shareArticleUrl, shareArticleTitle, cleanShareUrl, cleanShareTitle} from './share-intake-model.mjs';
 import {urlTitle} from './url-title.mjs';
@@ -56,11 +57,18 @@ export function shortDay(iso) {
   return `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 // 목록 한 줄 값: 안 읽음 점 · 제목 · 사이트 · 날짜. 제목이 없으면 주소 경로의 읽을 만한 조각(S69 NEWS-제목늘읽기, url-title.mjs), 그다음 사이트(그것도 없으면 주소).
+// 확인 안내 쪽의 제목('사람인지 확인 중' 화면)이 예전에 글 제목으로 저장된 줄은 제목이 없는 것과 같다.
+const realTitle = v => { const t = oneLine(v, TITLE_MAX); return isWallTitle(t) ? '' : t; };
+// 예전에 확인 안내 쪽을 원문으로 저장한 줄(본문까지 읽은 줄) → 못 가져온 줄과 같은 모양. 서버 줄은 지우지 않는다 — [원문 다시 가져오기]로 진짜 글이 오면 바뀐다.
+export function seenRow(row) {
+  const wall = row && !isNoteRow(row) && row.body ? savedWall({title: row.title, body: row.body}) : null;
+  return wall ? {...row, body: null, body_state: wall === 'bot' ? 'bot_check' : 'failed'} : row;
+}
 export function lineOf(row) {
   if (isNoteRow(row)) return {id: row.id, url: '', title: noteTitle(row) || '제목 없음', site: NOTE_SITE, day: shortDay(row?.saved_at), unread: !row?.read_at,
     area: row?.business_area_id || null, state: 'ok'};
   const site = oneLine(row?.site, SITE_MAX) || hostOf(row?.url) || '';
-  return {id: row?.id, url: row?.url || '', title: oneLine(row?.title, TITLE_MAX) || urlTitle(row?.url) || site || row?.url || '제목 없음', site,
+  return {id: row?.id, url: row?.url || '', title: realTitle(row?.title) || urlTitle(row?.url) || site || row?.url || '제목 없음', site,
     day: shortDay(row?.saved_at), unread: !row?.read_at, area: row?.business_area_id || null, state: BODY_STATES.includes(row?.body_state) ? row.body_state : 'pending'};
 }
 
@@ -118,7 +126,7 @@ export function bodyPatch(result, nowIso = new Date().toISOString()) {
   const outcome = resultOutcome(result);
   const meta = {};
   const title = oneLine(result?.title, TITLE_MAX), site = oneLine(result?.site, SITE_MAX);
-  if (title) meta.title = title;
+  if (title && !isWallTitle(title)) meta.title = title;
   if (site) meta.site = site;
   if (outcome.state === 'ok') {
     const body = bodyText(result?.blocks);
@@ -142,7 +150,7 @@ export function siteOnlyTitle(row, patch = {}) {
 }
 export function keepOwn(row, patch) {
   const out = {...patch};
-  if (row?.title && out.title && !(siteOnlyTitle(row, patch) && !siteOnlyTitle({...row, title: out.title}, patch))) delete out.title;
+  if (realTitle(row?.title) && out.title && !(siteOnlyTitle(row, patch) && !siteOnlyTitle({...row, title: out.title}, patch))) delete out.title;
   if (row?.site && row.site !== hostOf(row?.url) && out.site) delete out.site;
   return out;
 }
@@ -204,7 +212,7 @@ export const stopsAuto = reason => ['daily_limit', 'login', 'forbidden'].include
 // V91-TT1(사용자 12/08 "제목부터 한국어로"): 수집한 외국어 기사(lang이 ko가 아님)에 한국어 제목(title_ko)이 나중에 생겼고 사본이 아직 원래 외국어 제목 그대로면
 // 사본을 한국어 제목으로(넣은 뒤 사람이 제목을 고쳤으면 원래 제목과 달라 그대로 둔다). 사회운동 외국 글(outside: outside_article_id)도 같은 규칙.
 // outside: [{id, title, title_ko, lang}] (사회운동 공용 글 표에서 읽은 줄).
-const koOf = a => (typeof a?.lang === 'string' && a.lang !== 'ko' ? oneLine(a?.title_ko, TITLE_MAX) : '');
+const koOf = a => (typeof a?.lang === 'string' && a.lang !== 'ko' && !isWallTitle(a?.title) ? oneLine(a?.title_ko, TITLE_MAX) : '');
 export function titleFixes(rows, articles, outside = []) {
   const by = new Map(), byOut = new Map();
   for (const a of Array.isArray(articles) ? articles : []) {
@@ -230,7 +238,7 @@ export const ownTitle = t => oneLine(t, TITLE_MAX) || null;
 // News에서 온 줄: News 쪽 본문(공용 본문 표 app_news_article_bodies·app_outside_article_bodies, 옛 사회운동 글은 문장 표)이 이미 있으면 그 본문으로 원문 사본을 만든다.
 // DB의 private.app_reading_body(20261122230000 3))와 같은 규칙: 상태 ok·lead의 글자 블록(p·h·quote)만, lead → paywall. 문장은 빈칸으로 잇는다. 없으면 null(원래 주소로 받기).
 export function copyPatch(got, sentences, nowIso = new Date().toISOString()) {
-  if (got && (got.state === 'ok' || got.state === 'lead')) {
+  if (got && (got.state === 'ok' || got.state === 'lead') && !blocksWall(got.blocks)) {
     const body = bodyText(got.blocks);
     if (body) return {body, body_state: got.state === 'lead' ? 'paywall' : 'ok', body_at: nowIso};
   }
@@ -238,6 +246,7 @@ export function copyPatch(got, sentences, nowIso = new Date().toISOString()) {
     .map(x => (typeof x?.text === 'string' ? x.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim() : '')).filter(Boolean);
   if (!lines.length) return null;
   const all = lines.join(' ');
+  if (savedWall({body: lines.join('\n')})) return null;
   const body = ([...all].length > BODY_MAX ? [...all].slice(0, BODY_MAX).join('') : all).trim();
   return body ? {body, body_state: 'ok', body_at: nowIso} : null;
 }

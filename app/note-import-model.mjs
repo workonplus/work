@@ -4,6 +4,7 @@
 // - 원문 정보: 노트 행의 기존 metadata 칸 안 source = {url, site, author, published_at, fetched_at, state, reason, kept}(DB 변경 없음).
 // - 실패 이유별 안내 한 줄(일상어)과 [다시 시도]를 보일지.
 // - 뒤처리 줄: 한 번에 하나씩 차례로(처리 중에 또 와도 거절하지 않고 줄 세움). 기기에 아무것도 저장하지 않는다(메모리뿐).
+import {blocksWall} from './bot-wall.mjs';
 import {cleanDoc, DEFAULT_BODY} from './ed-schema.mjs';
 import {toPlain} from './ed-text.mjs';
 
@@ -221,6 +222,9 @@ export function requestFailReason(error) {
 // 서버 까닭 login(로그인 화면)은 화면 이유 login(앱 로그인 만료)과 다른 뜻이라 login_page로 바꾼다(S70-40a READ-실패까닭).
 export function resultOutcome(result) {
   if (!isObject(result) || result.ok !== true) return {state: 'failed', reason: 'busy'};
+  // 서버가 못 알아본 확인 안내 쪽(사람인지 확인 중 등)이 글로 왔으면 넣지 않는다(판정은 bot-wall.mjs 한 곳).
+  const wall = result.state === 'ok' || result.state === 'lead' ? blocksWall(result.blocks, result.title) : null;
+  if (wall) return {state: 'failed', reason: wall === 'bot' ? 'bot_check' : 'no_body'};
   if (result.state === 'ok') return {state: 'ok', reason: result.truncated === true ? 'cut' : null};
   if (result.state === 'lead') return {state: 'ok', reason: 'lead', lead: result.reason === 'paywall' ? 'paywall' : 'lead_only'};
   if (result.reason === 'login') return {state: 'failed', reason: 'login_page'};
