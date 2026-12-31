@@ -243,7 +243,7 @@ export function mountManualLink({esc,rt=window.KPTURuntime,getNote,getLinks,isBu
   function linkMarkup(n){
     const done=[...linked().keys()].length,only=filesOnly(n);
     return word`<section class="basket-manual" data-manual-link data-enter-save aria-labelledby="basketManualLinkTitle"><h3 id="basketManualLinkTitle">${only?word('조직·사업영역 자료로 넣기'):word('조직·사업영역에 연결')}</h3>
-${only?'':`<details data-manual-original><summary>원문 전체 보기</summary><div class="basket-classification-original">${esc(n.raw_text||'')}</div></details>`}
+${only?'':`<details data-manual-original><summary>원문 전체 보기</summary></details>`}
 <div class="basket-actions"><button type="button" data-manual-pick="organization" aria-haspopup="dialog" aria-expanded="false">담당조직 선택 ▾</button><button type="button" data-manual-pick="project" aria-haspopup="dialog" aria-expanded="false">사업영역 꼬리표 달기 ▾</button></div>
 ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택할 수 없어요.</p>`:''}
 <p class="basket-manual-hint">${only?word('담당조직이나 사업영역을 선택하면 파일을 그 자료로 넣어요. 진행상황과 기록에는 남지 않아요.'):'선택한 곳마다 요약을 직접 쓸 수 있어요(선택). 비워 두면 글 본문이 기록에 보여요.'}</p>
@@ -267,6 +267,20 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
 <p data-manual-task-status role="status">${statusHtml(task.status)}</p><div data-manual-task-recover></div>
 <div class="basket-actions save-row"><button type="button" class="secondary" data-manual-task-cancel>취소</button><button type="button" class="primary" data-manual-task-save data-enter-save-submit>할 일 만들기</button></div></section>`;
   }
+  // 원문: 펼 때 노트 읽기와 같은 부품(note-read-body.js)으로 사진·넣은 기록까지 그린다. 칸을 다시 그려도(곳 고르기·상태 글) 그린 것을 그대로 다시 얹는다.
+  let original=null;
+  function placeOriginal(n){
+    const box=host.querySelector('[data-manual-original]');if(!box)return;
+    const key=n.id+'|'+n.updated_at;
+    if(original?.key!==key){const el=document.createElement('div');el.className='basket-classification-original basket-read-text';original={key,el,drawn:false};}
+    const mine=original;box.append(mine.el);
+    const draw=()=>{
+      if(!box.open||mine.drawn)return;
+      mine.drawn=true;mine.el.innerHTML=waitInlineHtml();
+      void import('./note-read-body.js').then(m=>m.drawNoteText(mine.el,n,{rt,isCurrent:()=>original===mine})).catch(()=>{mine.el.textContent=n.raw_text||'';});
+    };
+    box.addEventListener('toggle',draw);draw();
+  }
   function paint(){
     if(!host)return;
     const n=note();
@@ -276,6 +290,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
     const focusKey=focused&&[...focused.attributes].find(a=>a.name.startsWith('data-manual'))?.name,focusValue=focusKey?focused.getAttribute(focusKey):null,caret=focused&&'selectionStart' in focused?[focused.selectionStart,focused.selectionEnd]:null;
     host.hidden=false;host.innerHTML=mode==='link'?linkMarkup(n):taskMarkup();fitAll(host); // UI-줄입력늘어나기: 할 일 제목 칸은 글 전체가 보이게
     if(open)host.querySelector('[data-manual-original]').open=true;
+    placeOriginal(n);
     if(mode==='task'&&task.recover)paintRecover();
     if(mode==='task')placeTaskFiles();
     controls();
@@ -297,7 +312,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
   }
   function controls(){
     if(!host)return;const busy=isBusy();
-    host.querySelectorAll('button,input,textarea').forEach(el=>{el.disabled=busy;});
+    host.querySelectorAll('button,input,textarea').forEach(el=>{if(!el.closest('.basket-classification-original'))el.disabled=busy;}); // 원문 속 체크 칸은 읽기만
     taskFilesPick?.render();
     const save=host.querySelector('[data-manual-task-save]');
     if(save&&task?.unknown)save.disabled=true;
@@ -347,7 +362,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
     if(next==='task')void loadChoices().then(()=>{if(mode==='task')paintTaskProject();}).catch(()=>{});
     return '';
   }
-  function reset(){++seq;mode=null;noteId=null;link={targets:[],status:''};task=null;dismissPicker();taskFilesPick?.clear();}
+  function reset(){++seq;original=null;mode=null;noteId=null;link={targets:[],status:''};task=null;dismissPicker();taskFilesPick?.clear();}
   function hasDraft(){
     if(mode==='link')return link.targets.length>0;
     if(mode==='task'&&task)return !!task.unknown||task.title!==task.initial.title||task.notes!==task.initial.notes||(task.due||'')!==(task.initial.due||'')||!!task.project||!!(taskFilesOn&&taskFilesPick?.files().length);

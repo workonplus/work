@@ -2,6 +2,7 @@
 // 본문 그리기는 노트 화면과 같은 부품 하나(note-read-body.js), 사진·첨부 줄도 노트 화면이 쓰는 공용 부품(note-photos.js·meeting-compact.js fileLine). 새 읽기 그리기를 만들지 않는다.
 // 잠금: 열기 전에 library-notes.js가 같은 판정(feature-lock noteHidden)으로 거른다. 이 화면은 본문을 읽어 온 노트 값만 그린다.
 import {paintNoteBody} from './note-read-body.js';
+export {prepareNoteText} from './note-read-body.js';
 import {paintNotePhotos} from './note-photos.js';
 import {paintHtmlAttachments} from './html-frame.js';
 import {photoOnlyFiles} from './note-board-image-model.mjs';
@@ -29,8 +30,9 @@ export function noteReadShell({esc, crumb = []}) {
     + `<div class="note-files lu-nr-files" data-lu-nr-files tabindex="-1" role="region" aria-label="첨부 파일"></div></article>`;
 }
 
+// body: 먼저 받아 둔 본문 준비(prepareNoteText — 넣은 기록·사진 자리).
 // root(noteReadShell로 만든 칸)에 note(readNoteDoc 값)를 그린다. 같은 칸에 다시 불러도 된다(저장 뒤 새로 고침).
-export function paintNoteRead(root, note, {rt, esc, isCurrent = () => root.isConnected}) {
+export function paintNoteRead(root, note, {rt, esc, body = {}, isCurrent = () => root.isConnected}) {
   const q = s => root.querySelector(s);
   q('[data-lu-nr-title]').textContent = note.title || '노트';
   const when = noteRowDate(note.updated_at);
@@ -41,7 +43,7 @@ export function paintNoteRead(root, note, {rt, esc, isCurrent = () => root.isCon
   text.hidden = blank && extras > 0;
   text.classList.toggle('basket-read-empty', blank);
   if (blank) text.textContent = extras ? '' : '본문이 없는 노트입니다.';
-  else paintNoteBody(text, note, {rt, isCurrent});
+  else paintNoteBody(text, note, {rt, ...body, isCurrent});
 }
 
 // 본문 아래 첨부 세 칸(HTML 보기 · 사진만 있는 노트의 사진 · 첨부 줄) — 업무 자료 읽기와 저장한 글(reading.js, 요청 5504번)이 같이 쓴다. 보일 첨부 수를 돌려준다.

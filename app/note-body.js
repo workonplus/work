@@ -31,6 +31,12 @@ function ensureStyles() {
     const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = path; link.dataset.kptuViewStyle = '1'; document.head.append(link);
   }
 }
+// 본문 모양 파일이 다 붙으면(못 받아도) 풀린다 — 그리기 전에 기다리면 사진 자리·넣은 기록 칸의 크기가 처음부터 맞다.
+export function docStyles() {
+  ensureStyles();
+  const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find(l => (l.getAttribute('href') || '').split('?')[0].endsWith('ed-doc.css'));
+  return !link || link.sheet ? Promise.resolve() : new Promise(done => { for (const type of ['load', 'error']) link.addEventListener(type, done, {once: true}); });
+}
 let mdFlight = null, mdLib = null;
 const editorModule = () => import('./ed-editor.js');
 async function markdownFor(note) {
@@ -80,8 +86,8 @@ function bodyPhotos(box, note) {
 // 글 읽기 화면(노트·잊지 말기·일기)의 본문 사진은 모두 여기서 공용 크게 보기(photo-view.js — 확대·넘기기·뒤로가기 닫기)로 연다.
 // 같은 본문 사진끼리 넘긴다(bodyPhotos). 크게 보기는 본문과 같은 큰 판(1600px)을 쓴다(이미 받아 둔 것이라 바로 뜬다).
 const openBody = (box, note, file, place, rt) => openPhotoView({row: note, file, files: bodyPhotos(box, note), trigger: place, rt});
-// room: 처음 보는 사진도 흔한 크기로 자리를 먼저 잡는다(ed-photo-room.js guess).
-export function fillPhotos(box, note, {rt = window.KPTURuntime, room: guess = false} = {}) {
+// room: 처음 보는 사진도 흔한 크기로 자리를 먼저 잡는다(ed-photo-room.js guess). zoom: false = 보이기만(편집기 안에 넣은 기록 — 누르기는 편집기의 것).
+export function fillPhotos(box, note, {rt = window.KPTURuntime, room: guess = false, zoom = true} = {}) {
   for (const place of box.querySelectorAll('[data-ed-drive]')) {
     const file = fileOf(note, place.dataset.edDrive);
     if (!file || !/^image\//.test(file.mime_type || '')) continue;
@@ -103,7 +109,7 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime, room: guess = fa
             rememberPhoto(src, img);
             place.classList.remove('is-place'); place.removeAttribute('role'); place.removeAttribute('aria-label');
             const cap = place.querySelector(':scope > .ed-photo-cap'); place.replaceChildren(img); if (cap) place.append(cap);
-            zoomable(place, () => openBody(box, note, file, place, rt), attachmentName(file, '사진'));
+            if (zoom) zoomable(place, () => openBody(box, note, file, place, rt), attachmentName(file, '사진'));
           },
         });
       }, () => { if (place.isConnected) fail(); });

@@ -1,5 +1,5 @@
 import {autoLink} from './video-embed.mjs';
-import {emptyHtml} from './wait-state.js';
+import {emptyHtml,waitInlineHtml} from './wait-state.js';
 // UI-모바일업데이트겹쳐보기: on a phone (760px or less) tapping a linked note in project or organization
 // detail does not leave the screen. The record comes up as a card (sheet) over the detail; ✕, a tap outside the card, swiping
 // the card's top down, Esc and the phone's back button close it, and the detail stays where it was (nothing under it changes).
@@ -7,7 +7,7 @@ import {emptyHtml} from './wait-state.js';
 // [노트 열기] closes the sheet and then hands over to the screen's existing full open (the PC behaviour).
 // It only shows what the detail already read (readLinkRecords: summary, original text, date); it reads and writes nothing.
 import {formatSeoulTime} from './meeting-time.js';
-import {noteMark,recordText,isNoteRecord,shownRecord} from './basket-link-records.js';
+import {noteMark,recordText,recordLocked,isNoteRecord,shownRecord,LOCKED_RECORD_TEXT} from './basket-link-records.js';
 import {markdownSource} from './note-preview.mjs';
 import {partStyles} from './part-styles.js';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
@@ -45,8 +45,19 @@ function install(){
 // RECORD-한줄: title·meta·summaryLabel = 조직 기록 [원문 보기](record-raw-view.js)처럼 연결 기록이 아닌 글을 같은 창으로 볼 때(표시 아이콘 없음).
 // S69-95 NOTE-메모넓히기: memo = {type,id,title}이면 글 아래에 같은 메모 칸(memo-thread.js)을 붙인다(자료실 자료 창·담당조직 기록 창).
 // 글이 비었고 메모 칸이 있으면 '없음' 대신 글 칸을 뺀다. fullLabel = 아래 [열기] 단추 글자(주면 그 글자, 없으면 기록 종류에 따른 옛 글자).
+// source: 글이 온 곳 — {kind:'note'|'basket',id} = 그 노트(글자에 사진·넣은 기록 자리가 있을 때만 열면서 한 번 읽는다), {doc} = 이미 읽은 서식 본문(조직 기록).
+// 노트 읽기와 같은 부품(note-read-body.js drawNoteText)으로 그 자리에 사진·넣은 기록을 보인다. 못 읽으면 글자 그대로.
 let memoThread=null;
-export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,tie=null,gather=null,memoLine=false,history:back=false,reuse=false}={}){
+const PLACES=/\[사진(?::[^\]\n]*)?\]|\[넣은 기록\]|!\[[^\]\n]*\]\(drive:/;
+async function drawSource(box,source,raw,{from,isCurrent}){
+  const [read,data]=await Promise.all([import('./note-read-body.js'),source.id?import('./basket-data.js'):null]);
+  const note=!source.id?{id:'',raw_text:raw,doc:source.doc,attachments:[]}:await (source.kind==='note'?data.readNoteDoc:data.readBasketNote)(source.id);
+  if(!note)throw new Error('gone');
+  if(!isCurrent())return;
+  if(source.kind==='note'&&recordLocked({note_kind:'note',note_folder:note.metadata})){box.textContent=LOCKED_RECORD_TEXT;return}
+  await read.drawNoteText(box,note,{from,isCurrent});
+}
+export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,tie=null,gather=null,memoLine=false,source=null,history:back=false,reuse=false}={}){
   if(!row)return false;
   row=shownRecord(row); // S69 보드잠금가림 전수: 잠긴 폴더 노트면 제목·요약·원문 대신 '잠김'만
   const sheet=install();if(state)close({focus:false,immediate:true});
@@ -59,10 +70,15 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.querySelector('[data-record-sheet-meta]').textContent=meta!=null?meta:[note?'노트 연결':'',date,place].filter(Boolean).join(' · ');
   const showSummary=row.summary!=null&&String(row.summary).trim()&&String(row.summary).trim()!==raw.trim();
   sheet.querySelector('[data-record-sheet-body]').innerHTML=`${memo&&memoLine?'<div class="record-sheet-memoline" data-record-sheet-memoline aria-label="댓글 한 줄"></div>':''}${showSummary?`<p class="record-sheet-summary"><b>${escape(summaryLabel)}</b> ${escape(summary)}</p>`:''}${gather?'<section class="record-sheet-gather" data-record-sheet-gather aria-label="'+(gather.view==='map'?'연결 지도':'연결 모아 보기')+'"></section>':''}${(memo||gather)&&!raw.trim()?'':`<div class="record-sheet-text" data-record-sheet-text>${raw.trim()?escape(raw):emptyHtml()}</div>`}${ties?'<section class="record-sheet-links" data-record-sheet-links aria-label="연결"></section>':''}${memo?'<section class="memo-th record-sheet-memos" data-record-sheet-memos aria-label="댓글"></section>':''}`;
-  autoLink(sheet.querySelector('.record-sheet-summary'));autoLink(sheet.querySelector('[data-record-sheet-text]')); // 요청 4944
+  autoLink(sheet.querySelector('.record-sheet-summary'));
   // BUG-미리보기기호: the opened sheet shows the written text as headings and tables (the plain text stays until the view is ready).
   const textBox=sheet.querySelector('[data-record-sheet-text]');
-  if(textBox&&raw.trim()&&markdownSource(raw))import('./markdown-view.js').then(view=>view.renderMarkdownInto(textBox,raw,{isCurrent:()=>state?.row===row})).catch(()=>{});
+  const letters=()=>{
+    autoLink(textBox); // 요청 4944
+    if(raw.trim()&&markdownSource(raw))import('./markdown-view.js').then(view=>view.renderMarkdownInto(textBox,raw,{isCurrent:()=>state?.row===row})).catch(()=>{});
+  };
+  const drawn=!!textBox&&!!source&&(source.id?PLACES.test(raw):!!source.doc); // 글자를 먼저 보였다가 바꾸지 않는다: 그릴 것이 있으면 기다림 표시부터
+  if(drawn)textBox.innerHTML=waitInlineHtml();else if(textBox)letters();
   const full=sheet.querySelector('[data-record-sheet-full]');full.textContent=fullLabel||(note?'노트 열기':'열기');full.hidden=typeof onOpenFull!=='function';full.closest('.record-sheet-foot').hidden=full.hidden; // 여는 곳이 없으면(RECORD-한줄 [원문 보기]) 아래 줄째 감춘다(record-sheet.css [hidden])
   state={row,trigger,onOpenFull,drag:null};
   const card=sheet.querySelector('[data-record-sheet-card]');card.style.transform='';card.scrollTop=0;
@@ -70,8 +86,9 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.querySelector('[data-record-sheet-close]').focus({preventScroll:true});
   // LINK-서로연결(요청 4325): 담당조직 기록 맨 아래 '연결' 줄(공용 link-line.js). 기록 글은 그대로, 이 칸만 읽는다.
   // 머리 줄은 창이 뜨는 그때 최종 모양이고 줄만 읽은 뒤 그 칸 안에 채운다.
-  const again={row,place,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,tie,gather,memoLine,history:back};
+  const again={row,place,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,tie,gather,memoLine,source,history:back};
   sheet.kptuReopen=()=>openRecordSheet({...again,reuse:true}); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
+  if(drawn){const mine=state,isCurrent=()=>state===mine;void drawSource(textBox,source,raw,{from:{kind:'sheet',back:sheet.kptuReopen},isCurrent}).catch(()=>{if(isCurrent()){textBox.textContent=raw;letters()}})}
   if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:ties.type,ref:ties.ref},title:ties.title,from:{kind:'sheet',back:sheet.kptuReopen},reuse});
   // LINK 연결 모아 보기(설계 5-1): 글 대신 종류별 묶음(link-gather.js가 그 칸의 유일한 renderer).
   if(gather){const host=sheet.querySelector('[data-record-sheet-gather]'),mine=state;const map=gather.view==='map';void (map?import('./link-map.js'):import('./link-gather.js')).then(m=>{if(state!==mine||!host.isConnected)return;(map?m.mountMap:m.mountGather)(host,{me:{type:gather.type,ref:gather.ref,title:gather.title},from:{kind:'sheet',back:sheet.kptuReopen}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
