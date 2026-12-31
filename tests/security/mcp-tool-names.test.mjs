@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createHandler, TOOLS, WRITE_TOOLS, ATTACH_TOOLS, LIBRARY_TOOLS, LIFE_TOOLS, PHOTO_TOOLS, TG_SEND_TOOLS, LEGACY_NAMES, SERVER_INFO, INSTRUCTIONS, NOTICE, TG_NOTICE,
+  createHandler, TOOLS, WRITE_TOOLS, ATTACH_TOOLS, LIBRARY_TOOLS, LIFE_TOOLS, MEAL_TOOLS, PHOTO_TOOLS, TG_SEND_TOOLS, LEGACY_NAMES, SERVER_INFO, INSTRUCTIONS, NOTICE, TG_NOTICE,
   protectedResourceMetadata, envelope, writeResult, mapRpcFailure, findTool, dbToolName,
 } from '../../supabase/functions/mcp-read/core.mjs';
 
@@ -14,7 +14,7 @@ const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const tok = `${b64({ alg: 'none' })}.${b64({ sub: 'u1', client_id: 'claude' })}.signature-part-xx`;
 const post = (body) => new Request(env.resourceUrl, { method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const OLD = /web\s?2|웹\s?2/i;
-const ALL = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...LIFE_TOOLS, ...PHOTO_TOOLS, ...TG_SEND_TOOLS];
+const ALL = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...LIFE_TOOLS, ...MEAL_TOOLS, ...PHOTO_TOOLS, ...TG_SEND_TOOLS];
 
 function fake(calls) {
   return async (url, init = {}) => {
@@ -59,7 +59,7 @@ test('새 이름: 접두사 없음, 서로 겹치지 않음, 옛 이름과도 �
   // 처음부터 접두사 없던 도구만 dbName이 없다(저장한 글 2개는 DB 속 이름도 접두사 없이 지었다, 요청 #4994).
   assert.deepEqual(ALL.filter((t) => !t.dbName).map((t) => t.name).sort(), ['google_where', 'ledger_get', 'ledger_search', 'reading_get', 'reading_list']);
   // DB 쓰기 함수·첨부 길로 가는 도구는 모두 속 이름이 있다(DB 허용 검사·호출 기록 제약이 그 이름을 쓴다).
-  for (const t of [...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...LIFE_TOOLS, ...PHOTO_TOOLS, ...TG_SEND_TOOLS]) assert.ok(t.dbName, t.name);
+  for (const t of [...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...LIFE_TOOLS, ...MEAL_TOOLS, ...PHOTO_TOOLS, ...TG_SEND_TOOLS]) assert.ok(t.dbName, t.name);
   for (const old of Object.keys(LEGACY_NAMES)) assert.ok(!names.includes(old), old);
   assert.equal(Object.keys(LEGACY_NAMES).length, ALL.length - 6);
   assert.equal(findTool('web2_note_create'), findTool('note_create'));
