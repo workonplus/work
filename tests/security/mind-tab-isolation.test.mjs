@@ -18,6 +18,8 @@ const ALLOWED=new Set([
  'tests/auth-handoff/mind-tab-db.test.mjs','tests/security/mind-tab-isolation.test.mjs',
  // 내 기록 백업(2026-12-25 사용자 결정): 본인 로그인으로 이 표를 읽어 본인 드라이브에만 담는다(종류 목록 한 줄, 기본 꺼짐). 시험: tests/security/record-backup.test.mjs MINDBAK.
  BACKUP,'tests/security/record-backup.test.mjs','docs/design/record-backup-coverage.md',
+ // 받는 양 기준(이슈 #5560): 앱을 켤 때 묻는 곳의 이름 목록이라 표 이름만 있다. 표를 읽거나 쓰는 코드가 아니다.
+ 'tests/fixtures/egress-budget.json',
 ]);
 // 화면 쪽: 휴식 자료 모듈과 그 시험만(가짜 서버 흉내 포함).
 const ALLOWED_RE=[/^app\/mind-[a-z0-9-]+\.(js|mjs)$/,/^tests\/mind-[a-z0-9-]+\.test\.mjs$/,/^tests\/app-e2e\/mind-[a-z0-9-]+\.spec\.mjs$/,/^tests\/app-e2e\/helpers\/mind-[a-z0-9-]+\.mjs$/];
