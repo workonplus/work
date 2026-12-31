@@ -183,6 +183,14 @@ function bestIn(s, h) {
   }
   return best && {...best, len: q.length, max: pre.length + suf.length, pos};
 }
+// 공유 표시(요청 5543번): 공개로 나가는 글자(full)에서 표시 자리를 찾아, 그 공개 글자만으로 고른 글·앞뒤 글을 다시 만든다(빈칸 뺀 글자 — 자리 찾기는 빈칸을 보지 않는다).
+// 공개 글에 없는 고른 글은 null: 공개에서 뺀 부분의 글자가 고른 글·앞뒤 글 사본에 실려 나가지 않는다. 받는 화면은 이 값으로 같은 locate를 돌린다.
+export function publicSpot(full, h) {
+  const s = textOf(full), b = bestIn(s, h);
+  if (!b) return null;
+  const {flat} = flatOf(s);
+  return {quote: flat.slice(b.at, b.at + b.len), quote_prefix: flat.slice(Math.max(0, b.at - EDGE), b.at), quote_suffix: flat.slice(b.at + b.len, b.at + b.len + EDGE)};
+}
 // 옛 글자의 자리(old) → 지금 칸(text)의 자리. 두 글을 한 번 견줘 둔 짝(was.pair)을 다시 쓴다. 고른 글자가 하나도 남지 않았으면 null.
 function carry(was, text, old) {
   if (was.pair?.text !== text) { const now = flatOf(text); was.pair = {text, pos: now.pos, to: lineUp(flatOf(was.text).flat, now.flat)}; }

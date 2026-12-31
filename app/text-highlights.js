@@ -19,6 +19,7 @@ import {countOf, onCounts} from './link-counts.js';
 import {memoTies, withMemoTies, runMemoTies, dropMemo, MEMO_TIE_LEFT} from './memo-ties.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {swatchHtml} from './color-swatch.mjs';
+import {wrapRanges, textAt} from './mark-wrap.mjs';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
 await partStyles('text-highlights');
 // S53-5 NEWS-밑줄모으기(시안 docs/design/mockups/news-highlights.html ②·③): 밑줄 저장·읽기·메모·지우기·노트로 + 글 칸 위 노란 밑줄 칠하기.
@@ -323,37 +324,16 @@ onCounts(() => paintTies(document));
 // HLS1: 글 칸 글자에서 자리를 못 찾는 줄(칸 글이 다시 만들어짐 — 요약 갱신). 부른 칸 주인이 그 칸 아래 한 줄 안내를 그린다.
 export const unplaced = (zoneEl, list) => (zoneEl ? (list || []).filter(h => !locate(zoneText(zoneEl), h)) : []);
 function paintPens(zoneEl, list) {
-  const nodes = [];
-  const walker = document.createTreeWalker(zoneEl, NodeFilter.SHOW_TEXT);
-  let pos = 0;
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({n, start: pos, end: pos + n.data.length}); pos += n.data.length; }
-  const ranges = markRanges(zoneText(zoneEl), list);
-  const segs = new Map(); // text node → [{s, e, id, first}]
-  for (const r of ranges) {
-    let first = true;
-    for (const t of nodes) {
-      const s = Math.max(r.start, t.start), e = Math.min(r.end, t.end);
-      if (s >= e || t.n.parentElement?.closest(SKIP)) continue;
-      if (!segs.has(t.n)) segs.set(t.n, []);
-      segs.get(t.n).push({s: s - t.start, e: e - t.start, id: r.id, first});
-      first = false;
-    }
-  }
-  for (const [node, list2] of segs) {
-    for (const seg of list2.sort((a, b) => b.s - a.s)) {
-      if (seg.e < node.data.length) node.splitText(seg.e);
-      const mid = seg.s > 0 ? node.splitText(seg.s) : node;
-      const mark = document.createElement('mark');
-      const row = highlightById(seg.id), pen = isHighlight(row);
-      mark.className = pen ? `hl-mark hl-pen hl-c-${markToken(row.mark_color)}` : 'hl-mark';
-      mark.dataset.hlId = seg.id;
-      if (pen) mark.dataset.hlKind = 'highlight';
-      if (seg.first) { mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', pen ? `형광펜 ${MARK_COLOR_NAMES[markColor(row.mark_color)]} — 색 바꾸기·삭제` : '밑줄 — 댓글 보기'); }
-      mid.replaceWith(mark);
-      mark.append(mid);
-      if (mid === node) break; // 이 마디 앞쪽은 더 없다
-    }
-  }
+  // 자리를 글자 마디에 옮겨 감싸기는 공용(mark-wrap.mjs — 공유 받은 화면과 같은 손질). 여기는 표시 하나의 모양만 정한다.
+  wrapRanges(zoneEl, markRanges(zoneText(zoneEl), list), seg => {
+    const mark = document.createElement('mark');
+    const row = highlightById(seg.id), pen = isHighlight(row);
+    mark.className = pen ? `hl-mark hl-pen hl-c-${markToken(row.mark_color)}` : 'hl-mark';
+    mark.dataset.hlId = seg.id;
+    if (pen) mark.dataset.hlKind = 'highlight';
+    if (seg.first) { mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', pen ? `형광펜 ${MARK_COLOR_NAMES[markColor(row.mark_color)]} — 색 바꾸기·삭제` : '밑줄 — 댓글 보기'); }
+    return mark;
+  }, SKIP);
 }
 // V89-HL2 결정 G: 고른 글 메모는 그 문단 아래 한 줄. 글자는 data-memo(::before로 그림)에만 둬 글 칸 글자(textContent — 형광 자리 계산)에 섞이지 않는다.
 // 글 칸의 출처는 고른 글 줄에 묶인 칸(zoneSourceOf)에서 안다. 메모 목록이 바뀌면(남기기·지우기) 그린 칸을 다시 그린다.
@@ -361,12 +341,6 @@ const memoZones = new Set();
 const BLOCK = 'p,li,blockquote,h1,h2,h3,h4,h5,h6,pre,figcaption,dd,dt,td';
 let memosAsked = false;
 onMemos(() => { for (const z of [...memoZones]) { if (!z.isConnected) memoZones.delete(z); else { for (const l of z.querySelectorAll('.hl-memo-line')) l.remove(); z.normalize(); paintMemoLines(z); } } });
-function textAt(zoneEl, pos) {
-  const w = document.createTreeWalker(zoneEl, NodeFilter.SHOW_TEXT);
-  let at = 0;
-  for (let n = w.nextNode(); n; n = w.nextNode()) { if (pos <= at + n.data.length) return {n, o: pos - at}; at += n.data.length; }
-  return null;
-}
 function paintMemoLines(zoneEl) {
   const src = zoneSourceOf(zoneEl);
   if (!src?.id || !MEMO_TYPES.includes(src.type)) { memoZones.delete(zoneEl); return; }

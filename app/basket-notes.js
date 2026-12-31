@@ -185,6 +185,7 @@ import { noteShareText, noteFileName, NOTE_SHARE_NOTE } from './note-share-model
 import { shareNoteText, shareNoteFile, openNoteSharePanel, repaintNoteSharePanel, canShareLink } from './note-share.js';
 import { shareArticleLink } from './link-share.js';
 import { sharePanelView, shareOnText, shareChipText, SHARE_MENU_LABEL } from './note-share-panel-model.mjs';
+import { loadNoteMarks, noteMarkCounts, paintNoteMarks, noteCommentsText } from './note-share-marks.js'; // 요청 5543번: 공유에 형광펜·댓글 함께 넣기
 import { PUB_ON, photoProgress, MIRROR_MAX } from './note-publish-model.mjs';
 import { paintNoteSource } from './note-import-view.js';
 import { busyTitle, noteSource } from './note-import-model.mjs';
@@ -1482,25 +1483,43 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 블로그 = noteBlog(blog-store.js). 잠근 폴더 노트는 새로 열지 않고 켜진 것만 끈다(pubMenu·blogMenu 계산 그대로). 한 번에 하나(pubBusy).
   let pubBusy = false;
   const sessionFail = (e, text) => notify(e?.status === 401 || e?.code === 'session_required' ? '로그인이 끝났어요. 다시 로그인해 주세요.' : text, {error:true, record:false});
-  const shareViewOf = note => sharePanelView({
+  const shareViewOf = (note, pick = null) => sharePanelView({
     pub:{ready:notePub.isReady(), state:notePub.stateOf(note.id), locked:pinLock.noteInLockedFolder(note)},
-    blog:noteBlog.panelState(note, {locked:pinLock.noteInLockedFolder(note)}), canShare:canShareLink()});
+    blog:noteBlog.panelState(note, {locked:pinLock.noteInLockedFolder(note)}), canShare:canShareLink(),
+    marks:{counts:noteMarkCounts(note.id), pick:pick || {}, link:notePub.marksOf(note.id)}});
   function shareNote(note, trigger) {
     if (!note || pinLock.noteHidden(note)) return;
     const anchor = (trigger?.isConnected ? trigger : null) || detail.querySelector('[data-note-more]') || host;
     const id = note.id, cur = () => notes.find(n => n.id === id) || note;
-    void openNoteSharePanel(anchor, {
-      view:() => shareViewOf(cur()),
-      onSend:value => {
-        if (value === 'text') { const data = noteShareText(cur()); void shareNoteText(data); }
-        else if (value === 'html' || value === 'pdf') void shareNoteAs(value, cur());
+    // 요청 5543번: 형광펜·댓글 목록을 받은 뒤에 연다('함께 넣기' 칸이 처음부터 최종 모양 — 늦게 켜지며 바뀌지 않게).
+    void loadNoteMarks().then(() => openNoteSharePanel(anchor, {
+      view:pick => shareViewOf(cur(), pick),
+      onSend:(value, pick = {}) => {
+        if (value === 'text') {
+          // 글만: 글자에는 색이 없어 댓글만 글 끝에 붙인다.
+          const data = noteShareText(cur()), more = pick.comments ? noteCommentsText(id) : '';
+          void shareNoteText(data && more ? {...data, text:`${data.text}\n\n${more}`} : data);
+        }
+        else if (value === 'html' || value === 'pdf') void shareNoteAs(value, cur(), pick);
       },
-      onAct:(act, {board = '', anchor:at = anchor} = {}) => shareAct(act, cur(), {board, anchor:at})});
+      onAct:(act, {board = '', anchor:at = anchor} = {}) => shareAct(act, cur(), {board, anchor:at})}));
   }
   async function shareAct(act, note, {board = '', anchor = null} = {}) {
     if (pubBusy || !note) return;
     const locked = pinLock.noteInLockedFolder(note), owner = scope();
     // 잠근 폴더 노트: 새로 열기(링크 열기·블로그 올리기)·복사는 하지 않는다. 끄기만.
+    // 요청 5543번: 링크의 형광펜·댓글 켬 값(서버 저장). 잠근 폴더 노트는 끄기만(켜는 칸은 창이 흐리게 둔다 — 여기서 한 번 더 막는다).
+    const withKey = act.startsWith('link-with-') ? act.slice(10) : '';
+    if (withKey) {
+      if (!notePub.isOn(note.id)) return;
+      const on = !notePub.marksOf(note.id)[withKey];
+      if (locked && on) return;
+      pubBusy = true;
+      try { await notePub.setMarks(note, withKey, on); }
+      catch (e) { sessionFail(e, '링크 설정을 바꾸지 못했어요. 다시 시도해 주세요.'); }
+      finally { pubBusy = false; if (owner === scope()) repaintNoteSharePanel(); }
+      return;
+    }
     if (locked && !['link-off', 'blog-off'].includes(act)) return;
     pubBusy = true;
     try {
@@ -1540,19 +1559,19 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // HTML·PDF: 노트 읽기와 같은 그리기(paintDoc·마크다운·있는 그대로)로 화면 밖 칸에 그린 뒤 보드 내보내기 부품(note-board-export.js)으로 파일 하나.
   let noteFileBusy = false;
-  async function shareNoteAs(kind, note) {
+  async function shareNoteAs(kind, note, pick = null) {
     if (noteFileBusy) return;
     noteFileBusy = true;
     notify(NOTE_SHARE_NOTE.making, {record:false});
     let file = null;
     try {
       const ex = await import('./note-board-export.js');
-      file = await withNoteBody(note, page => ex.snapshotFile(kind, ex.elementSnapshot(page), noteFileName(note.title, kind)));
+      file = await withNoteBody(note, page => ex.snapshotFile(kind, ex.elementSnapshot(page), noteFileName(note.title, kind)), pick);
     } catch { notify(NOTE_SHARE_NOTE.failed, {error:true, record:false}); }
     finally { noteFileBusy = false; }
     if (file) await shareNoteFile(file);
   }
-  async function withNoteBody(note, make) {
+  async function withNoteBody(note, make, pick = null) {
     const wrap = document.createElement('div');
     wrap.className = 'basket-read note-read note-share-print';
     wrap.setAttribute('aria-hidden', 'true'); wrap.inert = true;
@@ -1570,6 +1589,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         if (raw && noteMarkdown(note)) { if (!(await paintMarkdownPhotos(box, note, {rt}))) await renderMarkdownInto(box, raw, {}); }
         else showPlainText(box, raw);
       }
+      await paintNoteMarks(box, note.id, pick); // 요청 5543번: 고른 형광펜·댓글을 보낼 글 사본 위에(링크를 받은 화면과 같은 그리기)
       // 글 속 사진이 다 뜰 때까지(못 뜬 사진은 빈 자리) — 10초 안.
       for (const end = Date.now() + 10000; Date.now() < end;) {
         if (!box.querySelector('[data-img-state="loading"]') && [...box.querySelectorAll('img')].every(img => img.complete)) break;

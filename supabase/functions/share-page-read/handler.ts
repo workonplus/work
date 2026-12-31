@@ -12,6 +12,7 @@
 import { type BlogReader, type BlogRequest, parseBlogRequest, readBlog, signPhotos, SIGN_BATCH } from "./blog.ts";
 import { cleanBoard } from "../_shared/board-share.mjs";
 import { photoLook, publicLetters, publicText, publicValue, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
+import { markColor, publicSpot } from "../_shared/text-highlights-model.mjs";
 
 export type ShareLinkRow = {
   page_id: string;
@@ -43,6 +44,9 @@ export type ShareReader = {
   // 노트 id → 그 노트의 보여 줄 칸만(제목·글·종류·휴지통·보관). 작업공간·첨부·메타는 읽지 않는다.
   noteForPage?(pageId: string): Promise<NotePairRow | null>;
   noteById?(id: string): Promise<NoteRow | null>;
+  // 공유 표시(요청 5543번): 페이지 id → 주인이 그 링크에 켜 둔 형광펜·댓글(DB 함수 app_note_share_marks — 켜지 않은 것은 DB가 돌려주지 않는다).
+  // 이 함수는 돌려받은 것을 공개 글 기준으로 한 번 더 거른다(아래 cleanMarks). 없으면(옛 DB·질의 실패) 표시 없이 글만 보인다.
+  noteMarks?(pageId: string): Promise<unknown>;
   // 보드 링크 공유(docs/design/board-share-security.md): 페이지 id → 사본 짝(없으면 null). 사본은 돌려주기 전에 허용 목록으로 다시 거른다.
   boardForPage?(pageId: string): Promise<BoardPairRow | null>;
   boardSeen?(pageId: string): Promise<void>;
@@ -114,6 +118,62 @@ export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map(
   const lines: string[] = publicLetters(String(note.raw_text ?? "")).split(/\r?\n/);
   const content = lines.map((line) => line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" });
   return [{ type: "doc", doc: { v: "ed1", doc: { type: "doc", content } } }];
+}
+
+// 공유 표시(요청 5543번, docs/design/note-publish.md 6절): 주인이 링크에 켜 둔 형광펜·댓글을 받는 화면에 보낼 모양으로 거른다.
+// - 나가는 칸: 형광펜 = 자리 실마리(q 고른 글·p 앞 글·s 뒤 글 — 모두 **공개 글자에서 다시 만든 것**)와 색 c, 댓글 = 글 body와 자리 실마리 q(있을 때만). 차례는 DB가 준 차례.
+// - 행 번호·작업공간·사용자·시각·댓글 종류·연결은 DB 함수가 처음부터 주지 않는다. 여기서는 모르는 칸을 버리고 정해진 칸만 다시 만든다.
+// - 공개 글(noteBlocks 결과 = 넣은 기록·기록 링크·달력 기준을 뺀 글)에 없는 고른 글은 내보내지 않는다: 그 형광펜은 빠지고, 그 댓글은 자리 없이 글만 나간다.
+// - 댓글 글은 노트 글과 같은 규칙(publicLetters)으로 앱 안 기록 주소·달력 기준을 뺀다. 켜지 않은 쪽은 열쇠 자체가 없다(개수·있음도 알 수 없게).
+export const MAX_MARKS = 500;
+export const MAX_COMMENT = 4000;
+export type ShareMarks = {
+  highlights?: Array<{ q: string; p: string; s: string; c: string }>;
+  comments?: Array<{ body: string; q?: string }>;
+};
+// 공개 글 블록의 글자만 차례로(받는 화면이 그리는 글자와 같은 차례 — 자리 찾기는 빈칸을 보지 않는다).
+export function blocksText(blocks: unknown[]): string {
+  const parts: string[] = [];
+  const walk = (n: unknown, depth: number) => {
+    if (!n || typeof n !== "object" || depth > MAX_NOTE_DEPTH + 4) return;
+    if (Array.isArray(n)) { for (const c of n) walk(c, depth + 1); return; }
+    const o = n as Record<string, unknown>;
+    if (o.type === "text") { if (typeof o.text === "string") parts.push(o.text); return; }
+    if (Array.isArray(o.content)) walk(o.content, depth + 1);
+    if (o.doc) walk(o.doc, depth + 1);
+  };
+  walk(blocks, 0);
+  return parts.join("");
+}
+export function cleanMarks(raw: unknown, blocks: unknown[]): ShareMarks | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>, out: ShareMarks = {};
+  let text: string | null = null;
+  const spot = (quote: unknown, prefix: unknown = "", suffix: unknown = "") => {
+    if (typeof quote !== "string" || !quote.trim()) return null;
+    if (text === null) text = blocksText(blocks);
+    return publicSpot(text, { quote, quote_prefix: typeof prefix === "string" ? prefix : "", quote_suffix: typeof suffix === "string" ? suffix : "" }) as
+      { quote: string; quote_prefix: string; quote_suffix: string } | null;
+  };
+  if (Array.isArray(r.highlights)) {
+    out.highlights = [];
+    for (const h of r.highlights.slice(0, MAX_MARKS)) {
+      const o = h && typeof h === "object" ? h as Record<string, unknown> : null;
+      const at = o ? spot(o.quote, o.prefix, o.suffix) : null;
+      if (at) out.highlights.push({ q: at.quote, p: at.quote_prefix, s: at.quote_suffix, c: markColor(o!.color) });
+    }
+  }
+  if (Array.isArray(r.comments)) {
+    out.comments = [];
+    for (const m of r.comments.slice(0, MAX_MARKS)) {
+      const o = m && typeof m === "object" ? m as Record<string, unknown> : null;
+      const body = o && typeof o.body === "string" ? publicLetters(o.body).trim().slice(0, MAX_COMMENT) : "";
+      if (!body) continue;
+      const at = spot(o!.quote);
+      out.comments.push(at ? { body, q: at.quote } : { body });
+    }
+  }
+  return out.highlights || out.comments ? out : null;
 }
 
 // NOTE-게시 ③ 사진 거울: 노트를 게시한 짝 페이지의 블록은 비어 있거나, 주인 화면이 올린 사진 줄 하나뿐인 글 블록이다
@@ -497,7 +557,15 @@ export function createShareReadHandler(
               for (const [src, id] of wanted) if (Object.hasOwn(signed, id)) { photos.set(src, id); media[id] = signed[id]; }
             } catch { log("share_page_media_unavailable"); photos.clear(); for (const k of Object.keys(media)) delete media[k]; }
           }
-          return reply({ ok: true, page: { title, blocks: noteBlocks(note!, photos) }, ...(photos.size ? { media } : {}) }, 200);
+          // 공유 표시(요청 5543번): 글 읽기에만 싣는다(제목·미리보기·그림 요청에는 없음). 켰는지는 DB에 저장된 그 링크 짝의 값만 본다 — 요청이 보낸 값은 위에서
+          // 이미 400이다. 표시 쪽 문제(옛 DB·질의 실패)는 글 읽기를 막지 않는다. 로그에는 고정 글자만 남긴다.
+          const blocks = noteBlocks(note!, photos);
+          let marks: ShareMarks | null = null;
+          if (reader.noteMarks) {
+            try { marks = cleanMarks(await reader.noteMarks(link.page_id), blocks); }
+            catch { log("share_page_marks_unavailable"); marks = null; }
+          }
+          return reply({ ok: true, page: { title, blocks }, ...(photos.size ? { media } : {}), ...(marks ? { marks } : {}) }, 200);
         }
         // 짝이 없어진 노트 짝 페이지(예: 휴지통에서 되살린 옛 짝 페이지)의 사진 거울은 보여 주지 않는다.
         if (mirror && mirror.size) return notFound();
