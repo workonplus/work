@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const channels = new Set();
 class Channel { constructor() { channels.add(this); this.onmessage = null; } postMessage(data) { const copy = structuredClone(data); for (const c of channels) if (c !== this) setTimeout(() => c.onmessage?.({data: copy}), 0); } }
-globalThis.window = {addEventListener() {}, BroadcastChannel: Channel};
+globalThis.window = {addEventListener() {}, BroadcastChannel: Channel, navigator: {locks: {query: async () => ({held: [{name: 'kptu-tab-share-1'}]}), request: async () => {}}}};
 const {LISTS, readList} = await import('../app/list-sync.mjs');
 const {makeShare} = await import('../app/tab-share.mjs');
 const {stampLists, selectRows} = await import('./app-e2e/helpers/speed-real-data.mjs');

@@ -35,3 +35,7 @@ test('잠든 탭은 한 번만 기다리고, 닫힌 탭에는 묻지 않으며, 
   a.channel.asleep = false; a.hi(); await new Promise(r => setTimeout(r, 5)); assert.equal(b.peers.size, 1);
   a.bye(); await new Promise(r => setTimeout(r, 5)); assert.equal(b.peers.size, 0);
 });
+test('다른 탭이 없다고 알면 조금도 기다리지 않는다(시계가 멈춰 있어도)', async () => {
+  const alone = makeShare({channel: room()(), owner: () => 'u:w', id: 'a', others: Promise.resolve(false), hello: 1e9});
+  assert.equal(await alone.ask('list', {}), null);
+});
