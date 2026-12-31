@@ -5,6 +5,7 @@
 import {kindTagHtml} from './link-kinds.mjs';
 import {EMBED_KINDS} from './ed-schema.mjs';
 import {renderDoc} from './ed-render.mjs';
+import {fillPhotos} from './note-body-photos.js';
 import {waitInlineHtml, FAIL_TEXT} from './wait-state.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {readEmbeds, forgetEmbed, rememberTitle, embedTitle} from './embed-read.js';
@@ -57,6 +58,7 @@ function paint(slot) {
     if (row.lead && row.doc) { const p = document.createElement('p'); p.className = 'ed-embed-lead'; p.textContent = row.lead; body.append(p); }
     if (row.doc) {
       try { body.append(renderDoc(row.doc, null, {embed: true})); } catch { body.textContent = row.head || ''; }
+      if (row.photos) fillPhotos(body, row.photos, {room: true, zoom: !s.ctx.menu}); // 담긴 노트의 첨부로 — 노트 본문 사진과 같은 길
       fillEmbeds(body, s.ctx, {depth: s.depth + 1}); // 넣은 글 안의 넣은 기록은 한 줄(다시 펴지 않는다)
     } else for (const para of String(row.text ?? row.head ?? '').split(/\n{2,}/)) { const p = document.createElement('p'); p.textContent = para; body.append(p); }
     if (row.cut) body.insertAdjacentHTML('beforeend', `<p class="ed-embed-cut">여기까지만 보여요${s.ctx.open ? ' <button type="button" class="row-act ed-embed-act" data-embed-open>원본 열기</button>' : ''}</p>`);

@@ -134,7 +134,8 @@ export const recordText=row=>recordLocked(row)?LOCKED_RECORD_TEXT:row.summary!=n
 export const recordShownText=row=>recordText(row)||attachmentsLabel(row?.attachments)||'요약 없음';
 // Every record line is text only (no link to the original); its ⋯ is the one record menu RECORD_ACTIONS below.
 // BUG-미리보기기호: the written text a record's [더보기] opens as headings and tables (only when it carries marks the line removed).
-const recordSourceText=row=>recordLocked(row)?LOCKED_RECORD_TEXT:row.summary!=null?row.summary:(isNoteRecord(row)&&String(row.title||'').trim()?row.title:row.raw_text);
+const ownText=row=>row.summary==null&&!(isNoteRecord(row)&&String(row.title||'').trim()); // 요약·제목이 아니라 노트의 글 그대로 보이는 기록
+const recordSourceText=row=>recordLocked(row)?LOCKED_RECORD_TEXT:ownText(row)?row.raw_text:row.summary??row.title;
 export const recordMarkdownSource=row=>markdownSource(recordSourceText(row));
 // EDIT-번호모양보존: a text with no markdown marks that was written over several lines opens as written ("1)" "(1)" indentation and blank lines stay).
 export const recordWrittenSource=row=>{const text=recordSourceText(row);return !markdownSource(text)&&/\n/.test(String(text??'').trim())?writtenText(text):'';};
@@ -162,7 +163,7 @@ void import('./memo-store.js').then(m=>{memosNowRef=m.memosNow;}).catch(()=>{});
 export function openLinkMemo(row,{place='',trigger=null,openRecordSheet}={}){
   if(!row||recordLocked(row)||typeof openRecordSheet!=='function')return false;
   const text=String(recordSourceText(row)??''),t=linkMemoTarget(row);
-  return openRecordSheet({row:{raw_text:text,summary:null},title:'기록',meta:[place,dayCell(row)].filter(Boolean).join(' · '),trigger,memo:{...t,title:[place,previewText(text,60)].filter(Boolean).join(' · ')}});
+  return openRecordSheet({row:{raw_text:text,summary:null},title:'기록',meta:[place,dayCell(row)].filter(Boolean).join(' · '),trigger,source:ownText(row)&&row.note_id?{kind:isNoteRecord(row)?'note':'basket',id:row.note_id}:null,memo:{...t,title:[place,previewText(text,60)].filter(Boolean).join(' · ')}});
 }
 // One menu panel for every mounted record host (created on first use inside the open dialog).
 const mountedHosts=new Map();let linkMenu=null;

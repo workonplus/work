@@ -450,6 +450,14 @@
 .ed-doc .ed-sh :is(.ed-hl,.ed-code,.ed-file){color:var(--kptu-ink)}
 .ed-doc .ed-sh :is(.ed-c .ed-hl,.ed-hl .ed-c,.ed-quote .ed-c){color:var(--ed-c)}
 .ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file){--ed-link-ink:var(--kptu-link)}
+/* 이슈 5549번: 노트에 칠한 형광펜(글자를 바로 감싸는 mark)도 제 바탕이 있어 원래 글자색, 댓글 줄은 바탕이 없어 그 칸 글자색 쪽으로 섞는다. 앱 노트(.hl-memo-line)·받은 화면·보내는 파일(.sm-memo)이 같은 규칙. */
+.ed-doc .ed-sh mark.hl-pen{color:var(--kptu-ink)}
+.ed-doc .ed-sh .ed-c mark.hl-pen{color:color-mix(in srgb,var(--ed-c) var(--kptu-hl-keep),var(--kptu-ink))}
+.ed-doc .ed-sh :is(.ed-link,a.auto-link) mark.hl-pen{color:color-mix(in srgb,var(--kptu-link) var(--kptu-hl-keep),var(--kptu-ink))}
+.ed-doc .ed-sh .ed-body3{color:color-mix(in srgb,var(--kptu-muted) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh .ed-quote .ed-body3{color:var(--kptu-muted)}
+.ed-doc .ed-sh :is(.hl-memo-line,.sm-memo){color:color-mix(in srgb,var(--kptu-muted) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh :is(.ed-quote,.ed-code) :is(.hl-memo-line,.sm-memo){color:var(--kptu-muted)}
 .line-w-host{position:relative}
 @media(min-width:600px){
 .line-w,.line-w>.ed-doc{--line-w:calc(var(--line-em,40) * 1em)}
@@ -717,3 +725,4 @@ mark.sm-pen{background:var(--hl-c,var(--kptu-hl-mark-yellow));color:inherit;bord
 .sm-rest{margin:var(--kptu-space-4,16px) 0 0;padding-top:var(--kptu-space-3,12px);border-top:var(--ds-line-width,1px) solid var(--ds-line)}
 .sm-rest-title{margin:0 0 var(--kptu-space-1,4px);font-size:var(--ds-text-meta);font-weight:var(--ds-weight-strong);color:var(--kptu-muted)}
 .sm-rest .sm-memo{margin-left:0}
+.sm-quote{display:block;color:var(--kptu-ink)}

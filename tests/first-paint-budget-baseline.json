@@ -396,7 +396,8 @@
   ]
  },
  "basket": {
-  "files": 248,
+  "files": 249,
+  "kb": 2942,
   "kb": 2942,
   "list": [
    "accessibility-dialog.js",
@@ -541,6 +542,7 @@
    "native-auth-bridge.js",
    "native-back-guard.js",
    "note-address.js",
+   "note-body-photos.js",
    "note-body.js",
    "note-calendar-model.mjs",
    "note-calendar-text.mjs",

@@ -39,6 +39,14 @@ export function embedPlan(list, {selfId = '', notes = null, hidden = () => false
   });
 }
 
+// 전체 글의 사진(drive:<id>)은 담긴 노트의 첨부로만 그린다(note-body.js fillPhotos). 그 노트를 찾는 칸·값 — 노트·직접 쓴 글은 그 노트, 사업 보고는 그 보고의 노트. 사진이 없거나 담긴 노트를 모르면(조직 기록) null.
+export function photoHome(kind, id, row) {
+  if (row?.state !== 'live' || !row.doc || row.photos || !JSON.stringify(row.doc).includes('"type":"image"')) return null;
+  if (kind === 'meeting') return {by: 'record_ref', id};
+  const note = kind === 'note' ? id : kind === 'reading' ? row.note_id : '';
+  return note ? {by: 'id', id: String(note).toLowerCase()} : null;
+}
+
 // 휴지통 되살리기 종류(app_trash_restore).
 const TRASH = {note: 'note', meeting: 'report', org_record: 'org_record', reading: 'reading'};
 export const trashKind = kind => TRASH[kind] || '';
@@ -66,7 +74,7 @@ export function localRow(note, {full = false, titleOf = n => n?.title || ''} = {
   const text = String(note?.raw_text || '').trim();
   const row = {state: 'live', title: String(titleOf(note) || '').trim() || text.split('\n')[0].slice(0, 120), at: note?.occurred_at || note?.updated_at || '', rev: note?.updated_at || '',
     head: text.slice(0, HEAD_MAX), more: text.length > HEAD_MAX};
-  if (full) { if (note?.doc) row.doc = note.doc; else row.text = text; }
+  if (full) { if (note?.doc) { row.doc = note.doc; row.photos = {id: note.id, attachments: note.attachments || []}; } else row.text = text; }
   return row;
 }
 // 서버 답 줄의 잠금 판정용 노트 모양(폴더 두 칸).
