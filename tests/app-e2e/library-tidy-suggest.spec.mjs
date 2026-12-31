@@ -134,3 +134,22 @@ test.describe('폰 412',()=>{
     expect(errors).toEqual([]);
   });
 });
+
+// 앱 점검 06(첫 화면 무게): 창의 프로그램은 첫 그림과 함께 받지 않고, 목록이 보인 뒤 누르기 전에 뒤에서 받는다(library-sort-late.mjs).
+for(const width of [412,1280])test.describe(`늦게 받는 창 ${width}`,()=>{
+test.use({hasTouch:width<600});
+test(`창 프로그램은 누르기 전에 미리 받고, 아직 오는 중에 눌러도 도착하면 열린다 (${width}px)`,async({page})=>{
+  let asked=0,give;const held=new Promise(done=>{give=done});
+  await page.route(/\/app\/library-sort\.js/,async route=>{asked++;await held;return route.continue()});
+  const {errors}=await bootLibrary(page,width,{folders:FOLDERS,items:ITEMS,docs:DOCS,group:'폴더',init:{viewPrefs:{library_two:false},receiveFolder:RECV}});
+  await expect(page.locator('#libraryTopMenuBtn')).toBeVisible();
+  await expect.poll(()=>asked).toBe(1); // 아무것도 누르지 않았다
+  await press(page,page.locator('#libraryTopMenuBtn'),width);
+  await press(page,page.locator('#luTopMenu [data-lu-top="tidy"]'),width);
+  await expect(modal(page)).toHaveCount(0);
+  give();
+  await expect(modal(page)).toBeVisible();
+  await checkDialog(page);
+  expect(asked).toBe(1);expect(errors).toEqual([]);
+});
+});
