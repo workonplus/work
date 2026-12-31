@@ -313,7 +313,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   async function clearFamily(anchor) {
     const workspaceId = ws(), last = notes.map(n => n.at).sort().pop() || '';
     if (clearing || !workspaceId || !notes.length) return;
-    if (!(await askConfirm(anchor, {text: '가족 제안을 모두 삭제할까요?', note: '할 일·일정·노트로 옮기지 않고 목록에서만 지워요', ok: '모두 삭제', danger: true}))) return;
+    if (!(await askConfirm(anchor, {text: '가족 제안을 모두 삭제할까요?', note: '할 일·일정·노트로 옮기지 않고 목록에서 없어져요', ok: '모두 삭제', danger: true}))) return;
     if (clearing || workspaceId !== ws()) return;
     clearing = true; status = ''; paint();
     const gone = [], ids = new Set(); let left = notes.slice(), ok = true;
@@ -330,7 +330,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     status = ok ? '' : '일부를 삭제하지 못했어요. 다시 눌러 주세요';
     paint(); void loadFamily();
     if (!gone.length) return;
-    offerUndoNotice({text: `${gone.length}개를 삭제했어요`, onUndo: async () => {
+    offerUndoNotice({deleted: true, text: `${gone.length}개를 삭제했어요`, onUndo: async () => {
       const back = await decideMany(rt, workspaceId, gone.map(n => n.id), 'new', 'dismissed');
       if (workspaceId === ws()) await loadFamily();
       return back.ok ? {status: 'done', message: '되돌렸어요.'} : {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'};

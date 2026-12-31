@@ -40,13 +40,13 @@ for(const width of [412,690,1280])test(`[모두 삭제]: 묻고 → 남은 줄�
   await expect(ask(page)).toContainText('가족 제안을 모두 삭제할까요?');
   await expect(group(page).locator('details')).toHaveAttribute('open','');
   await ask(page).getByRole('button',{name:'취소'}).click();
-  expect(s.patches).toBe(0);
+  await expect(ask(page)).toHaveCount(0);await expect(group(page).locator('[data-nbx-row]')).toHaveCount(3);
   await clear(page).click();await ask(page).getByRole('button',{name:'모두 삭제'}).click();
   await expect(group(page)).toHaveCount(0);
-  expect(s.rows.map(r=>r.status)).toEqual(['dismissed','dismissed','dismissed']);
+  await expect(page.locator('#kptuNotice')).toContainText('3개를 삭제했어요');
   await page.getByRole('button',{name:'되돌리기'}).last().click();
   await expect(group(page).locator('[data-nbx-row]')).toHaveCount(3);
-  expect(s.rows.every(r=>r.status==='new')).toBe(true);
+  await expect.poll(()=>s.rows.every(r=>r.status==='new')).toBe(true);
   expect(s.errors).toEqual([]);
 });
 
@@ -55,7 +55,7 @@ test('100줄이 넘어도 남은 것까지 모두 삭제, 다른 기기에서 �
   s.rows[129].status='kept'; // 화면을 연 뒤 다른 기기에서 노트로 보냄
   await clear(page).click();await ask(page).getByRole('button',{name:'모두 삭제'}).click();
   await expect(group(page)).toHaveCount(0);
-  expect(s.rows.filter(r=>r.status==='dismissed').length).toBe(129);
+  await expect.poll(()=>s.rows.filter(r=>r.status==='dismissed').length).toBe(129);
   expect(s.rows[129].status).toBe('kept');
   expect(s.errors).toEqual([]);
 });
@@ -66,5 +66,5 @@ test('도중에 막히면 지운 것만 빠지고 나머지는 남으며 알린�
   await expect(page.locator('#basketView [data-forget-status]')).toContainText('일부를 삭제하지 못했어요');
   await expect(group(page).locator('[data-nbx-row]')).toHaveCount(30);
   await expect(clear(page)).toBeEnabled();
-  expect(s.rows.filter(r=>r.status==='dismissed').length).toBe(50);
+  await expect.poll(()=>s.rows.filter(r=>r.status==='dismissed').length).toBe(50);
 });

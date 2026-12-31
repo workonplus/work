@@ -2184,6 +2184,9 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta,.row-act.nbx-body-btn){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
+/* 머리 줄 오른쪽 단추(groupHtml tool, 요청 5555번 [모두 삭제]): 꺾쇠 왼쪽, 머리 줄의 넓은 누름 자리 위. */
+.nbx-group:has(> .forget-clear){ position:relative; }
+.nbx-group > .forget-clear{ position:absolute; z-index:1; top:0; right:calc(var(--ds-row-pad-x,10px) * 2.5); min-height:var(--ds-compact-height,32px); color:inherit; }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="family"] .nbx-src{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 /* 기억할 것 상자(family-remind.js, 공용 상자 tone forget): 업무·가족 색 쌍(머리 줄 글자색은 --nbx-ink가 상자 머리에 이미 쓰인다). 목록 규칙 앞뒤 순서는 아래 '네 덩어리'. */

@@ -1168,7 +1168,3 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 .nbs-pic :is(span,img) { display:block; width:100%; height:100%; object-fit:cover; }
 .nbs :is([data-nbs-days][aria-checked="true"],[data-nbs-reveal][aria-pressed="true"]) { background:var(--kptu-accent); color:var(--kptu-surface); }
 .nbs-actions { justify-content:flex-end; }
-
-/* 잊지 말기 가족 묶음 머리 [모두 삭제](요청 5555번): 접는 머리 줄 위 오른쪽(꺾쇠 왼쪽). 머리 줄의 넓은 누름 자리보다 위에 둔다. */
-#basketView .nbx-group:has(> .forget-clear){ position:relative; }
-#basketView .nbx-group > .forget-clear{ position:absolute; z-index:1; top:0; right:calc(var(--ds-row-pad-x,10px) * 2.5); min-height:var(--ds-compact-height,32px); color:inherit; }
