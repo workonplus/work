@@ -88,7 +88,7 @@ for (const width of [390, 1280]) {
     await expect(page.locator('[data-note-row-copy]')).toHaveCount(0);
     await press(page, more, width);
     await expect(menu(page)).toBeVisible(); await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await expect(menu(page).locator('button')).toHaveText(['선택', '복사', '고정', '즐겨찾기', '폴더로 옮기기', '수정', '공유…', '알림 걸기…', '서식으로 저장', '일기로 보내기', '삭제']);
+    await expect(menu(page).locator('button')).toHaveText(['선택', '복사', '고정', '즐겨찾기', '폴더로 옮기기', '수정', '공유…', '알림 걸기…', '일기로 보내기', '삭제']);
     const m = await menu(page).boundingBox();
     expect(m.y).toBeGreaterThanOrEqual(mb.y + mb.height - 1); expect(m.y - (mb.y + mb.height)).toBeLessThanOrEqual(12);
     expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x + m.width).toBeLessThanOrEqual(width);
