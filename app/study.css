@@ -48,6 +48,7 @@
 .st-kv dt,.st-kv dd{ margin:0; min-width:0; }
 .st-kv dd,.st-kv.is-year dt{ font-weight:var(--ds-weight-strong); }
 .st-kv.is-year dd{ font-weight:var(--ds-weight-regular); }
+.st-kv.is-year.is-tips > div{ grid-template-columns:7.5em minmax(0,1fr); }
 .st-kv.is-tips dd b{ font-weight:var(--ds-weight-strong); }
 /* 카드: 앞면은 통째로 누르는 칸, 뒷면은 답. 둘의 크기가 같아 뒤집어도 자리가 바뀌지 않는다. */
 .st .st-face{ font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
