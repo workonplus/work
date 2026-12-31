@@ -124,7 +124,7 @@ export async function peekTitleWhy(reader: FeedReader, url: string): Promise<Pee
   const got = await reader.get(url, ACCEPT_HTML);
   if (!got.ok) return { peek: null, why: whyCode(got.code) };
   const head = got.text.slice(0, 400000);
-  if (looksLikeBotCheck(head)) return { peek: null, why: "bot_check" };
+  if (looksLikeBotCheck(head, got.url)) return { peek: null, why: "bot_check" };
   const title = pageTitle(head, url);
   if (!title) return { peek: null, why: "no_title" };
   const publisher = cut(metaContent(head, ["og:site_name", "application-name"]) ?? "", 120) || null;

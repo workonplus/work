@@ -1,10 +1,13 @@
 // 기사 쪽 HTML → 제목·매체·게시 시각·언어·본문(공개 범위만). 저장 경계(PR #1697 본문, 설계 5절 정정):
 // - 공개로 읽히는 기사: 본문 전체(body_kind='full').
 // - 유료·로그인 기사(유료벽 표시가 보이면): 본문을 읽지 않고 공개 리드·메타 설명만(body_kind='lead', state='paywall'). 유료벽을 넘지 않는다.
-// - 봇 확인 쪽: 아무것도 저장하지 않음(state='bot_check').
+// - 봇 확인 쪽: 아무것도 저장하지 않음(state='bot_check'). 동의 화면·로그인 화면도 그 글자를 제목·본문으로 쓰지 않는다(본문 없음, wall에 까닭).
+// - 자바스크립트를 켜라는 빈 껍데기: 안내 글을 본문으로 쓰지 않고 소개 글(메타)만. 판정은 공용 _shared/bot-wall.mjs 한 곳.
 // NEWS-전면개편 P2b: 본문은 공용 추출기(_shared/feed-extract.ts) 한 번으로 뽑아 블록(화면 '원문 전체' 저장용)과 body 글자(AI·번역 재료)에 함께 쓴다.
-import { bodyScopeHtml, cut, htmlToText, looksLikeBotCheck, oneLine } from "../outside-feed/parse.ts";
+import { bodyScopeHtml, cut, htmlToText, oneLine } from "../outside-feed/parse.ts";
 import { decodeText } from "../_shared/html-entities.ts";
+import { pageWall } from "../_shared/bot-wall.mjs";
+import { looksLikeLoginPage } from "../_shared/login-page.ts";
 import { pageTitle, titleKey } from "../_shared/page-title.ts";
 import { extractBlocks, failedBody, JSON_BODY_RATIO, textBlocks, withPageJson, type Extracted, type ExtractRule } from "../_shared/feed-extract.ts";
 
@@ -21,6 +24,7 @@ export type PageInfo = {
   body: string | null;
   body_kind: "full" | "lead" | null;
   blocks: Extracted; // app_feed_bodies에 넣을 블록(같은 추출 결과)
+  wall?: "consent" | "login"; // 글 대신 온 화면(제목·본문을 쓰지 않음). 봇 확인은 state로
   paywall: string | null; // 맞은 유료벽 표시 이름(probe용 코드, 저장 안 함)
 };
 // 본문 규칙: 매체 카탈로그 extract·bodyClass 또는 채널 기사의 열린 주소 규칙(open@판).
@@ -96,7 +100,10 @@ export function readArticlePage(html: string, nowMs: number, rule?: PageRule): P
   const plain = htmlToText(html);
   const lang = pageLang(html, `${title ?? ""}\n${plain}`);
   const r: PageRule = rule ?? { key: "open", rule: { version: 1 }, base: "https://invalid.example/" };
-  if (looksLikeBotCheck(plain)) return { state: "bot_check", title: null, publisher, published_at: null, lang, body: null, body_kind: null, blocks: failedBody("bot_check", null), paywall: null };
+  const wall = pageWall(html, r.base);
+  const none = (reason: "bot_check" | "no_body") => ({ title: null, publisher, published_at: null, lang, body: null, body_kind: null, blocks: failedBody(reason, null), paywall: null });
+  if (wall === "bot") return { state: "bot_check", ...none("bot_check") };
+  if (wall === "consent") return { state: "ok", ...none("no_body"), wall };
   const lead = description ? cut(description, LEAD_MAX) || null : null;
   const leadBlocks = (reason: "paywall" | "no_body") => lead ? textBlocks(lead, { key: r.key, rule: r.rule, minChars: 1, state: "lead", reason }) : failedBody(reason, null);
   const mark = r.rule.lead && r.rule.lead.test(html) ? "rule" : r.rule.free ? null : paywallMark(html, bodyScopeHtml(html, r.body).html);
@@ -107,8 +114,11 @@ export function readArticlePage(html: string, nowMs: number, rule?: PageRule): P
   // S68-52: 본문 태그에서 못 뽑았거나(조선일보 등 Arc XP 페이지는 문단이 스크립트 데이터에 있다) 뽑은 글자가 페이지 안 공개 구조화 본문보다 훨씬 짧으면
   // 그 구조화 본문(JSON-LD articleBody · Arc globalContent)을 쓴다. 유료벽 페이지는 위에서 이미 끝났다(넘지 않음). 태그 본문이 충분하면 그대로(사진 유지).
   const ex = withJsonBody(tagEx, html, r);
+  if (looksLikeLoginPage(html, r.base, ex.state === "ok")) return { state: "ok", ...none("no_body"), wall: "login" };
   const body = cut(ex.text, BODY_MAX);
-  if (ex.state === "ok") return { state: "ok", title, publisher, published_at, lang, body, body_kind: "full", blocks: ex, paywall: null };
+  // 자바스크립트 안내뿐인 껍데기에서 뽑힌 글은 본문이 아니다(페이지 안 공개 구조화 본문을 찾았으면 그것은 글).
+  const shell = wall === "js" && ex === tagEx;
+  if (ex.state === "ok" && !shell) return { state: "ok", title, publisher, published_at, lang, body, body_kind: "full", blocks: ex, paywall: null };
   // 본문이 짧으면 메타 설명(리드)만 body로. 블록은 그림뿐인 글이면 그 사진들, 아니면 리드(probe용 scope·cut 코드는 본문 칸에서 고른 것 — S51-15).
   return { state: "ok", title, publisher, published_at, lang, body: lead, body_kind: lead ? "lead" : null, blocks: ex.state === "image_only" ? ex : { ...leadBlocks("no_body"), scope: ex.scope ?? null, cut: ex.cut ?? null }, paywall: null };
 }

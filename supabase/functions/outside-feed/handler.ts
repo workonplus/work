@@ -25,6 +25,8 @@
 //   app_workspace_members 읽기, [번역] 하루 사용량 app_news_days(읽기·넣기·고치기)뿐이다.
 //   NEWS-모두에게열기 E1b(설계 news-for-all.md 14절, D1b 20261115150000): 공용 글 app_outside_articles·공용 문장 app_outside_article_sentences·
 //   공용 본문 app_outside_article_bodies(넣기·고치기). 글마다 한 번 모은다. 로그·응답에는 단계 코드·건수·단체 키만(제목·본문·주소 없음).
+import { blocksWall, headerWall, pageWall, WALL_MAX_CHARS } from "../_shared/bot-wall.mjs";
+import { looksLikeLoginPage } from "../_shared/login-page.ts";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl, OUTSIDE_CATALOG, publicCatalog, sourceByKey, type OutsideSource } from "../_shared/outside-catalog.ts";
 import { aiConfigFrom, callOpenAi, outputText, tokenCount, type Env, type Log } from "../_shared/openai-responses.ts";
@@ -271,6 +273,11 @@ export function makeReader(doFetch: typeof fetch, sleep: (ms: number) => Promise
         try { await got.res.body?.cancel(); } catch { /* ignore */ }
         return { ok: false, code: "robots" };
       }
+      // 사이트가 머리말로 '확인 화면'이라고 밝힌 답(200이든 403·503이든)은 글로 읽지 않는다(풀지 않음, _shared/bot-wall.mjs).
+      if (headerWall(got.res.headers)) {
+        try { await got.res.body?.cancel(); } catch { /* ignore */ }
+        return { ok: false, code: "bot_check" };
+      }
       if (!got.res.ok) {
         try { await got.res.body?.cancel(); } catch { /* ignore */ }
         log("site_http", { source: source.key, status: got.res.status });
@@ -510,10 +517,15 @@ export function postBody(source: OutsideSource, it: ListItem, page: { ok: true; 
     return failedBody("no_body", null);
   }
   if (!page.ok) return failedBody(readFailReason(page.code), null);
-  if (looksLikeBotCheck(page.text)) return failedBody("bot_check", null);
+  const wall = pageWall(page.text, page.url);
+  if (wall === "bot") return failedBody("bot_check", null);
+  if (wall === "consent") return failedBody("no_body", null);
   const title = betterTitle(it.title, pageTitleFrom(page.text), source.name) ?? it.title;
   // S69-06: 본문 태그에서 못 뽑거나 짧으면 페이지 안 공개 구조화 본문(뉴스와 같은 공용 판정 withPageJson).
-  const tagEx = extractBlocks({ html: page.text, base: page.url, title, key: source.key, rule, body: source.bodyClass, minChars: MIN_BODY_CHARS });
+  // 자바스크립트를 켜라는 안내뿐인 껍데기에서 뽑힌 글·로그인 화면의 글은 본문이 아니다.
+  const tagEx = wall === "js" ? failedBody("no_body", null)
+    : extractBlocks({ html: page.text, base: page.url, title, key: source.key, rule, body: source.bodyClass, minChars: MIN_BODY_CHARS });
+  if (looksLikeLoginPage(page.text, page.url, tagEx.state === "ok")) return failedBody("no_body", null);
   return withPageJson(tagEx, page.text, { key: source.key, rule, minChars: MIN_BODY_CHARS });
 }
 
@@ -826,7 +838,7 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
       const page = await reader.get(source, it.url, false);
       if (page.ok) {
         pageRead = true;
-        pageText = page.text;
+        pageText = looksLikeBotCheck(page.text, page.url) ? "" : page.text; // 확인 안내 쪽의 제목·날짜를 글의 것으로 쓰지 않는다
       } else if (!it.summary && !it.content) { out.skipped++; continue; } // 글 쪽을 못 읽음(일시 오류·robots) — 다음 실행에 다시
       // 글 쪽 제목이 목록 제목보다 정확하면(목록 칸에 부제·본문 앞부분이 붙은 단체) 그 제목 줄 뒤부터 본문을 읽는다(postBody 안).
       ex = postBody(source, it, page);
@@ -1033,16 +1045,19 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
         const artId = String(art.id);
         const have = (await db.get(`app_outside_article_bodies?article_id=eq.${artId}&select=state,reason,rule,updated_at,chars&limit=1`))[0];
         if (isHandRow(have)) return json({ ok: true, status: "stored" }); // 손으로 넣은·비운 본문은 사람 것 — 다시 읽지 않는다
-        const readBefore = !!have && have.state !== "failed";
+        // 예전에 확인 안내 쪽을 본문으로 저장한 줄은 '못 읽은 글'과 같다(지우지 않고, 다시 읽어 진짜 글이 나오면 그것으로 바뀐다). 짧은 본문만 글자를 읽어 본다.
+        const wall = !!have && have.state !== "failed" && (Number(have.chars) || 0) <= WALL_MAX_CHARS &&
+          !!blocksWall((await db.get(`app_outside_article_bodies?article_id=eq.${artId}&select=blocks&limit=1`))[0]?.blocks);
+        const readBefore = !!have && have.state !== "failed" && !wall;
         if (readBefore && !again) return json({ ok: true, status: "stored" });
-        if (rereadTooSoon(have, nowMs) || (readBefore && rereadTooSoon({ ...have, state: "failed" }, nowMs))) {
+        if (rereadTooSoon(have, nowMs) || ((readBefore || wall) && rereadTooSoon({ ...have, state: "failed" }, nowMs))) {
           return json({ ok: true, status: "recent", reason: typeof have?.reason === "string" ? have.reason : "" });
         }
         if (!await takeDaily(db, ws, "fetch_n", REREAD_DAILY, nowMs)) throw new Fail(429, "DAILY_LIMIT");
         const nowIso = new Date(nowMs).toISOString();
         const ex = await rereadPage(makeReader(doFetch, sleep, log), source, art.url, typeof art.title === "string" ? art.title : "");
-        if (readBefore) {
-          const longer = ex.state === "ok" && ex.chars > (have?.state === "ok" ? Number(have.chars) || 0 : 0);
+        if (readBefore || wall) { // 안내 글이 저장된 줄도 전문(ok)을 받았을 때만 바꾼다 — 못 받으면 저장된 줄에 아무것도 쓰지 않는다
+          const longer = ex.state === "ok" && ex.chars > (have?.state === "ok" && !wall ? Number(have.chars) || 0 : 0);
           if (!longer) { log("reread_done", { source: source.key, state: ex.state, reason: "same" }); return json({ ok: true, status: "same" }); }
           await saveSharedBody(db, log, source, artId, ex, nowIso, true);
           // 이미 읽힌 글을 바꿀 때는 공용 본문의 updated_at도 지금으로 — 다음 간격 판단에 쓴다(saveSharedBody가 함께 적음).

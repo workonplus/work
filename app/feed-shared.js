@@ -232,7 +232,8 @@ export async function readMarkRaw(item) {
 // 공용 본문 블록 한 줄(없으면 null). 뉴스방 글은 본문이 없다(news-rooms.js — 그때만 받는다).
 export async function readBody(item) {
   const row = first(await rt().api(`/rest/v1/${T[item.type].body}?article_id=eq.${q(item.id)}&select=blocks,state,reason,rule&limit=1`, {singleFlight: false}));
-  return row || item.type !== 'outside' ? row : (await import('./news-rooms.js')).readRoomBody(item.id);
+  if (row) return (await import('./bot-wall.mjs')).seenBody(row); // 본문으로 저장된 확인 안내 쪽(사람인지 확인 중 등)은 못 읽은 글
+  return item.type !== 'outside' ? row : (await import('./news-rooms.js')).readRoomBody(item.id);
 }
 // 내 저장된 요약·시사점 한 줄(사람별 자세히 표 — 화면은 자기 줄 읽기만, 쓰기는 서버 ai-assist). 없으면 null. S69-01: 열자마자 바로 그린다.
 const DETAIL_TABLE = {news: 'app_news_now_details', outside: 'app_outside_now_details'};

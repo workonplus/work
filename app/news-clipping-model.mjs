@@ -1,6 +1,6 @@
 import {AI_CAP_TEXT, isAiCap} from './ai-cap.mjs';
 import {sortByName} from './name-order.mjs';
-import {urlTitle} from './url-title.mjs';
+import {urlTitle, isWallTitle} from './url-title.mjs';
 // NEWS-클리핑 화면 계산(설계 docs/design/news-clipping.md, 사용자 11/01 22:34): 그리기 없는 순수 함수만. app/news-clipping.js가 쓴다.
 // - 한 목록: 채널 기사(lane=channel) + 서버가 찾은 기사(lane=keyword·media) = 하나의 스크랩. 어디서 왔는지(채널/자동) 칩·꼬리표는 화면에 없다(11/04 사용자: 굳이 구분 안 해도 됨). lane 값·수집 방식은 그대로.
 // - 한 문장 요약은 늘 보이고 본문은 접는다. 외국어 기사 제목은 서버가 수집 때 한국어로 미리 번역해 두고(한국어 제목 + 원제 작게),
@@ -106,6 +106,7 @@ const koTitleOf = item => (isForeign(item) && typeof item.title_ko === 'string' 
 const rawTitleOf = item => plainText(item?.title).replace(/\s+/g, ' ').trim();
 function ownTitle(item) {
   const raw = rawTitleOf(item);
+  if (isWallTitle(raw)) return urlTitle(item?.url); // 확인 안내 쪽의 제목은 글 제목이 아니다(그 번역도)
   return koTitleOf(item) || (raw && !isAddressTitle(raw) ? raw : '') || urlTitle(item?.url);
 }
 // S70-17 NEWS-제목꼭얻기(사용자 11/25 10:26): 목록에 띄울 수 있는 줄인가.
@@ -120,7 +121,7 @@ export function itemView(item, {showKo = false} = {}) {
   const koTitle = koTitleOf(item);
   // 제목이 없거나 주소·도메인뿐이면 도메인을 제목으로 보이지 않는다(NEWS-채널밀림 ②, 11/02): '못 읽은 기사 · 도메인'(S67-10, 위 NO_TITLE).
   // S70-17: 이런 줄은 목록에 띄우지 않는다(hasTitle). 이 글자는 보관한 글·상세에서만 보인다.
-  const rawTitle = rawTitleOf(item);
+  const rawTitle = isWallTitle(rawTitleOf(item)) ? '' : rawTitleOf(item);
   const host = domainOf(item.url);
   const title = ownTitle(item) || `${NO_TITLE[item.state] || NO_TITLE_ELSE}${host ? ` · ${host}` : ''}`;
   return {
