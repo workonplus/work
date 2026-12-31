@@ -79,3 +79,7 @@
 #settingsView .ps-icon-face:focus-visible{outline:2px solid var(--kptu-link);outline-offset:-2px;border-radius:var(--kptu-radius-md)}
 #settingsView .ps-icon-pick .sl-note{margin:0;padding:0}
 @media (max-width:700px),(pointer:coarse){#settingsView .ps-icon-pick .ui-swatches{margin-left:-7px}} /* 누르는 칸이 44px로 넓어져도 색 네모가 그림 칸과 왼쪽을 맞춘다 */
+/* '텔레그램 방·이름' 장(tg-room-settings.js): 방 이름이 길면 이름이 줄고 '뉴스방 · AI 방' 표시는 늘 다 보인다. 이름 붙이기·합치기 칸의 안내·단추는 접는 줄 안쪽 줄과 같은 여백(20px)에서 시작한다. */
+#settingsView [data-tgr-room] .sl-sum{flex:none;max-width:none}
+#settingsView [data-tgr-form] :is(.sl-note,.sl-status){margin-left:0;margin-right:0;padding:0 var(--ds-row-pad-x) 0 20px}
+#settingsView [data-tgr-form] .tgk-foot{padding:0 var(--ds-row-pad-x) 0 20px}

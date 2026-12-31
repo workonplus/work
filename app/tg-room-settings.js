@@ -168,6 +168,8 @@ export function mountTgRoomSettings(host, {rt = window.KPTURuntime, onSummary} =
     if (e.key === 'Escape' && e.target.closest?.('[data-tgr-form]') && !busy) { e.preventDefault(); cancel(); }
   });
   window.addEventListener('kptu:feature-lock-changed', () => { if (host.isConnected && rooms) render(); });
+  // 이름·합치기 칸을 연 채 다른 화면으로 가면 칸을 닫는다(겹은 라우터가 이미 잊었다 — 남기면 돌아왔을 때 뒤로가기로 닫히지 않는다). 잠금이 잠깐 가린 때(hold)는 그대로 둔다.
+  window.addEventListener('kptu:view-changed', e => { if (!edit || e.detail?.view === 'settings' || e.detail?.hold) return; edit = null; layer = null; render(); });
   window.addEventListener('kptu:session-changed', () => { turn++; rooms = null; owner = ''; edit = null; layer = null; names.reset(); host.replaceChildren(); });
   return {load};
 }

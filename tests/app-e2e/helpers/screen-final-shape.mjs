@@ -5,7 +5,9 @@
 export async function watchFinalShape(page, viewSel) {
   await page.addInitScript(sel => {
     const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.hidden,[hidden]');
-    const label = e => String(e.getAttribute('aria-label') || e.textContent || e.value || e.id || e.tagName).replace(/\s+/g, ' ').trim().slice(0, 24);
+    // 설정 줄(.sl-row) 오른쪽 회색 요약(.sl-sum)은 값이지 구성이 아니다: 줄은 처음부터 다 있고 요약만 서버 답이 오는 대로 그 줄 안에 채운다
+    // (12/28 결정 — 내 프로필과 같은 틀. 줄 수·자리가 안 바뀌는 것은 profile-settings-screen.spec.mjs가 지킨다).
+    const label = e => String(e.getAttribute('aria-label') || e.querySelector(':scope > .sl-text > .sl-label')?.textContent || e.textContent || e.value || e.id || e.tagName).replace(/\s+/g, ' ').trim().slice(0, 24);
     const CTRL = 'button,select,[role=tab],summary,a[href],[role=menuitem],input:not([type=hidden]),textarea';
     const R = window.__finalShape = { first: null, last: null, seen: [] };
     const tick = () => {
@@ -14,7 +16,7 @@ export async function watchFinalShape(page, viewSel) {
         const now = performance.now();
         if (R.first === null) R.first = now;
         const ctrls = [...v.querySelectorAll(CTRL)].filter(shown).map(label);
-        const leaves = [...v.querySelectorAll('*')].filter(e => e.children.length === 0 && shown(e)).length;
+        const leaves = [...v.querySelectorAll('*')].filter(e => e.children.length === 0 && !e.matches('.sl-sum') && shown(e)).length;
         const s = `조작 ${ctrls.length}개 [${ctrls.join(' | ')}] · 끝 요소 ${leaves}개`;
         if (R.seen.at(-1)?.s !== s) { R.seen.push({ t: Math.round(now - R.first), s }); R.last = now; }
       }

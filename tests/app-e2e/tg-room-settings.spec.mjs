@@ -1,4 +1,4 @@
-// 내 프로필 › [텔레그램 방·이름](요청 5420, 2026-12-31 사용자 결정): 텔레그램 소식 메뉴를 없애며 옮긴 뉴스방·AI 방 정하기와 보낸 사람 이름.
+// 설정 › [텔레그램 방·이름](요청 5420, 2026-12-31 사용자 결정): 텔레그램 소식 메뉴를 없애며 옮긴 뉴스방·AI 방 정하기와 보낸 사람 이름.
 // 서버는 흉내(helpers/tg-room-day-server.mjs), 방·사람은 모두 지어낸 것이다.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
@@ -6,10 +6,11 @@ import {installTgServer,telegramRows} from './helpers/tg-room-day-server.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',SHOTS=process.env.TG_SHOTS||'';
 test.use({hasTouch:true});
 const P1='91000000-0000-4000-8000-000000000001',P2='91000000-0000-4000-8000-000000000002',P3='91000000-0000-4000-8000-000000000003';
-async function fixture(page,{width,news=null,locked=false,features}={}){
+async function fixture(page,{width,news=null,locked=false,features,longRoom=''}={}){
  await page.setViewportSize({width,height:860});
  const writes=[],errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/app_tg_/.test(r.url()))asked.push(new URL(r.url()).pathname);});
  const rooms=[{room_key:'-1001',room_label:'가상 채널',chat_kind:'channel',news_at:'2026-10-01T00:00:00Z'},{room_key:'room-a',room_label:'가상지부 단톡',chat_kind:'group'},{room_key:'room-b',room_label:'예시 간부방',chat_kind:'user'}];
+ if(longRoom)rooms.push({room_key:'room-l',room_label:longRoom,chat_kind:'group',news_at:'2026-10-01T00:00:00Z',ai_at:'2026-10-01T00:00:00Z'});
  let people=[{id:P1,workspace_id:'w',name:null,auto_name:'가상갑',is_self:false,sender_key:'k1'},{id:P2,workspace_id:'w',name:'손이름',auto_name:null,is_self:false,sender_key:null},{id:P3,workspace_id:'w',name:null,auto_name:null,is_self:false,sender_key:null}];
  let links=[[P1,'room-a','A'],[P2,'room-b','A'],[P3,'room-b','B']].map(([sender_id,room_key,label])=>({workspace_id:'w',room_key,day:'2026-10-06',label,sender_id}));
  await openHome(page,{query:'?view=settings&pane=tgroom',...(features?{features}:{}),beforeLoad:async()=>{
@@ -81,4 +82,35 @@ test('412: 텔레그램을 잠갔으면 방·사람 이름 대신 잠김 한 줄
  const other=await context.newPage();await fixture(other,{width:412,features:[]});
  await other.evaluate(()=>window.KPTURouter.go('settings'));
  await expect(other.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible();await expect(other.locator('#settingsView [data-st-root] [data-ps-open="tgroom"]')).toHaveCount(0);
+});
+
+for(const width of [412,1280])test(`${width}: 방 이름이 길어도 '뉴스방 · AI 방' 표시는 다 보이고 이름이 줄어든다`,async({page})=>{
+ await fixture(page,{width,longRoom:'가상 이름이 아주 길어서 한 줄에 다 들어가지 않는 예시 단체방 이름 '.repeat(4)});
+ const row=pane(page).locator('[data-tgr-room="room-l"]'),sum=row.locator('.sl-sum');
+ await expect(sum).toHaveText('뉴스방 · AI 방');
+ expect(await sum.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ expect(await row.locator('.sl-label').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+for(const width of [412,1280])test(`${width}: 이름 붙이기·합치기 칸의 안내와 단추는 줄 글자와 같은 왼쪽에서, 다른 화면에 갔다 오면 칸이 닫혀 있고 뒤로가기는 장만 떠난다`,async({page})=>{
+ await fixture(page,{width});
+ const fold=pane(page).locator('[data-tgr-people]'),row=id=>fold.locator(`[data-tgr-person="${id}"]`),form=fold.locator('[data-tgr-form]'),view=()=>page.evaluate(()=>[window.KPTURouter.current,window.KPTURouter.sub]);
+ await press(fold.locator('summary'),width);
+ // 글자·단추가 실제로 시작하는 자리(여백 뺀 왼쪽).
+ const left=loc=>loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return Math.round(r.getBoundingClientRect().left)});
+ const base=await left(row(P1).locator('.sl-label'));
+ const open=async(id,name)=>{await press(row(id),width);await press(pick(page,name),width);await expect(form).toBeVisible();};
+ await open(P1,'다른 사람과 합치기');
+ expect(Math.abs(await left(form.locator('.sl-note').first())-base)).toBeLessThanOrEqual(1);
+ expect(Math.abs(Math.round((await form.locator('[data-tgr-close]').boundingBox()).x)-base)).toBeLessThanOrEqual(1);
+ if(SHOTS)await page.screenshot({path:`${SHOTS}tg-merge-${width}.png`});
+ await form.locator('[data-tgr-close]').click();await expect(form).toHaveCount(0);
+ await open(P3,'이름 붙이기');
+ await page.evaluate(()=>window.KPTURouter.go('calendar',{source:'delegated'}));
+ await expect.poll(view).toEqual(['calendar',null]);
+ await page.evaluate(()=>window.KPTURouter.go('settings',{source:'delegated',sub:'tgroom'}));
+ await expect.poll(view).toEqual(['settings','tgroom']);await expect(row(P3)).toBeVisible();await expect(form).toHaveCount(0);
+ await page.goBack();await expect.poll(view).toEqual(['calendar',null]);
+ await page.goBack();await expect.poll(view).toEqual(['settings','tgroom']);await expect(form).toHaveCount(0);
 });

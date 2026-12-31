@@ -64,7 +64,7 @@ export function createSettingsPages({view, label, rootAttrs = '', pages, summary
     if (!slot) return;
     if (liveRow) { liveRow.querySelector(live.sum).textContent = live.text(); slot.replaceWith(liveRow); return; }
     liveRow = slot;
-    Promise.resolve(live.mount(slot.querySelector(live.inner), renderRoot)).catch(e => { liveRow = null; console.error(`${view} live row`, e?.name || 'Error'); });
+    live.mount(slot.querySelector(live.inner), renderRoot);
   }
   // 줄이 그대로이고 요약 글만 다르면 그 글만 바꾼다 — 누르는 중인 줄을 갈아 끼워 누름을 놓치거나 초점을 잃지 않게.
   function fillSums(el, html) {

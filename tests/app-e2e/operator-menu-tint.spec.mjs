@@ -73,9 +73,9 @@ for(const width of [412,1280])test(`운영자: 설정 화면 운영자 줄은 �
     expect(bg).toBe(plainBg);
   }
   // 운영자 줄은 한데 모여 맨 아래 묶음([운영자] 제목 아래).
-  const last=panel.locator('.sl-group').last();
+  const last=panel.locator('[data-st-root] > .sl-group').last();
   await expect(last.locator(OPS_ROWS)).toHaveCount(2);
-  await expect(panel.locator('.sl-group-title').last()).toHaveText('운영자');
+  await expect(panel.locator('[data-st-root] > .sl-group-title').last()).toHaveText('운영자');
   await page.mouse.move(0,0);
   await page.screenshot({path:`${SHOTS}account-${width}${TAG}.png`});
 });

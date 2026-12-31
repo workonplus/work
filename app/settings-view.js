@@ -11,6 +11,7 @@ import {createSettingsPages} from './settings-pages.mjs';
 import {canReadReleaseNotes} from './release-notes-read.js';
 import {shellOf} from './app-info-model.mjs';
 import {iconText} from './app-icon-model.mjs';
+import {mountAppIconPicker} from './app-icon-picker.js'; // 접힌 줄 안이라도 첫 그림에 함께 있게(늦게 끼어들지 않음)
 import {voiceWay} from './voice-way.mjs';
 
 const rt=window.KPTURuntime;
@@ -78,7 +79,7 @@ const ui=createSettingsPages({view:'settings',label:'설정',rootAttrs:' data-st
   summaryKeys:['home','edit','push',...HIDEABLE],hideable:HIDEABLE,rowFeature:ROW_FEATURE,here:{phone:phoneHere},groups,load,
   prepare:async()=>{operator=!!(await canReadReleaseNotes())},
   live:{slot:'[data-ps-icon]',inner:'[data-ps-icon-pick]',sum:'[data-ps-icon-sum]',text:iconSum,
-    mount:(host,again)=>import('./app-icon-picker.js').then(m=>m.mountAppIconPicker(host,{onSummary:again}))},
+    mount:(host,again)=>mountAppIconPicker(host,{onSummary:again})},
   onShow:(key,was)=>{if(key==='mcp'&&was!=='mcp')void loadAiClients()},
   // 화면을 연 뒤 생긴 '보낼 글 확인'도 장을 열 때 보이게(맨 위 알림 줄은 이 장에서 내려감).
   onOpen:key=>{if(key==='tgsend')import('./tg-confirm-data.js').then(m=>m.refreshWaiting(rt)).catch(()=>{})},
