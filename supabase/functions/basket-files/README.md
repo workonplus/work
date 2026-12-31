@@ -115,6 +115,7 @@ Claude 첨부(`mcp-attach`)도 같은 `attachmentFolder`를 쓴다. 자료실 �
 
 같은 `action=mcp-attach`로 업무 자료에 바로 올리기(`mcp-library.ts`, 도구 `web2_library_add_file`·`web2_library_add_drive_file`)도 받는다. 열쇠 확인은 첨부와 같고(위임 열쇠만), 이 둘만 자료실 폴더로 올리고 `app_documents`에 한 줄을 넣는다(`app_mcp_library_commit`, 서버 키 전용). 설계 `docs/design/mcp-claude-write.md` 15절.
 식사·식물 사진 기록(`mcp-life.ts`, 도구 `web2_meal_add`·`web2_plant_record_add`)도 같은 길이다: 비었거나 틀린 칸은 저장하지 않고 답으로 알리고, 사진은 식사 = 일기 사진 자리(바구니), 식물 = 위 '노트 첨부'에 올린 뒤 `app_mcp_life_commit`(서버 키 전용)이 기록 한 줄까지 넣는다. 설계 16절.
+식사는 같은 날·끼니에 거의 같은 기록이 이미 있으면 저장한 뒤 답의 `already`로 알린다(막지 않음, 18절). 고치기·휴지통은 이 함수를 거치지 않는다(`mcp-read` → DB).
 `action=mcp-photo`(`mcp-photo.ts`)는 PC에서 도는 봇이 그 사진 파일을 그대로 보내는 길이다. 로그인 열쇠가 아니라 AI 연결의 `photo_upload` 도구가 준 올리기 표(머리글 `X-Upload-Ticket`, 5분·한 번)만 받고, 확인한 JPEG를 DB의 닫힌 표에 1시간까지 둔다(Drive에는 가지 않음). 저장은 위 두 도구에 `photo_ids`로 한다. 설계 17절.
 이미 예전 자리에 있는 파일은 옮기지 않는다(옮기기는 화면 단추 없이 CC가 따로 — PR 댓글). 파일 id가 그대로라 어느 자리에 있든
 열기·사진 보기(`photo`, 폴더를 보지 않음)는 같고, OCR은 새 자리 → 예전 자리 → 보드 사진 → 바구니 맨 위 순서로 찾기만 한다.
