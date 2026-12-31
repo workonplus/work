@@ -14,7 +14,7 @@
 - 하루치 33개: 복습(많아야 10개) → 이야기 → 확인 → 문제 → 순서. 멈춘 자리도 진도라 다른 기기에서 이어 한다.
 - 틀리면 다음 날, 맞힐 때마다 3·7·14·30일 뒤 다시 나온다(처음 맞힌 것은 7일 뒤).
 - 이야기는 처음 배우는 사람 기준이다(사용자 결정 2026-12-31): 까닭부터 풀고 어려운 말은 그 자리에서 뜻을 단다. 긴 이야기·사진은 `study/history-stories.mjs`. 지금은 1~8일차(선사 ~ 남북국)이고 나머지는 짧은 이야기를 그대로 보인다.
-- 유물·유적 사진 13장: 이야기 속에 보이고 '확인'에 사진 문제로 나온다. 처음 화면의 [유물 사진]은 모두 이어 푼다. 문제에서는 사진 이름을 보이지 않는다.
+- 유물·유적 사진 14장: 이야기 속에 보이고 '확인'에 사진 문제로 나온다. 처음 화면의 [유물 사진]은 모두 이어 푼다. 문제에서는 사진 이름을 보이지 않는다.
 - 배운 데까지 10문제, 모의 25문제(40분, 시대마다 정한 수), 요약 노트. 시험일을 정하면 하루 몫을 셈한다. 시험일은 코드에 넣지 않고 사용자가 화면에서 정한다.
 - 문제 150개·연도 100개는 새로 쓴 것이고 실제 기출이 아니다. 화면에도 그렇게 적는다.
 
@@ -86,7 +86,7 @@
 
 ### 유물·유적 사진(`app/study/relics/`, Wikimedia Commons)
 
-화면의 사진 아래 줄에도 같은 내용을 링크와 함께 보인다(자료는 `history-stories.mjs`의 RELICS, 어긋나면 `tests/study-stories.test.mjs`가 실패). 공공누리 사진은 기관 이름이 꼭 있어야 한다. 익산 미륵사지 석탑 사진은 기관 이름을 확인하지 못해 뺐다(2026-12-31).
+화면의 사진 아래 줄에도 같은 내용을 링크와 함께 보인다(자료는 `history-stories.mjs`의 RELICS, 어긋나면 `tests/study-stories.test.mjs`가 실패). 공공누리 사진은 기관 이름이 꼭 있어야 한다.
 
 | 파일 | 원본(Commons) | 만든 이·기관 | 조건 | 고친 것 |
 | --- | --- | --- | --- | --- |
@@ -100,6 +100,7 @@
 | knife-money | [Yan State Coins.jpg](https://commons.wikimedia.org/wiki/File:Yan_State_Coins.jpg) | Neo-Jay | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko) | 자르고 줄임, 이 사진도 같은 조건 |
 | gwanggaeto-stele | [Gwanggaeto Stele 1903.jpg](https://commons.wikimedia.org/wiki/File:Gwanggaeto_Stele_1903.jpg) | 1903년 사진(찍은 이는 확인 못 함) | 저작권 끝남(퍼블릭 도메인) | 자르고 줄임 |
 | muryeong-beast | [무령왕릉 석수.jpg](https://commons.wikimedia.org/wiki/File:%EB%AC%B4%EB%A0%B9%EC%99%95%EB%A6%89_%EC%84%9D%EC%88%98.jpg) | [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| mireuksa-pagoda | [익산 미륵사지 석탑(2019년) 동측면.jpg](https://commons.wikimedia.org/wiki/File:%EC%9D%B5%EC%82%B0_%EB%AF%B8%EB%A5%B5%EC%82%AC%EC%A7%80_%EC%84%9D%ED%83%91(2019%EB%85%84)_%EB%8F%99%EC%B8%A1%EB%A9%B4.jpg) | [문화재청](https://www.heritage.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
 | sunsubi | [북한산 신라 진흥왕 순수비.jpg](https://commons.wikimedia.org/wiki/File:%EB%B6%81%ED%95%9C%EC%82%B0_%EC%8B%A0%EB%9D%BC_%EC%A7%84%ED%9D%A5%EC%99%95_%EC%88%9C%EC%88%98%EB%B9%84.jpg) | [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
 | cheomseongdae | [경주 첨성대.jpg](https://commons.wikimedia.org/wiki/File:%EA%B2%BD%EC%A3%BC_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg) | Roadgo | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko) | 자르고 줄임, 이 사진도 같은 조건 |
 | seokgatap | [Seokgatap Pagoda.jpg](https://commons.wikimedia.org/wiki/File:Seokgatap_Pagoda.jpg) | Bernard Gagnon | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ko) | 자르고 줄임 |
