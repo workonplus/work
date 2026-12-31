@@ -254,7 +254,7 @@ test('전체 검색: 읽을 거리 제목·원문 사본에서 찾고 누르면 
   const item = (kind, id, title, extra = {}) => ({ kind, source: kind, id, title, matched_in: 'title', snippet: null, occurred_at: '2026-11-22T01:00:00+00:00', day: null, state: null,
     project_id: null, project_name: null, organization_id: null, organization_name: null, ...extra });
   await openHome(page, { beforeLoad: () => page.route(SB + '/rest/v1/rpc/app_search_records', route => {
-    const body = route.request().postDataJSON(); calls.push(body);
+    const body = route.request().postDataJSON(); if (body.p_kind !== 'telegram') calls.push(body); // 텔레그램 요약 물음은 global-search-telegram.spec.mjs가 본다
     if (!knowsReading && body.p_kinds?.includes('reading')) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '22023', message: 'SEARCH_BAD_KIND' }) });
     const kinds = body.p_kind ? [body.p_kind] : body.p_kinds || ['update', 'note', 'work', 'document', 'meeting', 'project', 'organization', 'milestone'];
     const groups = kinds.map(kind => kind === 'reading'

@@ -8,7 +8,7 @@
 // 옛 AI 묻기 줄·답 상자(FEAT-1029묶음 ①)는 2026-12-12 사용자 결정(요청 4189)으로 지웠다. 물어보기는 Claude 대화의 읽기 도구로 한다.
 import {compileFind, markParts, wantsMeaning, looksSentence} from './find-match-model.mjs';
 import {parseQuery, QUERY_MESSAGES, errorMessage, highlightParts, buildGroups, chipOptions, countLabel, GROUPS, groupOf, serverKindOf,
-  groupKeyOfServer, openTarget, dateLabel, placeLabel, STATE_LABEL, PREVIEW, PAGE, byRecent, mergeServerGroups} from './global-search-model.mjs';
+  groupKeyOfServer, openTarget, dateLabel, placeLabel, STATE_LABEL, PREVIEW, PAGE, byRecent, mergeServerGroups, TELEGRAM_KIND} from './global-search-model.mjs';
 import {dayOfQuery, dayTitle, matchPeople} from './global-search-top-model.mjs';
 import * as data from './global-search-data.js';
 import {iconNode} from './tree-icons.js';
@@ -18,7 +18,7 @@ import {placeAnchored, clearAnchored, followAnchor} from './anchored-popup.js';
 import {HABIT_KIND, lifeViewOf, lifeFolderMap} from './life-folders.mjs';
 import {requestBasketNote, requestNoteDocOpen, requestTaskOpen, requestLifeOpen} from './basket-note-tasks.js';
 import {requestLibraryDocument, requestLibrarySelection} from './basket-library-send.js';
-import {fullApp} from './my-features.js';
+import {fullApp, knownFeatures, settledFeatures} from './my-features.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {notify} from './small-notice.js';
 import {openCallSource, openNote, openTelegramSource} from './source-open.js';
@@ -42,7 +42,7 @@ let seq = 0, timer = 0;
 function fresh() {
   return {text: '', words: [], also: [], hint: '', phase: 'idle', error: '', groups: null, server: null, kind: 'all',
     kindRows: null, kindTotal: 0, kindCapped: false, kindOffset: 0, kindMore: false, kindBusy: false, local: null,
-    day: '', dayRead: null, people: []}; // day: 검색어가 날짜 하나면 그날, dayRead: 그날 줄(null = 아직), people: 이름이 맞은 사람
+    day: '', dayRead: null, people: [], tg: null}; // tg: 텔레그램 요약 {query, busy, group, failed, old}(askTelegram). day: 검색어가 날짜 하나면 그날, dayRead: 그날 줄(null = 아직), people: 이름이 맞은 사람
 }
 
 // ---------- 아이콘 ----------
@@ -51,7 +51,7 @@ const ICON = {
   document: 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', meeting: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', schedule: 'M5 5h14v16H5zM8 3v4m8-4v4M5 10h14',
   work: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', reading: 'M6 3h12v18l-6-4-6 4zM9 8h6M9 11h4', project: 'M3 7h7l2 2h9v12H3zM3 7V4h7l2 3',
   organization: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-6 9v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 4v2',
-  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
+  telegram: 'M21 4 3 11l6 2 2 6 3-4 5 4z', person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'
 };
 function icon(name, cls = 'gs-icon') {
@@ -81,7 +81,7 @@ function setText(text) {
   if (state.text.trim()) { void readPeople(); void data.loadEvents().then(repaintLocal); void data.loadTasks().then(repaintLocal); }
   if (parsed.error) {
     seq++;
-    Object.assign(state, {words: [], also: [], day: '', dayRead: null, people: [], groups: null, server: null, phase: state.text.trim() ? 'hint' : 'idle',
+    Object.assign(state, {words: [], also: [], day: '', dayRead: null, people: [], tg: null, groups: null, server: null, phase: state.text.trim() ? 'hint' : 'idle',
       hint: state.text.trim() ? QUERY_MESSAGES[parsed.error] : '', error: '', kindRows: null});
     paintAll(); return;
   }
@@ -120,13 +120,41 @@ async function run(query) {
     state.people = people;
     state.server = r.groups; state.words = r.words?.length ? r.words : state.words;
     state.phase = 'ready'; state.error = '';
+    if (state.tg) Object.assign(state.tg, {query: null, busy: false, failed: false, old: true}); // 앞 낱말의 줄은 새 답이 올 때까지 자리만 지킨다
     rebuild();
     if (state.kind !== 'all') await loadKind(state.kind, {reset: true, mine});
   } catch (e) {
     if (mine !== seq) return;
-    state.phase = 'error'; state.error = errorMessage(e); state.groups = null;
+    state.phase = 'error'; state.error = errorMessage(e); state.groups = null; state.tg = null;
   }
-  if (mine === seq) { paintAll(); if (state.phase === 'ready') void widen(query, mine); }
+  if (mine !== seq) return;
+  if (state.phase !== 'ready') { paintAll(); return; }
+  widening = null;
+  void askTelegram(); paintAll();
+  widening = widen(query, mine).catch(() => {});
+}
+// 텔레그램 지난 요약(tg-ai-off.md 7절): 다른 결과를 다 받은 뒤 찾는 말마다 한 번 세 줄을 따로 묻는다. '전체'를 볼 때, 또는 다른 결과가 하나도 없을 때('전체 0'이라 하지 않게)만.
+// 위 물음에 섞지 않는 까닭: 그만큼 모든 결과가 늦어진다. 비슷한 말 넓히기(낱말마다 50줄)에도 넣지 않는다 — 요약 줄은 글이 길다.
+// 답은 비슷한 말 결과가 정해진 뒤에 붙인다(먼저 붙이면 그 결과가 위에 끼어들어 줄이 내려간다). AI가 늦으면 이 한도까지만 기다린다.
+const WIDEN_WAIT_MS = 3000;
+let widening = null;
+const telegramOn = list => Array.isArray(list) && list.includes(TELEGRAM_KIND);
+const otherTotal = () => (state.groups || []).reduce((n, g) => n + (g.key === TELEGRAM_KIND ? 0 : g.total || 0), 0);
+async function askTelegram() {
+  const query = state.words.join(' '), mine = seq, known = knownFeatures();
+  if (state.phase !== 'ready' || state.kind === TELEGRAM_KIND || state.tg?.query === query) return;
+  if ((known && !telegramOn(known)) || (state.kind !== 'all' && otherTotal())) { if (state.tg) { state.tg = null; rebuild(); } return; }
+  const tg = state.tg = {query, busy: !!known, group: state.tg?.group || null, failed: false, old: !!state.tg?.group};
+  if (!known && !telegramOn(await settledFeatures())) return;
+  let group = null, failed = false;
+  try { group = (await data.searchRecords(query, {per: PREVIEW, kind: TELEGRAM_KIND})).groups.get(TELEGRAM_KIND) || null; }
+  catch { failed = true; }
+  if (widening) await Promise.race([widening, new Promise(r => setTimeout(r, WIDEN_WAIT_MS))]);
+  Object.assign(tg, {busy: false, group, failed, old: false});
+  if (mine !== seq || state.tg !== tg || state.phase !== 'ready') return;
+  rebuild();
+  if (panelOpen) paintTelegram(panelBody, 'panel');
+  if (view && router()?.current === 'search') paintTelegram(viewBody, 'view');
 }
 // S71-15 SEARCH-비슷한말전체검색(사용자 11/26 15:34 "유사한 의미의 다른 단어를 검색해도 야간 총회가 나왔으면"): 화면 찾기와 같은 규칙·같은 길.
 // 결과가 3개 미만이거나 문장이면 서버 AI 찾기 풀이(screen-find.js askMeaning — ai-assist find_expand, 친 글 하나만 보냄)로 비슷한 말을 받아
@@ -135,7 +163,7 @@ const ALSO_MAX = 4, ALSO_PER = 50;
 const squash = t => String(t ?? '').replace(/\s+/g, '').toLowerCase();
 async function widen(query, mine) {
   if (state.day) return; // 날짜는 비슷한 말이 없다
-  const found = (state.groups || []).reduce((n, g) => n + (g.total || 0), 0);
+  const found = otherTotal();
   if (!wantsMeaning(query, looksSentence(query) ? 0 : found)) return;
   const ask = askMeaning(query);
   if (!ask) return;
@@ -161,7 +189,8 @@ async function widen(query, mine) {
 function rebuild() {
   const local = data.localMatches(state.words);
   state.local = local;
-  state.groups = state.server ? buildGroups(state.server, {task: local.task, schedule: local.schedule}, PREVIEW) : null;
+  const server = state.server && state.tg?.group ? new Map([...state.server, [TELEGRAM_KIND, state.tg.group]]) : state.server;
+  state.groups = server ? buildGroups(server, {task: local.task, schedule: local.schedule}, PREVIEW) : null;
 }
 function repaintLocal() { if (state.phase !== 'ready') return; rebuild(); if (state.kind !== 'all') mergeKind(); paintAll(); }
 
@@ -170,22 +199,24 @@ let kindServer = [];
 async function loadKind(key, {reset = false, mine = seq} = {}) {
   const kind = serverKindOf(key);
   if (reset) { kindServer = []; state.kindOffset = 0; state.kindMore = false; state.kindTotal = 0; state.kindCapped = false; }
-  if (kind && state.also.length) {
+  if (kind && state.also.length && kind !== TELEGRAM_KIND) {
     // 비슷한 말로 넓혀 찾은 뒤에는 이미 합쳐 받은 줄(종류마다 낱말당 50줄까지)을 그대로 보인다.
     const g = state.server?.get?.(kind);
     kindServer = g?.items || []; state.kindOffset = kindServer.length; state.kindTotal = g?.total || 0; state.kindCapped = !!g?.capped; state.kindMore = false;
   } else if (kind && state.words.length) {
-    state.kindBusy = true; paintAll();
+    state.kindBusy = true; state.error = ''; paintAll();
     try {
       const r = await data.searchRecords(state.words.join(' '), {per: PAGE, kind, offset: state.kindOffset});
       if (mine !== seq || state.kind !== key) return;
       const g = r.groups.get(kind);
+      if (reset && g && kind === TELEGRAM_KIND) { state.tg = {query: state.words.join(' '), busy: false, group: g, failed: false, old: false}; rebuild(); } // 건수도 이 답에서('전체'에서 묻지 않고 바로 온 길)
       kindServer = [...kindServer, ...(g?.items || [])];
       state.kindOffset = kindServer.length; state.kindTotal = g?.total || 0; state.kindCapped = !!g?.capped;
       state.kindMore = kindServer.length < Math.min(state.kindTotal, 200);
     } catch (e) {
       if (mine !== seq) return;
       state.error = errorMessage(e);
+      if (kind === TELEGRAM_KIND && state.tg?.old) { state.tg = null; rebuild(); } // 앞 낱말의 건수를 남기지 않는다
     } finally { if (mine === seq) state.kindBusy = false; }
   }
   mergeKind();
@@ -202,7 +233,7 @@ function chooseKind(key) {
   if (state.kind === key) return;
   state.kind = key; state.kindRows = null; state.error = state.phase === 'error' ? state.error : '';
   syncAddress();
-  if (key === 'all') { paintAll(); return; }
+  if (key === 'all') { void askTelegram(); paintAll(); return; }
   if (state.phase === 'ready') void loadKind(key, {reset: true}); else paintAll();
 }
 
@@ -234,7 +265,7 @@ function paint(host, where) {
   // UI-기다림표시통일 2차: 찾는 동안은 글자 없이 가는 줄 + 회색 빈 줄(wait-state.js).
   const searching = () => statusLine.replaceChildren(waitEl({rows: state.groups ? 1 : 3}));
   if (state.phase === 'loading') searching();
-  else if (state.phase === 'error') statusLine.textContent = state.error;
+  else if (state.phase === 'error' || (state.kind !== 'all' && state.error && !state.kindBusy)) statusLine.textContent = state.error; // 한 종류만 못 읽은 때도 '없음'이라 하지 않는다
   box.append(statusLine);
   if (state.phase === 'ready' && state.also.length) { const also = el('p', 'gs-also', `비슷한 말로도 찾았어요: ${state.also.join(' · ')}`); also.dataset.gsAlso = '1'; box.append(also); }
   const list = el('div', 'gs-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '검색 결과');
@@ -246,15 +277,16 @@ function paint(host, where) {
     const groups = state.kind === 'all' ? state.groups.filter(g => g.total > 0)
       : [{...state.groups.find(g => g.key === state.kind), items: state.kindRows || [], kindMode: true}];
     if (!groups.length || (state.kind !== 'all' && !groups[0]?.items?.length && !state.kindBusy && state.kindRows)) {
-      if (state.phase === 'ready' && !day && !people.length) statusLine.replaceChildren(emptyEl());
+      if (state.phase === 'ready' && !state.error && !day && !people.length) { if (state.kind === 'all' && state.tg?.busy) searching(); else statusLine.replaceChildren(emptyEl()); }
     }
-    for (const g of groups) if (g?.key) list.append(groupNode(g, where));
+    for (const g of groups) if (g?.key && !(g.kindMode && state.error && !g.items.length)) list.append(groupNode(g, where));
     if (state.kind !== 'all' && state.kindBusy && !state.kindRows?.length) searching();
   }
   box.append(list);
   const notes = [];
   if (state.local?.eventsFailed) notes.push('일정은 이번에 찾지 못했어요.');
   if (state.local?.tasksFailed) notes.push('할 일은 이번에 찾지 못했어요.');
+  if (state.kind === 'all' && state.tg?.failed) notes.push(TELEGRAM_FAIL);
   if (state.groups) notes.push('할 일은 미완료와 최근 완료만, Google 일정은 지난 3개월~앞 6개월의 제목·장소만 찾아요. 더 오래된 일정은 달력에서 찾아 주세요.');
   for (const n of notes) box.append(el('p', 'gs-foot', n));
   host.append(box);
@@ -262,6 +294,19 @@ function paint(host, where) {
   if (again) setActive(host, again, {scroll: false});
   if (folderAsk.size) void loadFolders();
   if (noteAsk.size) void loadNoteMeta();
+}
+// 늦게 온 텔레그램 답은 그 묶음만 바꾸거나 맨 아래에 붙인다. 다시 다 그리면 누르고 있던 줄이 새 줄로 바뀌어 그 누름이 버려진다(PC).
+const TELEGRAM_FAIL = '텔레그램 요약은 이번에 찾지 못했어요.';
+function paintTelegram(host, where) {
+  const all = host?.querySelector('.gs-chips [data-filter-value="all"]');
+  if (all) all.textContent = chipOptions(state.groups)[0].label;
+  const list = state.kind === 'all' && host?.querySelector('.gs-list'); if (!list) return;
+  const old = list.querySelector('[data-gs-group="telegram"]'), g = state.groups.find(x => x.key === TELEGRAM_KIND);
+  if (!g?.total) old?.remove();
+  else if (old) old.replaceWith(groupNode(g, where));
+  else list.append(groupNode(g, where));
+  host.querySelector('.gs-status')?.replaceChildren(...(list.children.length ? [] : [emptyEl()]));
+  if (state.tg.failed) [...host.querySelectorAll('.gs-foot')].at(-1)?.before(el('p', 'gs-foot', TELEGRAM_FAIL));
 }
 // 맨 위 묶음 하나(그날·사람): 다른 묶음과 같은 띠·줄 모양.
 function topNode(key, iconName, label, count, where) {
@@ -304,6 +349,11 @@ function groupNode(g, where) {
     const more = el('div', 'gs-more', `${countLabel(g.total, g.capped)}건 모두 보기`);
     more.setAttribute('role', 'option'); more.id = `gsOpt-${where}-${++optionSeq}`; more.dataset.gsKey = `more:${g.key}`; more.dataset.gsMore = g.key;
     sec.append(more);
+  }
+  // 새 낱말의 답을 기다리는 앞 낱말의 줄: 자리와 건수만 지키고 누를 수 없다(다른 묶음은 이미 새 결과라 틀린 줄을 열 수 있다).
+  if (g.key === TELEGRAM_KIND && !g.kindMode && state.phase === 'ready' && state.tg?.old) {
+    sec.classList.add('is-old'); sec.setAttribute('aria-busy', 'true');
+    for (const row of sec.querySelectorAll('[role="option"]')) { row.removeAttribute('role'); delete row.dataset.lockHere; }
   }
   if (g.kindMode && state.kindMore) {
     const more = el('div', 'gs-more', '더 보기');
@@ -392,7 +442,8 @@ function rowNode(item, key, where) {
   row.append(icon(groupOf(groupKeyOfServer(item.kind) || key)?.icon || groupOf(key)?.icon));
   const main = el('span', 'gs-row-main');
   const head = el('span', 'gs-row-head');
-  if (noteLocked(item)) { row.dataset.gsLocked = ''; row.dataset.lockHere = 'notes'; head.append(el('span', 'gs-row-title', '잠김'), el('span', 'lk-open', '풀기')); main.append(head); row.append(main); return row; }
+  const locked = noteLocked(item) ? 'notes' : item.source === 'telegram' && lock.hides('telegram') ? 'telegram' : '';
+  if (locked) { row.dataset.gsLocked = ''; row.dataset.lockHere = locked; head.append(el('span', 'gs-row-title', '잠김'), el('span', 'lk-open', '풀기')); main.append(head); row.append(main); return row; }
   head.append(marked(item.title, state.words, 'gs-row-title'));
   if (item.state && STATE_LABEL[item.state]) head.append(el('span', `gs-state gs-state-${item.state}`, STATE_LABEL[item.state]));
   if (noteLife(item)) head.append(el('span', 'row-tail gs-row-folder', pastTag(noteMeta.get(item.id)) || '생활'));
@@ -502,11 +553,13 @@ function installView() {
   router()?.on?.('search', enterView);
   return view;
 }
+// 주소의 종류(kind). 텔레그램 요약은 그 기능이 있는 계정만.
+const kindOf = kind => GROUPS.some(g => g.key === kind) && (kind !== TELEGRAM_KIND || telegramOn(knownFeatures())) ? kind : 'all';
 function enterView() {
   const params = new URLSearchParams(location.search);
   const q = params.get('q'), kind = params.get('kind');
-  if (q != null && q !== state.text) { state.kind = GROUPS.some(g => g.key === kind) ? kind : 'all'; setText(q); }
-  else if (kind && kind !== state.kind && GROUPS.some(g => g.key === kind)) chooseKind(kind);
+  if (q != null && q !== state.text) { state.kind = kindOf(kind); setText(q); }
+  else if (kind && kind !== state.kind && kindOf(kind) === kind) chooseKind(kind);
   syncAddress();
   paintAll();
   if (!PC.matches && headInput && document.activeElement !== headInput.input) requestAnimationFrame(() => { if (router()?.current === 'search') headInput.input.focus({preventScroll: true}); });
