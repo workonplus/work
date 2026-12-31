@@ -201,6 +201,35 @@ test.describe('폰 앱', () => {
     await st(page).locator('[data-st-quit]').click(); await expect(page.locator('.kptu-ask:visible')).toContainText('모의를 그만할까요?'); expect(errors).toEqual([]);
   });
 
+  test('멈춘 모의는 답이 다 저장됐어도 나가기·다시 하기·뒤로가기에서 남은 문제를 묻고, 묻는 글은 낱말 가운데서 꺾이지 않는다', async ({ page }) => {
+    await fakeShell(page); const { s, errors } = await open(page, PHONE, { mic: { fast: 40 } }, SPEAK), box = page.locator('.kptu-ask:visible');
+    await st(page).locator('[data-st-mock]').click(); await cutAt(page, 3); await expect.poll(() => times(s).length).toBe(2);
+    for (const [go, text] of [[() => st(page).locator('[data-st-quit]').click(), '모의를 그만할까요?'], [() => st(page).getByRole('button', { name: '같은 문제 다시' }).click(), '다시 시작할까요?'], [() => page.goBack(), '모의를 그만할까요?']]) {
+      await go(); await expect(box.locator('.kptu-ask-text')).toHaveText(`${text} 남은 9문제는 이어서 할 수 없어요`);
+      // 낱말마다 한 줄에 다 들어 있는가(꺾인 낱말은 네모가 둘)
+      expect(await box.locator('.kptu-ask-text').evaluate(p => { const t = p.firstChild; return [...t.data.matchAll(/\S+/g)].filter(m => { const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1; }).map(m => m[0]); })).toEqual([]);
+      await box.getByRole('button', { name: '머물기' }).click(); await expect(box).toHaveCount(0); await expect(st(page).locator('[data-st-rest]')).toBeVisible();
+    }
+    await st(page).locator('[data-st-quit]').click(); await box.getByRole('button', { name: '나가기' }).click(); await expect(st(page).locator('[data-st-go]')).toBeVisible(); expect(errors).toEqual([]);
+  });
+
+  test('채점한 뒤 이어서 하면 새 답이 없을 때는 등급이 그대로, 있으면 다시 채점하라고 알리고 채점하면 등급이 나온다', async ({ page }) => {
+    await fakeShell(page); const { s, errors } = await open(page, PHONE, { mic: { fast: 40 } }, SPEAK), rest = st(page).locator('[data-st-rest]'), grade = st(page).locator('[data-st-grade]'), fields = st(page).locator('.st-one textarea'), level = st(page).getByText('어림 등급 IM2'), again = st(page).getByText('채점하지 않은 답이 있어요');
+    await st(page).locator('[data-st-go]').click(); await cutAt(page, 7); await expect(fields).toHaveValue(/sample/); await expect(again).toHaveCount(0);
+    await grade.click(); await expect(level).toBeVisible();
+    await rest.click(); await cutAt(page, 7); await expect(rest).toHaveText('남은 2문제 이어서 하기'); await expect(level).toBeVisible(); await expect(again).toHaveCount(0);
+    await rest.click(); await cutAt(page, 11); await expect(fields).toHaveCount(2); await expect(again).toBeVisible(); await expect(level).toHaveCount(0); await expect(st(page).getByText('3점 중 2점')).toHaveCount(1);
+    await expect(fields.nth(1)).toHaveValue(/sample/); await grade.click(); await expect(level).toBeVisible(); await expect(again).toHaveCount(0); expect(s.asks.at(-1).items.map(i => i.no)).toEqual([3, 7]); expect(errors).toEqual([]);
+  });
+
+  test('채점하는 동안은 이어서 하기와 다시 하기를 막고, 점수가 오면 풀린다', async ({ page }) => {
+    let send; const wait = new Promise(r => { send = r; }), ai = { study_grade: async b => { await wait; return { items: b.items.map(() => ({ score: 2, max: 3, good: '좋아요.', cut: [], fix: [], better: '' })), level: 'IM2', why: '끝냈어요.', next: '이유를 붙이세요.' }; } };
+    await fakeShell(page); const { errors } = await open(page, PHONE, { mic: { fast: 40 }, ai }, SPEAK), rest = st(page).locator('[data-st-rest]'), again = st(page).getByRole('button', { name: '같은 문제 다시' });
+    await st(page).locator('[data-st-go]').click(); await cutAt(page, 7); await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample/);
+    await st(page).locator('[data-st-grade]').click(); await expect(st(page)).toContainText('채점하는 중…'); await expect(rest).toBeDisabled(); await expect(again).toBeDisabled();
+    send(); await expect(st(page)).toContainText('3점 중 2점'); await expect(rest).toBeEnabled(); await expect(again).toBeEnabled(); expect(errors).toEqual([]);
+  });
+
   test('날짜를 넘겨 이어서 하면 앞 답은 녹음한 날, 새 답은 이어서 한 날', async ({ page }) => {
     let down = true; const ai = { study_hear: b => (down ? { code: 'upstream' } : { texts: b.clips.map(() => 'This is my sample answer.') }) };
     await fakeShell(page); const { s, errors } = await open(page, PHONE, { mic: { fast: 40 }, ai }, SPEAK);

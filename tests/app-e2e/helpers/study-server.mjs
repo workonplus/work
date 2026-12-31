@@ -33,7 +33,7 @@ export function studyServer(page, { rows = [], full = true, ai = {} } = {}) {
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/ai-assist', async route => {
       const b = route.request().postDataJSON(); if (!/^study_/.test(b?.kind || '')) return route.fallback();
-      s.asks.push(b); const data = answers[b.kind](b); return data?.code ? json(route, { error: data.code }, 503) : json(route, { ok: true, kind: b.kind, ...data });
+      s.asks.push(b); const data = await answers[b.kind](b); return data?.code ? json(route, { error: data.code }, 503) : json(route, { ok: true, kind: b.kind, ...data });
     });
   };
   return { s, install, row: (topic, item) => s.rows.find(r => r.topic === topic && r.item === item) };
