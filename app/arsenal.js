@@ -178,7 +178,14 @@ registerScreenFind('arsenal', {
   value: () => filters.query,
   apply: (raw, {again} = {}) => { const q = String(raw ?? ''); if (q === filters.query && !again) return; filters.query = q; paint(); },
 });
-pc.addEventListener('change', () => { if (pc.matches) closeLayer(); if (window.KPTURouter?.current === 'arsenal') paint(); });
+// 폴드를 돌리거나 접었다 펴 폰 틀 ↔ PC 틀이 바뀌어도 보던 리뷰는 그대로(요청 5553번): PC에서는 두 칸이라 겹을 놓고, 폰 틀로 돌아오면
+// 주소에 적힌(사람이 연) 경기를 다시 연다 — 뒤로 한 번이 목록이다. PC가 스스로 보여 준 첫 경기는 주소에 없으니 목록 그대로.
+pc.addEventListener('change', () => {
+  if (pc.matches) closeLayer();
+  if (window.KPTURouter?.current !== 'arsenal') return;
+  const open = !pc.matches && matches ? window.KPTURouter?.place?.('arsenal')?.match : null;
+  if (open && open === selected) openMatch(open); else paint();
+});
 
 // 주소에 적힌 경기(?match=, 폰 위젯·새로고침)가 있으면 거르기를 풀고 그 리뷰를 연다. 없는 id면 지금처럼 목록만.
 function openWritten(want) {

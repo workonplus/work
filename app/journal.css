@@ -1135,10 +1135,10 @@
 .hv .hv-gg-v{text-align:right;font-variant-numeric:tabular-nums}
 .hv .hv-gg-v.hv-under{color:var(--ds-goal-under-ink)}.hv .hv-gg-v.hv-ok{color:var(--ds-goal-ok-ink)}.hv .hv-gg-v.hv-over{color:var(--ds-goal-over-ink)}
 .hv .hv-verdict b{font-weight:var(--ds-weight-medium)}
-.hv .hv-td{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hv .hv-td{display:grid;grid-template-columns:repeat(4,minmax(min-content,1fr));gap:8px}
 .hv .hv-td-i{display:grid;gap:2px;min-width:0}
 .hv .hv-td-l{font-size:var(--ds-tab-text);color:var(--kptu-muted)}
-.hv .hv-td-v{font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.hv .hv-td-v{font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hv .hv-td-v b{font-weight:var(--ds-weight-strong)}
 .hv .hv-td-v i{font-style:normal;color:var(--kptu-faint)}
 .hv .hv-td-v.hv-ok b{color:var(--ds-goal-ok-ink)}.hv .hv-td-v.hv-over b{color:var(--ds-goal-over-ink)}
