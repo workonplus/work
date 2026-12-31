@@ -46,6 +46,7 @@ const PLAY_REMOVED = [
   'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
   'android.permission.MANAGE_EXTERNAL_STORAGE',
   'android.permission.MANAGE_MEDIA',
+  'android.permission.MODIFY_AUDIO_SETTINGS', // 공부 › 영어 말하기: 웹뷰가 마이크를 쓰는 데 함께 필요한 일반 권한
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.READ_MEDIA_IMAGES',
   'android.permission.READ_MEDIA_VIDEO',
@@ -77,6 +78,8 @@ test('play 판 매니페스트는 정한 권한만 빼고, github 판(main)은 �
   assert.doesNotMatch(playManifest, /permission\.FOREGROUND_SERVICE_MICROPHONE"/);
   assert.match(flavorBlock('github'), /'VOICE_LIVE', 'true'/);
   assert.match(flavorBlock('play'), /'VOICE_LIVE', 'false'/);
+  assert.match(flavorBlock('github'), /'WEB_MIC', 'true'/);
+  assert.match(flavorBlock('play'), /'WEB_MIC', 'false'/);
   // 판마다 앱 ID를 따르는 FileProvider 이름(두 판을 한 폰에 깔아도 부딪히지 않음).
   assert.match(mainManifest, /android:authorities="\$\{applicationId\}\.shareout"/);
   assert.doesNotMatch(mainManifest, /android:authorities="kr\.or\.kptu\.work/);

@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
     }
     /** 요청 #5457: 앱 안에서 직접 끌 때까지 이어 듣기(github 판, VoiceLive). 듣기는 웹2 창이 시작하고 그 창이 떠 있을 때만 한다. */
     private val voiceLive = VoiceLive(this, { if (::webView.isInitialized) webView else null }, ::postVoice, ::startVoice)
+    /** 공부 › 영어 말하기: 웹 화면에 마이크를 빌려 주는 하나뿐인 길(github 판, WebMic). */
+    private val webMic = WebMic(this, { if (::webView.isInitialized) webView else null }, { resumed }, { voiceLive.busy })
     /** APP-스스로업데이트: 업데이트 상태가 바뀌면 위쪽 줄을 다시 그린다. */
     private val updateListener: () -> Unit = { ui.post { renderUpdate() } }
     /** [닫기]를 누른 상태(그 상태가 바뀌면 다시 보인다). */
@@ -484,7 +486,7 @@ class MainActivity : ComponentActivity() {
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
             // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"(이어 듣는 판은 /2)을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${if (BuildConfig.WEB_MIC) MicRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -505,6 +507,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("push:")) onPushMessage(data, reply)
                 else if (data == "write:hello") { writeReply = reply; flushVoice(); voiceLive.onWebReady() }
                 else if (data.startsWith("voice:")) onVoiceMessage(data, reply)
+                else if (data.startsWith(MicRules.PREFIX)) { if (sourceOrigin.toString() == MicRules.ORIGIN) webMic.onMessage(data, reply) }
                 else if (data == "pull:on" || data == "pull:off") pullOn = data == "pull:on"
                 else if (data.startsWith("reopen:")) onReopenMessage(data, reply)
                 else if (data.startsWith("update:")) onUpdateMessage(data, reply)
@@ -545,8 +548,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // 요청 #5457: 앱에 마이크 권한이 있어도 웹 화면(다른 주소 포함)에는 넘기지 않는다. 마이크·카메라 요청은 모두 거절한다.
-            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+            // 마이크는 우리 앱 화면이 소리 하나만 청할 때만 빌려 주고, 카메라·다른 주소·플레이 판은 모두 거절한다(MicRules).
+            override fun onPermissionRequest(request: PermissionRequest) = webMic.onRequest(request)
+            override fun onPermissionRequestCanceled(request: PermissionRequest) = webMic.onCanceled(request)
 
             // NOTE-유튜브보기: 화면 안 영상 창의 [전체 화면]. WebView는 이 두 콜백이 없으면 전체 화면 단추가 아무 일도 안 한다.
             // 받은 화면을 창 맨 위에 검은 바탕으로 덮고 상태·이동 바를 숨긴다. 뒤로가기·영상 쪽 [나가기]가 되돌린다.
@@ -581,6 +585,7 @@ class MainActivity : ComponentActivity() {
                 writeReply = null
                 voiceReply = null
                 voiceLive.onPageGone()
+                webMic.onPageGone()
                 photoReply = null
                 filesReply = null
                 pushReply = null
@@ -1259,6 +1264,8 @@ class MainActivity : ComponentActivity() {
     private fun onVoiceMessage(data: String, reply: JavaScriptReplyProxy) {
         if (BuildConfig.VOICE_LIVE) {
             voiceReply = reply
+            // 말로 남기기를 시작하면 말하기 연습이 쥔 마이크를 먼저 놓게 한다.
+            if (VoiceRules.listenNumber(data) != null) webMic.onAway()
             if (voiceLive.onMessage(data)) return
         }
         when (data) {
@@ -2154,6 +2161,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         editBack()
+        webMic.onResume()
         if (ShellRules.isInternalApp(webView.url)) syncBarColor()
         if (widgetTabWanted) openWidgetTab()
         // PHOTO-출처 ①: 설정에서 사진 접근을 바꾸고 돌아왔을 수 있다. 목록을 새로 읽게 하고 상태를 다시 알린다.
@@ -2176,6 +2184,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         resumed = false
         voiceLive.onAway()
+        webMic.onAway()
         super.onPause()
     }
 
@@ -2187,6 +2196,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        webMic.onStop()
         AppUpdater.onBackground(this)
         // 앱을 닫거나 뒤로 보낼 때 위젯을 한 번 새로 그린다(같은 이름 작업은 KEEP).
         if (WidgetHub.session(this).signedIn() && HomeWidgets.any(this)) WidgetJobs.refreshNow(this)
@@ -2542,6 +2552,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         alive = false
         voiceLive.close()
+        webMic.onPageGone()
         ui.removeCallbacks(widgetTimeout)
         readyReply = null
         // 앱을 닫으면 공유로 받은 것도 버린다(폰에 보관하지 않음, D6). 화면 다시 만들기(다크 전환 등)에는 유지한다.

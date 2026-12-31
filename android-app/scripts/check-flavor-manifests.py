@@ -5,7 +5,7 @@
   사진·동영상 권한(READ_MEDIA_*·READ_EXTERNAL_STORAGE·ACCESS_MEDIA_LOCATION·MANAGE_MEDIA)도 없어야 한다.
   github 판은 위 권한이 모두 있고 서비스 종류도 dataSync 그대로여야 한다.
 - 두 판 모두: 앱 안 녹음을 없앴으므로(2026-12-09 사용자 결정) 앞쪽 서비스(마이크) 권한이 없어야 한다.
-  마이크(RECORD_AUDIO)는 말로 남기기 이어 듣기(요청 #5457, 2026-12-30 사용자 결정)에만 쓰며 github 판에만 있고 play 판에는 없어야 한다.
+  마이크(RECORD_AUDIO)는 말로 남기기 이어 듣기(요청 #5457, 2026-12-30 사용자 결정)와 공부 › 영어 말하기(답 하나씩, 저장하지 않음)에만 쓰며 github 판에만 있고 play 판에는 없어야 한다.
 - github 판(kr.or.kptu.work): 지금과 같다(위 권한이 그대로 있다).
 - 두 판 모두: 플레이에서 신고서 없이는 막히는 권한(통화·SMS·통화 기록·백그라운드 위치·모든 앱 보기·접근성 등)이 라이브러리를 통해서도 들어오지 않았다.
 - 요청 5180: 우리 웹 주소를 받는 것(호스트 셋·경로 하나)은 github 판만.
@@ -37,6 +37,8 @@ PLAY_REMOVED = [
     'android.permission.MANAGE_MEDIA',
     # 말로 남기기 이어 듣기(요청 #5457): 받아쓰기용 마이크는 github 판만.
     'android.permission.RECORD_AUDIO',
+    # 공부 › 영어 말하기: 웹뷰가 마이크를 쓰는 데 함께 필요한 일반 권한. github 판만.
+    'android.permission.MODIFY_AUDIO_SETTINGS',
     # HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
     'android.permission.health.READ_STEPS',
     'android.permission.health.READ_DISTANCE',
