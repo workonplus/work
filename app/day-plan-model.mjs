@@ -4,7 +4,7 @@
 // 저장 값 day_plan = {open?: {day, picks?}, close?: {day, at?, first?, moved?}} — 가장 최근 하루치만 덮어쓴다(쌓이지 않음: 며칠 했는지 셀 재료가 없다).
 //   picks·first·moved는 할 일 id의 짧은 해시(taskKey)뿐이다. 제목·id 원문은 저장하지 않는다. 모양은 DB 검사(migration 20261226140000)와 같다.
 // 탓하지 않기: 연속 날짜·점수·달성률·'어제 안 했어요'가 없다. 건너뛴 날은 그 칸(어제 남긴 한 줄·어제 넘김)이 그냥 없다.
-import {lineKey} from './family-remind-model.mjs';
+import {lineKey} from './line-key.mjs';
 import {dueDay} from './task-due.mjs';
 import {daysLate, lateText} from './home-urgent-model.mjs';
 

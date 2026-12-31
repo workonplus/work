@@ -411,7 +411,7 @@ CC가 `perf-baseline.yml`을 main과 이 브랜치에서 돌린 값을 PR 마감
 | --- | --- |
 | `basket-data.js` → `note-wardrobe-model.mjs`(`cleanWorn`) | `worn-days.mjs`로 옮김 |
 | `basket-data.js` → `note-boards-model.mjs`(`withBoardPlace`) | 보드에 붙일 때만 `import()`(보드 화면은 이미 받은 파일) |
-| `forget-upcoming-model.mjs` → `family-remind-model.mjs`(`lineKey`) | **하지 않음** — `family-remind-model.mjs`는 서버 함수 쪽에 바이트 사본이 있어(`tests/security/phone-push-family-remind.test.mjs`) 앱 파일만 고칠 수 없다. 서버 사본과 함께 옮겨야 한다(Edge 배포가 따르는 일) |
+| `forget-upcoming-model.mjs` → `family-remind-model.mjs`(`lineKey`) | **하지 않음** — `family-remind-model.mjs`는 서버 함수 쪽에 바이트 사본이 있어(`tests/security/phone-push-family-remind.test.mjs`) 앱 파일만 고칠 수 없다. 서버 사본과 함께 옮겨야 한다(Edge 배포가 따르는 일) → 2026-12-31 15-5절에서 함께 옮김 |
 | `select-mode.js` → `library-bulk.js`(`rangeIds`) | `library-select.js`로 옮김 |
 | `photo-fold-model.mjs` → `files-model.mjs`(`kindOf`·`KIND`) | `file-kind.mjs`로 옮김 |
 
@@ -435,3 +435,23 @@ CC가 `perf-baseline.yml`을 main과 이 브랜치에서 돌린 값을 PR 마감
 
 - 화면 부품 다섯 줄(지시서 나-2): `journal.js` → `home-today-sheet.js`·`report-plan-mark.js`, `home-repeat.js` → `repeat-meal.js`는 첫 화면에 바로 그려지는 것이라 그대로 둔다(늦게 그리면 자리가 밀린다). `topbar-actions.js` → `reorder-drag.js`(PC 메뉴 끌기), `home-day-fill.js` → `now-row-acts.js`(읽을 글 줄 밀기·단추)는 처음 누를 때 받게 바꿀 수 있으나 누르기 처리 길을 고쳐야 해 따로 한다.
 - `team.js`(앱 바탕 152KB) 나누기는 정비 이슈 #4499.
+
+### 15-5. 앱 바탕에서 87KB 덜기 (2026-12-31)
+
+앞의 여러 기능이 조금씩 늘려 일정 묶음이 한도를 넘었다. 앱 바탕이 함수 하나 때문에 받던 큰 묶음 둘을 끊었다(함수는 그대로, 옛 파일은 같은 이름으로 다시 내보낸다).
+
+| 줄 | 한 일 |
+| --- | --- |
+| `forget-upcoming-model.mjs`·`day-plan-model.mjs` → `family-remind-model.mjs`(`lineKey`) → `ed-schema.mjs` | `line-key.mjs`로 옮김. 서버 사본(`_shared/line-key.mjs`)도 함께 둔다. 서버 셈은 같다 |
+| `team.js` → `meeting-send.mjs`(`sendFailLine`) | 한 줄 글 다섯을 이미 바탕에 있는 `upload-send.mjs`로 옮김 |
+
+| 묶음 | 전 | 후 |
+| --- | ---: | ---: |
+| 앱 바탕 | 122개·1,465KB | 120개·1,378KB |
+| 홈 | 264개·3,138KB | 264개·3,111KB |
+| 노트 | 248개·2,968KB | 248개·2,942KB |
+| 일정 | 206개·2,377KB | 204개·2,290KB |
+| 할 일 | 200개·2,360KB | 198개·2,273KB |
+| 업무 자료 | 242개·2,814KB | 241개·2,755KB |
+
+홈·노트는 노트 문서 규칙(`ed-schema.mjs`)을 첫 화면에서 스스로 쓰므로 `meeting-send.mjs` 몫만 준다.
