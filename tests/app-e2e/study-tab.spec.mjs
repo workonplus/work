@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs';
 import { openHome } from './helpers/home-entry.mjs';
-import { studyServer, fakeMic, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
+import { studyServer, fakeMic, fakeShell, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
 
 // STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부 — 한국사 하루치(복습 → 이야기 → 확인 → 문제 → 순서)와 영어 말하기(준비 → 녹음 → 받아쓰기 → 채점).
 // 진도·답 기록은 서버, 녹음은 저장하지 않음, 화면을 떠나면 마이크를 놓음, 전체 기능 작업공간 전용. 가짜 서버·가짜 마이크만.
@@ -129,4 +129,67 @@ test('전체 기능 작업공간이 아니면 메뉴도 길도 없다', async ({
   const { s } = await open(page, [1280, 900], { full: false, features: ['life'] });
   await expect.poll(() => view(page)).toBe('home'); await expect(page.locator('#studyView')).toHaveCount(0);
   await expect(page.locator('#appNav [data-nav-key^="study"]:visible')).toHaveCount(0); expect(s.writes).toEqual([]);
+});
+
+// 폰 앱(웹뷰) 흉내: 사용자 에이전트와 앱 다리만 가짜. 앱이 마이크를 빌려 주는 조건은 폰 앱 단위 시험(MicRulesTest)이 본다.
+const APP_UA = 'Mozilla/5.0 (Linux; Android 16; SM-F956N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 KPTUAndroid/0.5.74 KPTUVoice/2 KPTUHealth/3 KPTUMic/1 KPTUIcon/1';
+const SPEAK = '?view=study&st=speak', toApp = page => page.evaluate(() => window.__toApp), stops = page => page.evaluate(() => window.__micStops);
+test.describe('폰 앱', () => {
+  test.use({ userAgent: APP_UA });
+
+  test('녹음할 수 있는 판은 막지 않고, 다 쓰면 앱에 알린다', async ({ page }) => {
+    await fakeShell(page); const { errors } = await open(page, PHONE, { mic: { fast: 40 } }, SPEAK);
+    await expect(st(page).locator('[data-st-go]')).toBeEnabled(); await expect(st(page).locator('.st-note')).toHaveCount(0);
+    await st(page).locator('[data-st-kind="op"]').click();
+    await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample answer/, { timeout: 10000 });
+    expect(await toApp(page)).toEqual(['mic:hello', 'mic:done']); expect(await stops(page)).toBe(1); expect(errors).toEqual([]);
+  });
+
+  test('앱이 마이크를 놓으라고 하면 바로 놓고 처음 화면으로', async ({ page }) => {
+    await fakeShell(page); const { s, errors } = await open(page, PHONE, {}, SPEAK);
+    await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-phase')).toHaveText('준비');
+    await page.evaluate(() => window.__app('mic:away'));
+    expect(await stops(page)).toBeGreaterThan(0); expect(await toApp(page)).toContain('mic:done');
+    await expect(st(page).locator('[data-st-go]')).toBeVisible(); await expect(notice(page)).toContainText('마이크를 껐어요');
+    expect(s.asks).toEqual([]); expect(errors).toEqual([]);
+  });
+
+  test('하던 답이 있으면 끝낸 답까지 확인으로 넘기고, 돌아왔을 때 알린다', async ({ page }) => {
+    await fakeShell(page); const { errors } = await open(page, PHONE, { mic: { fast: 12 } }, SPEAK);
+    await st(page).locator('[data-st-go]').click();
+    await expect(st(page).locator('.st-run-head')).toContainText('7번', { timeout: 10000 });
+    await page.evaluate(() => { window.__hidden = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden }); document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await stops(page)).toBeGreaterThan(0);
+    await expect(st(page).locator('.st-one textarea')).toHaveCount(1); await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample answer/);
+    await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+    await expect(notice(page)).toContainText('마이크를 껐어요'); expect(errors).toEqual([]);
+  });
+
+  test('다시 묻지 않게 거절했으면 폰 설정으로 가는 단추가 있다', async ({ page }) => {
+    await fakeShell(page, 'blocked'); await open(page, PHONE, { mic: { on: false } }, SPEAK);
+    await st(page).locator('[data-st-go]').click();
+    await expect(notice(page)).toContainText('폰 설정의 권한에서'); await notice(page).getByRole('button', { name: '설정 열기' }).click();
+    expect(await toApp(page)).toContain('mic:settings'); await expect(st(page).locator('[data-st-go]')).toBeEnabled();
+  });
+
+  test('통화나 말로 남기기가 쓰고 있으면 그렇게 알린다', async ({ page }) => {
+    await fakeShell(page, 'busy'); await open(page, PHONE, { mic: { on: false } }, SPEAK);
+    await st(page).locator('[data-st-go]').click(); await expect(notice(page)).toContainText('마이크를 쓰고 있어요');
+  });
+});
+test.describe('옛 폰 앱', () => {
+  test.use({ userAgent: APP_UA.replace('0.5.74', '0.5.73').replace(' KPTUMic/1', '') });
+  test('새 앱을 받으라고 알리고 앱 정보를 연다', async ({ page }) => {
+    await fakeShell(page); await open(page, PHONE, {}, SPEAK);
+    await expect(st(page).locator('.st-note')).toContainText('새 앱을 받으면 녹음할 수 있어요'); await expect(st(page).locator('[data-st-go]')).toBeDisabled();
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await st(page).locator('[data-st-app-info]').click(); await expect(page.locator('#appInfoModal [data-apinfo-check]')).toBeVisible();
+  });
+});
+test.describe('플레이 판', () => {
+  test.use({ userAgent: APP_UA.replace(' KPTUMic/1', '') + ' WorkOnPlay' });
+  test('브라우저로 열라고만 알린다', async ({ page }) => {
+    await fakeShell(page); await open(page, PHONE, {}, SPEAK);
+    await expect(st(page).locator('.st-note')).toContainText('폰 브라우저나 PC에서'); await expect(st(page).locator('[data-st-app-info]')).toHaveCount(0); await expect(st(page).locator('[data-st-go]')).toBeDisabled();
+  });
 });

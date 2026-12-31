@@ -15,7 +15,7 @@
 .st-row{ display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
 .st-card{ margin:8px 0; padding:12px; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); }
 .st-card > .st-bar{ margin:12px 0 4px; }
-.st-note{ padding:10px 12px; background:var(--kptu-surface-subtle); border-radius:var(--ds-radius-control); }
+.st-note{ margin:0 0 8px; padding:10px 12px; font-size:var(--ds-text-read); line-height:1.6; background:var(--kptu-surface-subtle); border-radius:var(--ds-radius-control); }
 .st-bar{ height:3px; margin:4px 0; background:var(--kptu-border); border-radius:2px; overflow:hidden; }
 .st-bar i{ display:block; height:100%; background:var(--kptu-primary); }
 .st-fold > summary{ cursor:pointer; padding:8px 2px; font-size:var(--ds-text-row); border-bottom:var(--ds-line-width) solid var(--kptu-border); }

@@ -4,14 +4,36 @@
 import {speechTimes} from '../study-model.mjs';
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-/** 지금 화면에서 녹음할 수 있는가: '' 됨, 'app' 폰 앱(웹뷰가 마이크를 막음), 'none' 녹음 부품 없는 브라우저. */
+const agent = win => String(win.navigator?.userAgent || '');
+export const inApp = (win = window) => /KPTUAndroid/i.test(agent(win));
+/** 지금 화면에서 녹음할 수 있는가: '' 됨, 'old' 마이크를 빌려 주지 않는 옛 폰 앱(표시 KPTUMic 없음), 'play' 플레이 판(마이크 권한 없음), 'none' 녹음 부품 없는 브라우저. */
 export function micBlock(win = window) {
-  if (/KPTUAndroid/i.test(win.navigator?.userAgent || '')) return 'app';
+  if (inApp(win) && /WorkOnPlay/.test(agent(win))) return 'play';
+  if (inApp(win) && !/\bKPTUMic\/[1-9]/.test(agent(win))) return 'old';
   return win.navigator?.mediaDevices?.getUserMedia && win.MediaRecorder ? '' : 'none';
 }
-export async function openMic(win = window) {
-  const stream = await win.navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+// 폰 앱 다리(앱 쪽 MicRules.kt와 같은 낱말). 우리 앱 주소의 맨 위 화면에만 보인다.
+const bridge = win => { const b = inApp(win) ? win.KPTUAppShell : null; return b && typeof b.postMessage === 'function' && typeof b.addEventListener === 'function' ? b : null; };
+const tell = (b, text) => { try { b?.postMessage(text); } catch { /* 다리가 사라진 화면 */ } };
+/** 폰 앱이 마이크를 거절한 까닭: 'ask' 다시 누르면 물음, 'blocked' 폰 설정에서만 바꿀 수 있음, 'busy' 통화·말로 남기기가 씀, 'on' 권한은 있음, '' 모름. */
+export function micState(win = window) {
+  const b = bridge(win); if (!b) return Promise.resolve('');
+  return new Promise(resolve => {
+    const done = value => { clearTimeout(timer); b.removeEventListener?.('message', hear); resolve(value); };
+    const hear = e => { const m = /^mic:state:(on|ask|blocked|busy)$/.exec(String(e?.data)); if (m) done(m[1]); };
+    const timer = setTimeout(() => done(''), 2000); b.addEventListener('message', hear); tell(b, 'mic:state');
+  });
+}
+export const openMicSettings = (win = window) => tell(bridge(win), 'mic:settings');
+/** 마이크를 쥔다. 폰 앱에서는 앱이 뒤로 가거나 통화·말로 남기기가 마이크를 가져가면 바로 놓고 onLost를 부른다. */
+export async function openMic(win = window, onLost = () => {}) {
+  const app = inApp(win), shell = bridge(win), doc = win.document; tell(shell, 'mic:hello');
+  const stream = await win.navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}), tracks = stream.getTracks();
+  const release = () => { for (const t of tracks) { t.onended = null; t.stop(); } tell(shell, 'mic:done'); };
+  if (app && doc.hidden) { release(); throw new DOMException('away', 'AbortError'); }
   const ctx = new (win.AudioContext || win.webkitAudioContext)(), ear = ctx.createAnalyser(), wave = new Float32Array(1024);
+  const lose = () => { release(); onLost(); }, hid = () => { if (doc.hidden) lose(); }, heard = e => { if (e?.data === 'mic:away') lose(); };
+  if (app) { doc.addEventListener('visibilitychange', hid); shell?.addEventListener('message', heard); for (const t of tracks) t.onended = lose; }
   await ctx.resume(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear);
   const level = () => { ear.getFloatTimeDomainData(wave); let sum = 0; for (const v of wave) sum += v * v; return Math.sqrt(sum / wave.length); };
   const type = TYPES.find(t => win.MediaRecorder.isTypeSupported(t)) || '';
@@ -28,7 +50,7 @@ export async function openMic(win = window) {
         return {blob: new Blob(parts, {type: rec.mimeType || type}), sec, ...speechTimes(levels, sec)};
       };
     },
-    close() { for (const t of stream.getTracks()) t.stop(); void ctx.close().catch(() => {}); },
+    close() { doc.removeEventListener('visibilitychange', hid); shell?.removeEventListener?.('message', heard); release(); void ctx.close().catch(() => {}); },
   };
 }
 const base64 = blob => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(',')[1] || ''); r.onerror = fail; r.readAsDataURL(blob); });

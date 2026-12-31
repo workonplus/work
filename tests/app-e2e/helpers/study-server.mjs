@@ -39,6 +39,12 @@ export function studyServer(page, { rows = [], full = true, ai = {} } = {}) {
   return { s, install, row: (topic, item) => s.rows.find(r => r.topic === topic && r.item === item) };
 }
 /** 가짜 마이크: 440Hz 소리를 내는 흐름. 놓은 횟수는 window.__micStops. on=false면 거절. 말소리(speechSynthesis)는 바로 끝난다. */
+// 폰 앱 다리 흉내: 받은 'mic:' 글을 모으고, 'mic:state'에는 정한 답을 준다. 앱이 보내는 글은 window.__app(글).
+export const fakeShell = (page, state = 'ask') => page.addInitScript(state => {
+  const subs = new Set(); window.__toApp = []; window.__app = data => { for (const fn of [...subs]) fn({ data }); };
+  window.KPTUAppShell = { postMessage(t) { if (!String(t).startsWith('mic:')) return; window.__toApp.push(t); if (t === 'mic:state') queueMicrotask(() => window.__app(`mic:state:${state}`)); },
+    addEventListener: (_, fn) => subs.add(fn), removeEventListener: (_, fn) => subs.delete(fn) };
+}, state);
 export const fakeMic = (page, { on = true, fast = 1 } = {}) => page.addInitScript(({ on, fast }) => {
   if (fast > 1) { const now = performance.now.bind(performance); performance.now = () => now() * fast; } // 준비·답변 시계만 빨리
   window.__micStops = 0; window.__micOpens = 0;
