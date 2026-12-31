@@ -49,6 +49,7 @@
   #readingView.rd-reading .rd-detail{padding:12px 16px;border:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));border-radius:var(--kptu-radius-md,12px);background:var(--ds-read-bg);--ds-read-bg:var(--kptu-surface);--rh-top:-12px}
 }
 @media(min-width:600px) and (max-width:760px){#readingView.rd-reading .rd-detail{padding-inline:10px}} /* 펼친 폴드: 네모 옆 여백을 줄여 글 폭을 지킨다 */
+@media(min-width:600px) and (max-width:760px){#readingView.rd-reading [data-rd-list]{overflow-x:hidden}} /* 요청 5553번: 줄 ⋯의 넓은 누르는 자리(그림 밖 6px)만큼 목록 칸이 옆으로 밀려 왼쪽 글자가 잘리던 것 */
 @media(max-width:760px){#readingView .rd-row{padding:7px 0}#readingView .rd-meta{max-width:9em}}
 /* S68-24 News에서 보관한 글 줄(꼬리표 'News', 점 없음 — 안 읽음 셈에 들지 않음). 출처 꼬리표는 사업영역 꼬리표보다 옅게. */
 /* S69-BM: PC 크롬 저장 버튼 줄(넓은 화면·마우스에서만 그려짐) — 한 줄 작은 글자. */
