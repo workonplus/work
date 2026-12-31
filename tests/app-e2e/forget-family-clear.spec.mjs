@@ -43,7 +43,7 @@ for(const width of [412,690,1280])test(`[모두 삭제]: 묻고 → 남은 줄�
   await expect(ask(page)).toHaveCount(0);await expect(group(page).locator('[data-nbx-row]')).toHaveCount(3);
   await clear(page).click();await ask(page).getByRole('button',{name:'모두 삭제'}).click();
   await expect(group(page)).toHaveCount(0);
-  await expect(page.locator('#kptuNotice')).toContainText('3개를 삭제했어요');
+  await expect(page.locator('[data-undo-notice]')).toContainText('3개를 삭제했어요');
   await page.getByRole('button',{name:'되돌리기'}).last().click();
   await expect(group(page).locator('[data-nbx-row]')).toHaveCount(3);
   await expect.poll(()=>s.rows.every(r=>r.status==='new')).toBe(true);
