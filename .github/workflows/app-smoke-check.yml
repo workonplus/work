@@ -428,6 +428,10 @@ on:
       - '.github/workflows/app-e2e-check.yml'
       - '.github/workflows/spec-repeat-check.yml'
       - 'scripts/ci/e2e-timings.json'
+      - 'tests/egress-budget-ratchet.mjs'
+      - 'tests/egress-budget-ratchet.test.mjs'
+      - 'tests/app-e2e/helpers/egress-limit.mjs'
+      - 'tests/fixtures/egress-budget.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -954,6 +958,10 @@ on:
       - '.github/workflows/app-e2e-check.yml'
       - '.github/workflows/spec-repeat-check.yml'
       - 'scripts/ci/e2e-timings.json'
+      - 'tests/egress-budget-ratchet.mjs'
+      - 'tests/egress-budget-ratchet.test.mjs'
+      - 'tests/app-e2e/helpers/egress-limit.mjs'
+      - 'tests/fixtures/egress-budget.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -1393,6 +1401,16 @@ jobs:
         run: node --test tests/ci-e2e-gate.test.mjs
       - name: Check whole-list reads do not grow (나가는 데이터 문지기)
         run: node --test tests/egress-static.test.mjs
+      - name: Check transfer budget file rules (받는 양 기준, 이슈 #5560)
+        run: node --test tests/egress-budget-ratchet.test.mjs
+      # 기준 파일은 줄이기만 한다: 합치려는 쪽(base)의 파일과 견준다. 늘리려면 raised에 까닭 한 줄(docs/design/egress-budget.md 1-2절).
+      - name: Check transfer budget does not grow without a reason (받는 양 기준은 줄이기만)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node tests/egress-budget-ratchet.mjs "$BASE_SHA"
       - name: Check list stamps and changed-row reads (목록 판 견주기)
         run: node --test tests/list-sync.test.mjs tests/list-docs-meetings.test.mjs tests/list-notes.test.mjs tests/list-updates.test.mjs tests/report-group-stamp.test.mjs
       - name: Check signed-in start helper and login-boundary specs (OPS-CI속도 ③)
