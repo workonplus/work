@@ -5,8 +5,9 @@
 // trash-file {target:'note', id, drive_file_id}
 //   ① 내 로그인 토큰으로 그 노트를 읽는다(남의 작업공간 줄은 RLS가 숨김 = 404). 그 노트에 그 Drive 파일이 붙어 있어야 한다.
 //      화면이 보낸 작업공간 값은 받지 않는다(작업공간은 서버가 읽은 행의 값).
-//   ② 노트에서 뗀다(updated_at 맞을 때만 = 그사이 바뀌었으면 아무것도 바꾸지 않고 NOTE_CHANGED).
-//   ③ 같은 작업공간의 다른 줄(다른 노트 첨부·할 일 첨부·자료)이 같은 파일을 쓰면 Drive는 그대로 둔다(drive='kept').
+//   ② 같은 작업공간의 다른 줄(다른 노트 첨부·할 일 첨부·자료)이 같은 파일을 쓰는지 먼저 본다. 쓰면 Drive는 그대로 둔다(drive='kept').
+//      확인을 못 하면 떼지도 지우지도 않고 멈춘다(REFERENCE_UNKNOWN — 첨부가 그대로라 다시 [삭제]할 수 있다).
+//   ③ 노트에서 뗀다(updated_at 맞을 때만 = 그사이 바뀌었으면 아무것도 바꾸지 않고 NOTE_CHANGED).
 //   ④ 아니면 Drive 원본을 휴지통으로(trashed=true, 영구 삭제 아님). 이 앱이 만든 내 파일이 아니면(403·남의 파일·폴더) 손대지 않고
 //      drive='not_ours' — 화면은 '빼기만 했어요'라고 알린다. 휴지통 실패도 떼기는 이미 됐으므로 drive 값으로만 알린다.
 // restore-file {target:'note', id, drive_file_id} — [되돌리기]
@@ -19,7 +20,7 @@
 // 내 작업공간의 할 일에 붙어 있는지(app_task_attachments, 내 로그인 토큰 RLS)를 먼저 확인한다 — 화면이 보낸 id만 믿지 않는다.
 // trash-file {target:'task', id, drive_file_id} — 화면 순서: 이것 먼저(아직 붙어 있을 때 확인) → google-tasks detach.
 //   ① 내 로그인 토큰으로 그 할 일의 그 첨부 줄을 읽는다(없으면 ATTACHMENT_NOT_FOUND). 떼지 않는다(떼기는 google-tasks).
-//   ② 같은 작업공간의 다른 줄(다른 할 일 첨부·노트 첨부·자료)이 같은 파일을 쓰면 drive='kept', 아니면 노트와 같은 휴지통 길.
+//   ② 같은 작업공간의 다른 줄(다른 할 일 첨부·노트 첨부·자료)이 같은 파일을 쓰면 drive='kept', 확인을 못 하면 REFERENCE_UNKNOWN, 아니면 노트와 같은 휴지통 길.
 //   detach가 실패하면 화면이 restore-file로 꺼낸다(아직 붙어 있으므로 확인 통과).
 // restore-file {target:'task', id, drive_file_id} — 화면 순서: google-tasks reattach 먼저(다시 붙음) → 이것.
 //   ① 그 첨부 줄이 다시 붙어 있는지 확인(없으면 ATTACHMENT_NOT_FOUND). ② Drive 원본이 내 파일인지 읽고 휴지통에 있으면 꺼낸다.
@@ -73,20 +74,23 @@ async function patchNote(row: { id: string; workspace_id: string; updated_at: st
 }
 
 // 할 일 첨부는 부른 사람의 로그인 토큰으로 읽는다: 그 표는 서버 키(service_role)에 권한이 없고(20261022003000), 휴지통에 숨는 줄이 없어 주인에게는 모두 보인다.
-// 같은 작업공간에서 이 파일을 아직 쓰는 줄이 있나(휴지통 노트 포함 다른 노트 첨부·할 일 첨부·자료). 읽기 실패는 '쓰는 줄 있음'으로 본다(지우지 않는 쪽).
-// exceptTask: 할 일 첨부를 지울 때는 그 할 일의 줄이 아직 붙어 있으므로(떼기는 google-tasks가 뒤에) 그 줄은 세지 않는다.
-async function stillUsed(workspaceId: string, fileId: string, deps: TrashDeps, exceptTask = ''): Promise<boolean> {
-  try {
-    const contains = enc(JSON.stringify([{ drive_file_id: fileId }]));
-    const notes = await deps.refDb(`app_notes?workspace_id=eq.${enc(workspaceId)}&attachments=cs.${contains}&select=id&limit=1`);
-    const others = exceptTask ? `&google_task_id=neq.${enc(exceptTask)}` : '';
-    const tasks = await deps.userDb(`app_task_attachments?workspace_id=eq.${enc(workspaceId)}&drive_file_id=eq.${enc(fileId)}${others}&select=drive_file_id&limit=1`);
-    const docs = await deps.refDb(`app_documents?workspace_id=eq.${enc(workspaceId)}&file_id=eq.${enc(fileId)}&select=id&limit=1`);
-    if (![notes, tasks, docs].every(Array.isArray)) return true;
-    return notes.length + tasks.length + docs.length > 0;
-  } catch {
-    return true;
+// 같은 작업공간에서 이 파일을 쓰는 다른 줄이 있나(휴지통 노트 포함 다른 노트 첨부·할 일 첨부·자료). 읽기 실패는 '씀'이 아니라 '모름'이다:
+// 지우지 않고 REFERENCE_UNKNOWN으로 멈춘다(부르는 쪽은 무엇이든 바꾸기 전에 묻는다). 지우려는 첨부의 줄은 아직 붙어 있으므로 세지 않는다.
+async function usedElsewhere(workspaceId: string, input: TrashInput, deps: TrashDeps): Promise<boolean> {
+  const ws = `workspace_id=eq.${enc(workspaceId)}`, file = enc(input.driveFileId);
+  const otherNote = input.target === 'note' ? `&id=neq.${enc(input.id)}` : '', otherTask = input.target === 'task' ? `&google_task_id=neq.${enc(input.id)}` : '';
+  const reads: (() => Promise<unknown>)[] = [
+    () => deps.refDb(`app_notes?${ws}&attachments=cs.${enc(JSON.stringify([{ drive_file_id: input.driveFileId }]))}${otherNote}&select=id&limit=1`),
+    () => deps.userDb(`app_task_attachments?${ws}&drive_file_id=eq.${file}${otherTask}&select=drive_file_id&limit=1`),
+    () => deps.refDb(`app_documents?${ws}&file_id=eq.${file}&select=id&limit=1`),
+  ];
+  for (const read of reads) {
+    let rows: unknown;
+    try { rows = await read(); } catch { rows = null; }
+    if (!Array.isArray(rows)) throw fail('다른 곳에서도 쓰는 파일인지 확인하지 못해 삭제하지 않았어요. 다시 시도해 주세요.', 'REFERENCE_UNKNOWN');
+    if (rows.length) return true;
   }
+  return false;
 }
 
 type DriveMeta = { id: string; name?: string; mimeType?: string; size?: string; ownedByMe?: boolean; trashed?: boolean };
@@ -147,7 +151,7 @@ async function readTaskFile(input: TrashInput, deps: TrashDeps) {
 
 async function trashTaskFile(input: TrashInput, deps: TrashDeps) {
   const row = await readTaskFile(input, deps);
-  const drive: DriveTrash = await stillUsed(row.workspace_id, input.driveFileId, deps, input.id) ? 'kept' : await trashDrive(input.driveFileId, deps);
+  const drive: DriveTrash = await usedElsewhere(row.workspace_id, input, deps) ? 'kept' : await trashDrive(input.driveFileId, deps);
   return { ok: true, detached: false, drive, target: input.target, id: input.id, drive_file_id: input.driveFileId };
 }
 
@@ -175,9 +179,10 @@ export async function trashFile(body: any, deps: TrashDeps) {
   const files = attOf(row);
   const file = files.find((a) => a && typeof a === 'object' && a.drive_file_id === input.driveFileId);
   if (!file) throw fail('이 기록의 첨부가 아닙니다.', 'ATTACHMENT_NOT_FOUND');
+  const used = await usedElsewhere(row.workspace_id, input, deps); // 떼기 전에 묻는다: 확인을 못 하면 첨부가 그대로 남아 다시 할 수 있다
   const saved = await patchNote(row, files.filter((a) => a?.drive_file_id !== input.driveFileId), deps);
   if (!saved) throw fail('기록이 그사이 바뀌었어요. 다시 불러온 뒤 지워 주세요.', 'NOTE_CHANGED');
-  const drive: DriveTrash = await stillUsed(row.workspace_id, input.driveFileId, deps) ? 'kept' : await trashDrive(input.driveFileId, deps);
+  const drive: DriveTrash = used ? 'kept' : await trashDrive(input.driveFileId, deps);
   return { ok: true, detached: true, drive, target: input.target, id: input.id, drive_file_id: input.driveFileId, note: { id: saved.id, updated_at: saved.updated_at } };
 }
 

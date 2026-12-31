@@ -38,8 +38,12 @@ async function expectFollowed(page,s,width){
   await expect(bar(page)).toBeHidden();
   await expect.poll(()=>page.evaluate(()=>JSON.stringify(history.state||{}))).not.toMatch(/kptuOverlay|kptuLibraryMenu|"kptuLayers":\["/);
   // 새로 고침 뒤에도: 받는 곳 안에 폴더, 폴더 안에 파일·하위 폴더, 하위 폴더 안 파일.
+  // 묶기 '폴더'는 서버 기억으로 다시 열린다. 사업영역 묶기로 열리면 사업영역이 다른 받는 곳 안에 폴더가 없는 것이 맞으므로, 그때는 폴더 줄이 아니라 여기서 떨어지게 한다
+  // (흔들림 실행 52762770216의 모양과 같음 — 저장 쪽인지 읽기 쪽인지 가른다).
+  await expect.poll(()=>s.libraryView?.group_by,{message:'새로 고침 전에 묶기 기억이 서버에 있다'}).toBe('folder');
   await page.reload();
   await treeView(page,width);
+  await expect(page.locator('#libraryGroupBy'),'새로 고침 뒤 기억한 묶기로 열린다').toHaveValue('folder');
   await expect.poll(()=>childrenOf(page,'f:fn')).toEqual(expect.arrayContaining(['f:fa','n-1']));
   const inA=await childrenOf(page,'f:fa');
   expect(inA).toContain('a-2');expect(inA).toContain('f:fc');

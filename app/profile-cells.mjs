@@ -22,6 +22,6 @@ export function cellsRuntime(rt, columns, {before = null} = {}) {
   return shell;
 }
 // 업무 자료가 들어올 때 읽는 칸: 보기 설정(library-view-pref.js)·분류 목록(document-categories.js)·받는 폴더(library-receive.js)·주간 보고 저장 폴더 둘(weekly-save-folder.js).
-// flushed = 보기 설정의 아직 못 보낸 저장 줄(library-upload.js luViewChain) — 방금 고른 값을 옛 서버 값으로 덮지 않게 그 뒤에 읽는다.
+// flushed = 보기 설정의 아직 못 보낸 저장 줄(library-view-pref.js createViewSaver) — 방금 고른 값을 옛 서버 값으로 덮지 않게 그 뒤에 읽는다.
 export const LIBRARY_CELLS = Object.freeze(['library_view', 'document_categories', 'library_receive_folder', 'weekly_folder', 'weekly_team_folder']);
 export const libraryCells = (flushed, rt = globalThis.window?.KPTURuntime) => cellsRuntime(rt, LIBRARY_CELLS, {before: Promise.resolve(flushed).catch(() => {})});

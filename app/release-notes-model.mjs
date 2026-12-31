@@ -106,17 +106,19 @@ export function parseReleaseNotes(value) {
   return { current, notes };
 }
 
-/** 이 화면이 열릴 때 알던 마지막 기록(known) 뒤로 새로 생긴 기록. 알 수 없으면 null. */
-export function newSince(list, known) {
-  if (!list || !known) return null;
-  const at = list.notes.findIndex(note => note.v === known);
-  return at < 0 ? null : list.notes.slice(0, at);
+/**
+ * 업데이트 소식 한 쪽(최신 먼저 [{id, lines, sent_at}])에서 이 화면이 열릴 때 알던 마지막 소식(known {id, sent_at}) 뒤로 생긴 것.
+ * done: known까지(그 소식을 거뒀으면 그보다 먼저 보낸 것까지) 닿았나 — 아니면 다음 쪽도 봐야 한다. 글 모양이 틀린 소식은 세지 않는다.
+ */
+export function newsAfter(items, known) {
+  const mark = Date.parse(known.sent_at), at = items.findIndex(item => item.id === known.id || Date.parse(item.sent_at) < mark);
+  return { newer: (at < 0 ? items : items.slice(0, at)).filter(item => okLines(item.lines, 1, Infinity)), done: at >= 0 };
 }
 
-/** 새 버전 알림 한 줄. 새 기록을 모르면 지금 문구 그대로. */
+/** 새 버전 알림 한 줄. 새 소식을 모르면 지금 문구 그대로. */
 export function noticeText(newer) {
   if (!newer || !newer.length) return '새 버전이 있어요';
-  return newer.length === 1 ? `새 버전: ${newer[0].changes[0]}` : `새 버전 · 바뀐 것 ${newer.length}건`;
+  return newer.length === 1 ? `새 버전: ${newer[0].lines[0]}` : `새 버전 · 바뀐 것 ${newer.length}건`;
 }
 
 /** 목록의 날짜 표시(10/28). */

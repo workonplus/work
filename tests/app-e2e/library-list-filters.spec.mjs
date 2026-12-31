@@ -154,6 +154,26 @@ for(const width of [1280,884])test(`LIB-보기기억: 묶기·분류를 프로�
   expect(errors).toEqual([]);
 });
 
+test('LIB-보기기억: 묶기를 고르고 0.4초가 되기 전에 새로 고치거나 앱을 떠나도 서버에 저장된다',async({page})=>{
+  const s=state({libraryView:{group_by:'project',categories_off:['정책']}});
+  await boot(page,1280,{s,expand:false});await expect(pick(page)).toHaveAccessibleName('분류: 정책 빼고');
+  // 진짜 새로 고침 때 나가는 요청은 흉내 서버가 볼 수 없어, 떠날 때의 신호로 본다. 고른 것과 떠나는 신호가 같은 작업 안이라 0.4초 모으기가 끝날 틈이 없다.
+  const chooseAndLeave=(value,how)=>page.evaluate(async([v,how])=>{
+    const sent=[],real=window.fetch;window.fetch=(url,o)=>{if(/app_profiles/.test(String(url))&&o?.method==='PATCH')sent.push({body:JSON.parse(o.body),keepalive:o.keepalive===true});return real(url,o)};
+    const el=document.querySelector('#libraryGroupBy');el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));const before=sent.length;
+    if(how==='pagehide')window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    else{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));delete document.visibilityState}
+    await new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0)}); // 바로 다음 차례까지만
+    window.fetch=real;return {before,sent};
+  },[value,how]);
+  expect(await chooseAndLeave('category','pagehide')).toEqual({before:0,sent:[{body:{library_view:{group_by:'category',categories_off:['정책']}},keepalive:true}]});
+  await saved(s,1);
+  expect(await chooseAndLeave('month','hidden')).toEqual({before:0,sent:[{body:{library_view:{group_by:'month',categories_off:['정책']}},keepalive:true}]});
+  await saved(s,2);
+  // 새로 열면 고른 그대로.
+  await page.reload();await expect(page.locator('#libraryGroupBy option:checked')).toHaveText('월별');expect(s.profilePatches).toHaveLength(2); // 모으던 것이 또 가지 않는다
+});
+
 test('LIB-보기기억: 같은 화면에 머물며 열어도 다른 기기에서 바꾼 값을 읽어 맞춘다(선택하는 중이면 덮지 않음)',async({page})=>{
   const s=state({libraryView:{group_by:'month',categories_off:['정책']}});
   await boot(page,1280,{s,expand:false});
