@@ -15,7 +15,7 @@ body.is-html .sr-wrap{max-width:none}
 .sr-width{position:absolute;top:4px;right:16px;display:flex;gap:var(--ds-chip-row-gap)}
 .sr-width button{height:var(--ds-compact-height-sm);padding:0 var(--ds-chip-row-pad-x);border:0;border-radius:var(--ds-chip-radius);background:transparent;color:var(--kptu-muted);font:inherit;font-size:var(--ds-text-meta);line-height:1;cursor:pointer}
 .sr-width button:hover{background:var(--kptu-surface)}
-.sr-width button[aria-pressed="true"]{color:var(--kptu-ink);font-weight:var(--ds-weight-strong);box-shadow:inset 0 calc(-1*var(--ds-chip-mark-h)) 0 var(--kptu-ink)}
+.sr-width button[aria-pressed="true"]{border-radius:0;color:var(--kptu-ink);font-weight:var(--ds-weight-strong);box-shadow:inset 0 calc(-1*var(--ds-chip-mark-h)) 0 var(--kptu-ink)}
 .sr-width button:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:-2px}
 /* 폰은 화면 폭이 곧 글 폭이라 단추가 없다(앱의 글 폭 손잡이와 같은 600px 기준). */
 @media(max-width:599px){.sr-width{display:none}}
