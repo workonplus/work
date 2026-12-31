@@ -161,13 +161,12 @@
 .ed-menu[hidden],.ed-suggest[hidden]{display:none}
 /* 둘째 줄(표·사진 단추 줄): 윗선 1px이 줄 높이 44px 안에 들어 안쪽은 43px인데 단추의 누르는 칸(::after)이 44px라 1px 넘쳤고, 가로만 auto여도 세로가 auto가 되어
    위아래 막대가 섰다(원인). 누르는 칸을 줄 안쪽 높이에 맞춘다. 넘치는 단추는 줄 끝 [⋯]에 들고(ed-editor.js fitSubRow), 손가락 폰(is-swipe)만 옆으로 민다. */
-.ed-bar>.ed-menu:not(.ed-pop)>button::after{height:calc(var(--kptu-touch-target,44px) - var(--ds-line-width,1px))}
-.ed-bar>.ed-menu:not(.ed-pop){overflow-x:hidden}
+.ed-bar>.ed-menu:not(.ed-pop){--ed-touch:calc(var(--kptu-touch-target,44px) - var(--ds-line-width,1px));overflow-x:hidden}
 .ed-bar>.ed-menu.is-swipe{overflow-x:auto;scrollbar-width:none}
 .ed-bar>.ed-menu.is-swipe::-webkit-scrollbar{display:none}
 .ed-bar .ed-sub-more{margin-left:auto}
 .ed-bar button{position:relative;flex:0 0 auto;box-sizing:border-box;height:var(--ds-compact-height-sm,28px);min-height:0;min-width:28px;margin:0;padding:0 8px;border:var(--ds-line-width,1px) solid transparent;border-radius:var(--ds-radius-control,8px);background:transparent;color:var(--kptu-ink);font:inherit;font-size:var(--ds-compact-text,13px);line-height:1;white-space:nowrap;cursor:pointer}
-.ed-bar button::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--kptu-touch-target,44px);transform:translateY(-50%)}
+.ed-bar button::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--ed-touch,var(--kptu-touch-target,44px));transform:translateY(-50%)}
 .ed-bar button:hover{background:var(--kptu-surface-subtle)}
 /* V88-E1: 위 줄(.ed-tools) 단추의 누르는 칸은 36px(폰 줄이 좁아 이웃 단추와 겹치지 않게). 목록·펼침 상자 안 항목은 그대로 44px. */
 .ed-bar .ed-tools>button::after{height:var(--ds-bar-touch,36px)}
