@@ -14,22 +14,8 @@
 //   그래도 안 되면 보통 실패(그 줄에 [다시 올리기]). 다 보낸 뒤 끊긴 것(결과 불명)은 저절로 다시 보내지 않는다(같은 자료가 두 번 붙지 않게).
 // 화면·서버를 모르는 순수 부품이라 단위 시험으로 본다(deps로 받음).
 
-const words = (photos, files) => [photos ? `사진 ${photos}장` : '', files ? `자료 ${files}개` : ''].filter(Boolean).join('·');
-// 올리는 중 한 줄: '사진 7장·자료 1개 올리는 중'.
-export const sendLiveLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 올리는 중` : ''; };
-// 다 올림: '사진 7장·자료 1개 올렸어요'.
-export const sendDoneLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 올렸어요` : ''; };
-// 못 올린 것이 있음: '사진 2장 못 올렸어요 · 사진 5장·자료 1개 올렸어요'.
-export function sendFailLine({okPhotos = 0, okFiles = 0, badPhotos = 0, badFiles = 0} = {}) {
-  const bad = words(badPhotos, badFiles), ok = words(okPhotos, okFiles);
-  if (!bad) return sendDoneLine({photos: okPhotos, files: okFiles});
-  return `${bad} 못 올렸어요${ok ? ` · ${ok} 올렸어요` : ''}`;
-}
-
-// 앱에 넘기는 동안(화면이 살아 있어야 하는 몇 초): '사진 7장·자료 1개 앱에 넘기는 중'.
-export const sendHandingLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 앱에 넘기는 중` : ''; };
-// 앱이 맡은 묶음을 기다리는 한 줄: '사진 7장·자료 1개 앱이 뒤에서 올리는 중'.
-export const sendHandedLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 앱이 뒤에서 올리는 중` : ''; };
+// 진행·끝 한 줄 글은 가벼운 upload-send.mjs에 있다(앱 바탕의 team.js가 글 하나 때문에 이 파일을 받지 않게). 같은 이름으로 다시 내보낸다.
+export {sendLiveLine, sendDoneLine, sendFailLine, sendHandingLine, sendHandedLine} from './upload-send.mjs';
 
 /**
  * 폰 앱 다리(app-upload.js appUpload())에 한 묶음을 넘기는 handoff를 만든다. 다리가 없거나(PC·폰 브라우저) 옛 앱·위젯 로그인 없음이면 {ok:false} → 지금 길 그대로.

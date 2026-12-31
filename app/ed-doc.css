@@ -444,10 +444,12 @@
 .ed-doc :is(th,td).ed-sh{background:var(--ed-sh);color:var(--ed-sh-ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ed-sh .ed-c-orange{--ed-c:var(--ds-shade-orange)}
 .ed-sh .ed-c{color:color-mix(in srgb,var(--ed-c) var(--ed-sh-keep),var(--ed-sh-ink))}
-.ed-doc .ed-sh :is(.ed-link,a.auto-link){color:color-mix(in srgb,var(--kptu-link) var(--ed-sh-keep),var(--ed-sh-ink))}
+/* 링크 색은 값(--ed-link-ink)으로 넘긴다: 화면별 링크 규칙(ui-standard.css #basketView a)도 이 값을 읽어, 어느 화면에서나 같은 색이 된다. */
+.ed-doc .ed-sh{--ed-link-ink:color-mix(in srgb,var(--kptu-link) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh :is(.ed-link,a.auto-link){color:var(--ed-link-ink)}
 .ed-doc .ed-sh :is(.ed-hl,.ed-code,.ed-file){color:var(--kptu-ink)}
 .ed-doc .ed-sh :is(.ed-c .ed-hl,.ed-hl .ed-c,.ed-quote .ed-c){color:var(--ed-c)}
-.ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file) :is(.ed-link,a.auto-link){color:var(--kptu-link)}
+.ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file){--ed-link-ink:var(--kptu-link)}
 /* 이슈 5549번: 노트에 칠한 형광펜(글자를 바로 감싸는 mark)도 제 바탕이 있어 원래 글자색, 댓글 줄은 바탕이 없어 그 칸 글자색 쪽으로 섞는다. 앱 노트(.hl-memo-line)·받은 화면·보내는 파일(.sm-memo)이 같은 규칙. */
 .ed-doc .ed-sh mark.hl-pen{color:var(--kptu-ink)}
 .ed-doc .ed-sh .ed-c mark.hl-pen{color:color-mix(in srgb,var(--ed-c) var(--kptu-hl-keep),var(--kptu-ink))}

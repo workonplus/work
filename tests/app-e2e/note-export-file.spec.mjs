@@ -115,7 +115,7 @@ test('줄글 노트 HTML: 맨 아래 댓글에 고른 글이 짧게 붙고, 글�
 
 for (const scheme of ['light', 'dark']) test(`음영 13가지 × 형광펜 8색 글자·링크·글자색과 그 칸 댓글이 4.5:1 이상 (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
-  await openHome(page);
+  await start(page, { text: '가상 글' }); // 실제 노트 화면(#basketView의 화면별 글자 규칙까지) 안에서 잰다
   const low = await page.evaluate(async ({ shades }) => {
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/app/ed-doc.css' });
     await new Promise((ok, no) => { css.onload = ok; css.onerror = no; document.head.append(css); });
@@ -124,17 +124,18 @@ for (const scheme of ['light', 'dark']) test(`음영 13가지 × 형광펜 8색 
     const px = c => { g.clearRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; };
     const lum = c => { const [r, gr, b] = px(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * b; };
     const ratio = e => { let b = e; while (px(getComputedStyle(b).backgroundColor)[3] === 0) b = b.parentElement; const [x, y] = [lum(getComputedStyle(e).color), lum(getComputedStyle(b).backgroundColor)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const doc = document.createElement('div'); doc.className = 'ed-doc'; document.body.append(doc);
+    const read = document.createElement('div'); read.className = 'basket-read note-read'; read.innerHTML = '<div class="basket-read-text"><div class="ed-doc"></div></div>';
+    document.querySelector('#appView #basketView').append(read); const doc = read.querySelector('.ed-doc');
     const out = []; let n = 0;
     const see = (e, name) => { n++; const r = ratio(e); if (r < 4.5) out.push(`${name} ${r.toFixed(2)}`); };
     for (const s of shades) {
       doc.innerHTML = `<table><tbody><tr><td class="ed-sh ed-sh-${s}"><p class="ed-p ed-body3">글</p></td></tr></tbody></table>`;
-      const p = doc.querySelector('p'), add = (cls, tag = 'span', to = p) => { const e = document.createElement(tag); e.className = cls; e.textContent = '글'; to.append(e); return e; };
+      const p = doc.querySelector('p'), add = (cls, tag = 'span', to = p) => { const e = document.createElement(cls === 'ed-link' ? 'a' : tag); if (cls === 'ed-link') e.href = 'https://example.com/'; e.className = cls; e.textContent = '글'; to.append(e); return e; };
       see(p, s + ' 작은 글');
       for (const memo of ['hl-memo-line', 'sm-memo']) see(add(memo), `${s} ${memo}`);
       for (const c of MARK_COLORS) for (const w of ['', 'ed-link', ...['red', 'orange', 'green', 'blue', 'purple', 'gray'].map(x => 'ed-c ed-c-' + x)]) see(add('hl-mark hl-pen hl-c-' + markToken(c), 'mark', add(w)), `${s} ${c} ${w}`);
     }
-    doc.remove();
+    read.remove();
     return { out, n };
   }, { shades: CELL_SHADES });
   expect(low.n).toBe(13 * (3 + 8 * 8));

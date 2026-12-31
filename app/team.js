@@ -8,7 +8,7 @@ import './time-input.js';
 import {appMenuPoint} from './row-menu.js'; // S51-27 UI-PC우클릭: 기본 메뉴 그대로 둘 때 규칙(공용)
 import {fileLine,bindDropTarget} from './meeting-compact.js';
 import {paintUploadLine,paintUploadOverlay,watchUploads,announceDock} from './upload-progress.js'; // UI-올리기진행표시 ②
-import {sendFailLine} from './meeting-send.mjs'; // BIZ-저장먼저닫기
+import {sendFailLine} from './upload-send.mjs'; // BIZ-저장먼저닫기
 import {viewPrefs} from './view-prefs.js';
 import {register as registerTabView,refresh as refreshTabView} from './org-biz-tabs.js'; // ORG-탭안보기메뉴: PC 큰 탭 [사업 관리] 안 보기 메뉴(상태 주인은 이 화면의 reportView)
 import {paintReportFilterChip} from './report-filter-chip.js'; // S67-75 UI-걸러보기칩하나: 폰 윗줄 칩 하나(상자 네 개를 그린 뒤 칩 글자·칩/네 개를 맞춤)
