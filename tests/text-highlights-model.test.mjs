@@ -311,3 +311,21 @@ test('요청 5504번: 두 글 견주기는 빠진 글자만 빼고 차례를 지
   assert.deepEqual([...lineUp('', '가')], []);
   assert.equal(lineUp('가'.repeat(LINE_UP_MAX), '나'.repeat(LINE_UP_MAX)), null);
 });
+
+test('요청 5543번: 공유 표시는 공개 글자에서 다시 만든 자리 실마리만 — 공개 글에 없는 글은 null', async () => {
+  const {publicSpot, locate} = await import('../app/text-highlights-model.mjs');
+  const pub = '첫 문단 가상 글.둘째 문단 가상 글.';
+  // 저장된 앞뒤 글에는 공개에서 뺀 글자('숨은 제목')가 들어 있을 수 있다 — 나가는 값은 공개 글자뿐이다.
+  const h = {quote: '둘째 문단', quote_prefix: '숨은 제목 가상 글.', quote_suffix: ' 가상 글. 숨은 꼬리'};
+  const spot = publicSpot(pub, h);
+  assert.deepEqual(spot, {quote: '둘째문단', quote_prefix: '첫문단가상글.', quote_suffix: '가상글.'});
+  assert.ok(!JSON.stringify(spot).includes('숨은'));
+  // 받는 화면은 이 값으로 같은 자리를 찾는다(빈칸은 보지 않는다).
+  assert.deepEqual(locate(pub, spot), locate(pub, h));
+  assert.equal(pub.slice(locate(pub, spot).start, locate(pub, spot).end), '둘째 문단');
+  assert.equal(publicSpot(pub, {quote: '숨은 제목'}), null);
+  assert.equal(publicSpot(pub, {quote: '  '}), null);
+  // 같은 글이 두 번 나오면 앞뒤 글이 더 맞는 곳.
+  const twice = '가상 글 하나. 가상 글 둘.';
+  assert.equal(publicSpot(twice, {quote: '가상 글', quote_prefix: '하나. ', quote_suffix: ' 둘.'}).quote_suffix, '둘.');
+});

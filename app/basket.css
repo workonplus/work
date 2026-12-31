@@ -790,12 +790,11 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 /* SHR2(요청 3960): 단추만 있는 줄(보내기 셋·링크 둘·블로그 셋)은 같은 폭 — 글자 길이와 상관없이 칸을 똑같이 나눈다(넘치면 말줄임). */
 #noteShareSheet .ns-even > .ns-btn { flex:1 1 0; min-width:0; padding-inline:var(--kptu-space-2,8px); overflow:hidden; text-overflow:ellipsis; }
 #noteShareSheet .ns-btn:disabled { opacity:.45; }
-/* 요청 5543번 '함께 넣기' 한 줄(형광펜·댓글): 작은 이름 + 체크 칸 둘 + 짧은 안내. 하나도 없는 쪽은 흐리게(줄은 늘 그 자리). */
-#noteShareSheet .ns-with { gap:var(--kptu-space-1,4px) var(--kptu-space-3,12px); min-width:0; min-height:var(--ds-compact-height-sm); font-size:var(--ds-text-meta); }
+/* 요청 5543번 '함께 넣기' 한 줄(형광펜·댓글): 작은 이름 + 체크 칸 둘(모양은 공용 체크칸 규칙 ui-standard.css 그대로) + 짧은 안내. 하나도 없는 쪽은 흐리게(줄은 늘 그 자리). */
+#noteShareSheet .ns-with { gap:var(--kptu-space-1,4px) var(--kptu-space-2,8px); min-width:0; min-height:var(--ds-compact-height-sm); font-size:var(--ds-text-meta); }
 #noteShareSheet .ns-with-label, #noteShareSheet .ns-with-tail { color:var(--kptu-muted); white-space:nowrap; }
 #noteShareSheet .ns-with-tail { margin-left:auto; }
-#noteShareSheet .ns-with-box { display:inline-flex; align-items:center; gap:var(--kptu-space-1,4px); margin:0; white-space:nowrap; cursor:pointer; }
-#noteShareSheet .ns-with-box input { width:auto; height:auto; min-height:0; margin:0; accent-color:var(--kptu-primary,var(--ds-kind-other-ink)); }
+#noteShareSheet .ns-with-box { font-weight:var(--ds-weight-regular); display:inline-flex; align-items:center; gap:var(--kptu-space-1,4px); margin:0; white-space:nowrap; cursor:pointer; }
 #noteShareSheet .ns-with-box.is-off { opacity:.45; cursor:default; }
 #noteShareSheet .ns-board { flex:1 1 10em; min-width:0; }
 #noteShareSheet .ns-board select { width:100%; height:var(--ds-compact-height); font-size:var(--ds-text-button); }

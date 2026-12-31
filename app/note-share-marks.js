@@ -8,6 +8,8 @@ import {loadMemos, memosNow} from './memo-store.js';
 import {isHighlight, markColor, DEFAULT_COLOR} from './text-highlights-model.mjs';
 import {partStyles} from './part-styles.js';
 import {SHARE_COMMENTS_TITLE} from './share-marks.mjs';
+// 이 부품의 모양 파일(part-styles.js 표 — 형광펜·댓글 그리기 share-marks.css)을 부품이 열리기 전에 붙인다.
+await partStyles('note-share-marks');
 
 // 창을 열기 전에 두 목록을 받아 둔다(창이 열릴 때 이미 최종 모양 — 칸이 늦게 켜지며 바뀌지 않게). 못 읽으면 '없음'으로 본다.
 export const loadNoteMarks = () => Promise.all([loadHighlights().catch(() => null), loadMemos().catch(() => null)]);
@@ -25,7 +27,6 @@ export function noteMarksFor(id, pick) {
 // 보낼 글 사본(zone = 노트 글 칸) 위에 고른 것을 그린다. 맨 아래 댓글 묶음은 글 칸 바로 뒤에 붙인다.
 export async function paintNoteMarks(zone, id, pick) {
   if (!zone || (!pick?.highlights && !pick?.comments)) return;
-  await partStyles('share-marks');
   const {paintShareMarks} = await import('./share-marks.mjs');
   const rest = paintShareMarks(zone, noteMarksFor(id, pick));
   if (rest) zone.after(rest);

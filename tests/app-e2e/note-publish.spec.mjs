@@ -347,7 +347,7 @@ for (const width of [412, 1280]) test(`노트 [공유…] 링크 칸 [링크 복
     await expect(shareBtn).toBeEnabled();
     w = await widths(row);
     expect(Math.abs(w[0] - w[1])).toBeLessThanOrEqual(1);
-    const box = await linkSec(page).locator('.ns-row').boundingBox();
+    const box = await linkSec(page).locator('.ns-row.ns-even').boundingBox();
     expect(w[0] + w[1]).toBeGreaterThan(box.width * 0.9); // 두 단추가 줄을 나눠 채운다
     await shareBtn.click();
     await expect.poll(() => page.evaluate(() => window.__shared)).toEqual([{ title: '게시할 노트', text: '게시할 노트', url: URL_OF(TOKEN) }]);

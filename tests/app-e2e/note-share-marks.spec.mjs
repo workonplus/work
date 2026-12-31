@@ -151,9 +151,10 @@ for (const width of [412, 1280]) test(`링크: 켜기 전 글만 → 형광펜 �
   await expect(sec(page, 'link').locator('.ns-with label')).toHaveText(['형광펜', '댓글']);
   for (const k of ['highlights', 'comments']) { await expect(pick(page, k)).not.toBeChecked(); await expect(pick(page, k)).toBeEnabled(); await expect(linkWith(page, k)).toBeDisabled(); }
   await expect(sec(page, 'send').locator('.ns-with-tail')).toHaveText('글만은 댓글만');
-  await expect(sec(page, 'link').locator('.ns-with-tail')).toHaveText('나중에 단 것도 보임');
-  const fits = await panel(page).evaluate(el => [...el.querySelectorAll('.ns-with')].every(r => r.scrollWidth <= r.clientWidth + 1 && r.getBoundingClientRect().height <= 44));
-  expect(fits, '함께 넣기 줄은 한 줄·넘치지 않음').toBe(true);
+  await expect(sec(page, 'link').locator('.ns-with-tail')).toHaveText('나중 것도 보임');
+  // 함께 넣기 줄은 한 줄(이름·칸 둘·안내가 같은 높이)이고 넘치지 않는다.
+  const oneLine = () => panel(page).evaluate(el => [...el.querySelectorAll('.ns-with')].every(r => { const tops = [...r.children].map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)); return r.scrollWidth <= r.clientWidth + 1 && Math.max(...tops) - Math.min(...tops) <= 3; }));
+  expect(await oneLine()).toBe(true);
   await sec(page, 'link').locator('[data-ns-act="link-make"]').click();
   await expect.poll(() => server.links.length).toBe(1);
   expect(server.pairs).toEqual([{ page_id: PG1, note_id: N1, share_highlights: false, share_comments: false }]);
@@ -186,6 +187,7 @@ for (const width of [412, 1280]) test(`링크: 켜기 전 글만 → 형광펜 �
   await expect(linkWith(page, 'comments')).toBeChecked();
   expect(server.patches.at(-1).body).toEqual({ share_comments: true });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/share-marks-panel-on-${width}.png` });
+  expect(await oneLine()).toBe(true);
   r = await openReader(context, server, { width });
   const inline = r.reader.locator('.ed-doc p .sm-memo');
   await expect(inline).toHaveCount(1);

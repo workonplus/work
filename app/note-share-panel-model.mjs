@@ -22,7 +22,7 @@ export const SHARE_WORDS = Object.freeze({
   blogStale: '노트를 수정한 뒤 아직 안 바꿈',
   // 요청 5543번: 보내기·링크에 형광펜·댓글을 함께 넣을지(따로 켜고 끔, 기본 꺼짐). 낱말은 용어 기준표(형광펜 · 댓글).
   withLabel: '함께 넣기', withHighlights: '형광펜', withComments: '댓글',
-  withSendTail: '글만은 댓글만', withLinkTail: '나중에 단 것도 보임',
+  withSendTail: '글만은 댓글만', withLinkTail: '나중 것도 보임',
   blogUp: '게시', blogAgain: '노트 반영', blogView: '글 보기', blogCopy: '링크 복사', board: '게시판',
 });
 
@@ -60,7 +60,7 @@ export function sharePanelView({pub = {}, blog = {}, canShare = false, marks = n
     canOn: linkKeys.includes('make'), canOff: linkKeys.includes('stop'), canCopy: linkKeys.includes('copy'),
     note: linkOn ? SHARE_WORDS.linkNoteOn : pub.locked ? SHARE_WORDS.linkLocked : SHARE_WORDS.linkNoteOff,
     share: !canShare ? '' : linkOn ? (linkKeys.includes('copy') ? 'ready' : '') : (linkKeys.includes('make') ? 'wait' : ''),
-    with: marks ? withChips(marks, {link: {on: linkOn}, locked: !!pub.locked}) : null,
+    ...(marks ? {with: withChips(marks, {link: {on: linkOn}, locked: !!pub.locked})} : {}),
   } : null;
   const blogKeys = blog.available ? blogMenu(blog.post, {locked: !!blog.locked}) : [];
   const blogOn = !!blog.available && !!blog.post?.live;
@@ -80,5 +80,5 @@ export function sharePanelView({pub = {}, blog = {}, canShare = false, marks = n
       note: blogOn ? '' : blog.locked ? SHARE_WORDS.blogLocked : SHARE_WORDS.blogNoteOff,
     };
   }
-  return {send: SHARE_SEND, sendWith: marks ? withChips(marks) : null, link, blog: blogView, on: shareOnText({linkOn, blogOn})};
+  return {send: SHARE_SEND, ...(marks ? {sendWith: withChips(marks)} : {}), link, blog: blogView, on: shareOnText({linkOn, blogOn})};
 }
