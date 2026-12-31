@@ -153,8 +153,19 @@ function flatOf(s) {
   for (let i = 0; i < s.length; i++) if (!/\s/.test(s[i])) { flat += s[i]; pos.push(i); }
   return {flat, pos};
 }
+// full은 글 칸 글자 그대로이거나 {text, was: {text}} — was는 그 칸이 예전에 글자로만 그려질 때의 글자(요청 5504번: 저장한 글의 직접 쓴 글).
+// 그때 그은 밑줄은 '- '·'1. '·'[사진]'처럼 지금 칸에 없는 글자를 물고 있을 수 있다. 앞뒤 글까지 지금 칸과 다 맞지 않으면 옛 글자에서 자리를 찾아 지금 칸의 같은 글자로 옮긴다.
+const textOf = full => String((full && typeof full === 'object' ? full.text : full) ?? '');
 export function locate(full, h) {
-  const s = String(full ?? ''), q = strip(h?.quote);
+  const now = bestIn(textOf(full), h), was = full && typeof full === 'object' ? full.was : null;
+  if (was && !(now && now.sc === now.max)) {
+    const old = bestIn(textOf(was), h), moved = old && (!now || old.sc > now.sc) ? carry(was, textOf(full), old) : null;
+    if (moved) return moved;
+  }
+  return now ? {start: now.pos[now.at], end: now.pos[now.at + now.len - 1] + 1} : null;
+}
+function bestIn(s, h) {
+  const q = strip(h?.quote);
   if (!q) return null;
   const {flat, pos} = flatOf(s);
   const pre = strip(h.quote_prefix), suf = strip(h.quote_suffix);
@@ -170,7 +181,43 @@ export function locate(full, h) {
     if (!best || sc > best.sc) best = {at, sc};
     at = flat.indexOf(q, at + 1);
   }
-  return best ? {start: pos[best.at], end: pos[best.at + q.length - 1] + 1} : null;
+  return best && {...best, len: q.length, max: pre.length + suf.length, pos};
+}
+// 옛 글자의 자리(old) → 지금 칸(text)의 자리. 두 글을 한 번 견줘 둔 짝(was.pair)을 다시 쓴다. 고른 글자가 하나도 남지 않았으면 null.
+function carry(was, text, old) {
+  if (was.pair?.text !== text) { const now = flatOf(text); was.pair = {text, pos: now.pos, to: lineUp(flatOf(was.text).flat, now.flat)}; }
+  const {pos, to} = was.pair;
+  if (!to) return null;
+  let from = -1, last = -1;
+  for (let i = old.at; i < old.at + old.len; i++) if (to[i] >= 0) { if (from < 0) from = to[i]; last = to[i]; }
+  return from < 0 ? null : {start: pos[from], end: pos[last] + 1};
+}
+// 빈칸 뺀 두 글 a → b에서 같은 글자끼리의 짝(가장 적게 빼고 더하는 견주기, Myers). 답: a의 글자마다 b의 자리(없으면 -1). 너무 다르면 null.
+export const LINE_UP_MAX = 2000;
+export function lineUp(a, b) {
+  const to = new Int32Array(a.length).fill(-1);
+  let head = 0, tail = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) { to[head] = head; head++; }
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) { tail++; to[a.length - tail] = b.length - tail; }
+  const n = a.length - head - tail, m = b.length - head - tail, most = Math.min(n + m, LINE_UP_MAX), mid = most + 1;
+  const far = new Int32Array(2 * mid + 1), trail = [];
+  for (let d = 0; d <= most; d++) {
+    trail.push(far.slice(mid - d, mid + d + 1)); // 이 걸음을 밟기 전의 값(k = -d..d) — 되짚을 때 쓴다
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && far[mid + k - 1] < far[mid + k + 1]) ? far[mid + k + 1] : far[mid + k - 1] + 1;
+      while (x < n && x - k < m && a[head + x] === b[head + x - k]) x++;
+      far[mid + k] = x;
+      if (x < n || x - k < m) continue;
+      for (let y = m; d >= 0; d--) {
+        const was = trail[d], kk = x - y, at = j => was[j + d] ?? 0;
+        const prev = kk === -d || (kk !== d && at(kk - 1) < at(kk + 1)) ? kk + 1 : kk - 1, px = d ? at(prev) : 0, py = d ? px - prev : 0;
+        while (x > px && y > py) { x--; y--; to[head + x] = head + y; }
+        x = px; y = py;
+      }
+      return to;
+    }
+  }
+  return null;
 }
 // HL-밑줄위치로: 밑줄 줄을 눌러 글을 열 때 갈 자리. 정확한 자리(locate)가 없으면(글이 조금 바뀜) 고른 글의 같은 문장 → 앞머리 글자를 같은 글에서 찾아
 // 가장 가까운 곳으로. 그래도 없으면 null(맨 위 + 짧은 안내). 답: {start, end, exact} — start/end는 원래 글자 자리, exact = 저장한 자리 그대로 찾았나.
@@ -178,7 +225,7 @@ export const SPOT_MIN = 8;
 export function spotOf(full, h) {
   const exact = locate(full, h);
   if (exact) return {...exact, exact: true};
-  const s = String(full ?? ''), q = strip(h?.quote);
+  const s = textOf(full), q = strip(h?.quote);
   if (q.length < SPOT_MIN) return null;
   const {flat, pos} = flatOf(s);
   const tries = [];

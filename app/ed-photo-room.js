@@ -7,8 +7,10 @@ export function rememberPhoto(src, img) {
   if (src && img?.naturalWidth > 0 && img.naturalHeight > 0) sizes.set(src, {w: img.naturalWidth, h: img.naturalHeight});
 }
 // 그림과 같은 모양 규칙(.ed-photo-img)을 받는 빈 칸. 크기를 모르면 null(처음 보는 사진은 예전처럼 작은 칸).
-export function photoRoom(src) {
-  const size = sizes.get(src); if (!size) return null;
+// guess: 처음 보는 사진도 흔한 사진 크기(가로 4:3, 글 폭까지)로 자리를 잡아 둔다 — 사진이 뜰 때 아래 글이 덜 밀리게(저장한 글, 요청 5504번).
+const GUESS = {w: 1600, h: 1200};
+export function photoRoom(src, {guess = false} = {}) {
+  const size = sizes.get(src) || (guess ? GUESS : null); if (!size) return null;
   const room = document.createElement('span');
   room.className = 'ed-photo-img ed-photo-room'; room.setAttribute('aria-hidden', 'true');
   room.style.setProperty('--ed-room-w', `${size.w}px`); room.style.setProperty('--ed-room-ar', `${size.w} / ${size.h}`);

@@ -13,7 +13,7 @@
 //   ② [삭제]는 News 줄 ★ 끄기와 같은 dropSaved(서버 함수 app_reading_keep — 이 줄을 지우고 News 쪽 표시도 끔, 5초 [되돌리기]). 이름은 똑같이 '삭제'.
 //   키가 없거나 답을 모르면 News 쪽 길은 부르지 않는다(연결된 줄도 이 화면 보기로 열고, 삭제는 읽을 거리 지우기).
 // - S68-33 READ-글자크기(사용자 11/23 02:30 "+ - 버튼 텍스트 크기"): 글 보기 머리 단추줄 끝 [−][+] — 공용 text-size.js(News 글 상세와 같은 다섯 단계·서버 값 news_font).
-import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, pastedBody} from './reading-model.mjs';
+import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, oldNoteText, pastedBody} from './reading-model.mjs';
 import {createEditBack} from './edit-back.js';
 import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems, patchItem} from './reading-data.js';
 import {OUTSIDE, OUTSIDE_NAME, ALL, NAME_MAX, FOLDER_DEPTH_LIMIT, keepFolder, folderOfRow, inFolder, folderTreeRows, sortFolders, nextSort, folderName, nameTaken, parentOf, childrenOf, moveBlocked, canMakeIn} from './reading-folders-model.mjs';
@@ -23,10 +23,11 @@ import {ftBoxHtml, ftFolderRowHtml, ftTrashRowHtml} from './folder-tree-ui.mjs';
 import {readTrashKind} from './trash-rpc.js'; // TRASH-저장한글(이슈 3636): '휴지통 N' 건수만 여기서 읽는다(휴지통 창·지우기 길 reading-trash.js는 누를 때 부른다)
 import {READING_TRASH_KIND, READING_TRASH_KEY, TRASH_STATE} from './project-trash-model.mjs';
 import {setDragGhostImage} from './drag-ghost.js';
-import {loadHighlights, highlightsNow, sourceHighlights, sourceMarks, onHighlights, paintMarks, bindMarks, noteFromSelection, noteWithNotice, revealMark, markActions} from './text-highlights.js';
+import {loadHighlights, highlightsNow, sourceHighlights, sourceMarks, onHighlights, paintMarks, keepOldText, bindMarks, noteFromSelection, noteWithNotice, revealMark, markActions} from './text-highlights.js';
 import {onCounts} from './link-counts.js';
 import {openNote, openOnScreen} from './source-open.js';
 import {createNoteDoc} from './basket-data.js';
+import {noteMarkdown} from './note-markdown.mjs';
 import {bindSelectZone} from './text-select-bar.js';
 import {renderFilterChips} from './filter-chips.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
@@ -79,7 +80,7 @@ function install() {
   document.getElementById('appView')?.insertAdjacentHTML('beforeend', '<section id="readingView" class="view-panel hidden" aria-label="저장한 글"><div class="rd-wrap"><div class="rd-list" data-rd-list></div><div class="rd-detail" data-rd-detail hidden></div></div></section>');
 }
 
-const state = {rows: [], loaded: false, failed: false, filter: DEFAULT_FILTER, open: null, body: null, bodyFor: null, adding: false, addError: '', lines: new Map(), scope: '',
+const state = {rows: [], loaded: false, failed: false, filter: DEFAULT_FILTER, open: null, body: null, bodyFor: null, note: null, adding: false, addError: '', lines: new Map(), scope: '',
   newsOn: false, editing: null, editBusy: false, editNote: '', noteBusy: null,
   // S70-83 폴더: folders(서버 app_reading_folders, 폴더 안 폴더), foldersReady(표·칸이 있는 서버 — 아니면 '전체'·'폴더 없음' 두 줄만), folder(고른 곳: ''(전체)·OUTSIDE·폴더 id),
   // boxOpen(폴더 상자 접기)·folderOpen(펼친 폴더 id) — 화면 메모리만.
@@ -145,7 +146,7 @@ const editBack = createEditBack({
 let loadRun = 0, loadedRun = 0;
 async function load() {
   const run = ++loadRun;
-  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
+  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; state.note = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
   const scope = state.scope;
   // newsOn: News 기능 키가 있다는 답일 때만 true(모르면 false — 그 사람에게 서버가 거절할 수 있는 길을 부르지 않는다).
   const news = myFeaturesOrNull().catch(() => null).then(features => { if (scope !== state.scope) return; state.newsOn = Array.isArray(features) && features.includes('outside'); });
@@ -605,10 +606,54 @@ let memoHost = null, linkHost = null, askedFull = false;
 
 // ---------- 보기 ----------
 let detailBox = null;
+// 요청 5504번: 직접 쓴 글의 본문·첨부는 노트 읽기와 같은 부품으로 그린다(note-read-body.js · library-note-read.js) — 이 화면은 그리기를 따로 갖지 않는다.
+// 그 부품은 직접 쓴 글을 열 때만 받는다. 그린 칸(notePane)은 글 보기를 다시 그려도(읽음·밑줄·연결 수) 그대로 둬 사진·영상이 다시 시작하지 않는다.
+let notePane = null; // {note, prose, extras}
+const notePainter = () => Promise.all([import('./note-read-body.js'), import('./library-note-read.js'), import('./note-doc.mjs')]).then(([a, b, c]) => ({...a, ...b, hasDoc: c.hasDoc}));
+// 연 줄의 노트를 받은 답(getItem whole)에서 꺼내 그릴 준비까지 한다. 메모리 줄에는 목록과 같은 제목·글자만 남긴다.
+async function takeNote(full) {
+  const paint = await notePainter(), {title, raw_text} = full.note || {}, note = {attachments: [], ...full.note, id: full.note_id, raw_text: raw_text || ''};
+  if (noteMarkdown(note) && !paint.hasDoc(note)) await (await import('./markdown-view.js')).preloadMarkdown(); // 기호 글자가 먼저 보였다 바뀌지 않게
+  return {note: {...note, paint}, row: {...full, note: full.note && {title, raw_text}}};
+}
+const emptyBody = own => (own ? '쓴 글이 없어요.' : '받아 둔 원문이 없어요. 원래 페이지에서 읽어 주세요.');
+const escText = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function noteParts(prose) {
+  const note = state.note;
+  if (notePane?.note === note) return notePane;
+  const extras = el('div', 'rd-note-extras'), html = el('div', 'basket-html-views'), photos = el('div', 'note-photos'), files = el('div', 'note-files');
+  html.setAttribute('role', 'region'); html.setAttribute('aria-label', 'HTML 첨부 화면'); photos.setAttribute('role', 'region'); photos.setAttribute('aria-label', '사진'); files.setAttribute('role', 'region'); files.setAttribute('aria-label', '첨부 파일');
+  extras.append(html, photos, files);
+  prose.classList.add('is-note');
+  return (notePane = {note, prose, extras, html, photos, files, drawn: false});
+}
+// 칸이 문서에 붙은 뒤 한 번 그린다(늦게 오는 사진·마크다운은 붙은 칸에만 그려진다).
+function paintNotePane(pane, painted) {
+  if (pane.drawn) return;
+  pane.drawn = true;
+  const {note, prose} = pane, {paint} = note, rt = window.KPTURuntime, isCurrent = () => notePane === pane;
+  const count = paint.paintNoteExtras(pane, note, {rt, esc: escText, isCurrent, fold: true});
+  for (const more of pane.photos.querySelectorAll('.note-photo-more')) more.hidden = true; // 첨부 메뉴는 노트 화면에만 있다
+  if (!note.raw_text && !paint.hasDoc(note)) { prose.hidden = count > 0; if (!count) prose.append(el('p', 'rd-faint', emptyBody(true))); return; }
+  keepOldText(prose, oldNoteText(note.raw_text));
+  const done = () => { if (isCurrent()) painted(); };
+  paint.paintNoteBody(prose, note, {rt, room: true, isCurrent, onDoc: done, onText: done});
+}
+// 노트를 고치고 돌아왔을 때: 열린 직접 쓴 글만 다시 받아, 판이 달라졌으면 새로 그린다.
+async function rereadNote() {
+  const id = state.open, was = state.note;
+  if (!was || state.bodyFor !== id) return;
+  try {
+    const full = await getItem(id, {whole: true});
+    if (state.open !== id || state.note !== was || !full?.note || full.note.updated_at === was.updated_at) return;
+    const got = await takeNote(full);
+    if (state.open === id && state.note === was) { state.note = got.note; state.body = got.note.raw_text; }
+  } catch { /* 보던 글 그대로 — 다음에 열 때 다시 */ }
+}
 let headReveal = null; // V91-RD1
 function closeDetail({fromBack = false} = {}) {
   if (state.open && split()) window.KPTURouter?.setPlace?.('reading', {read: null});
-  state.open = null; state.reveal = null; state.body = null; state.bodyFor = null; state.editing = null; state.editNote = ''; state.editBusy = false;
+  state.open = null; state.reveal = null; state.body = null; state.bodyFor = null; state.note = null; state.editing = null; state.editNote = ''; state.editBusy = false;
   void editBack.off({scroll: false});
   if (!fromBack && layer) { const l = layer; layer = null; void l.close(); }
   layer = null;
@@ -624,7 +669,7 @@ async function openItem(id, {highlight = null, auto = false, picked = false, ste
   if (!isId(id)) return;
   const had = state.open;
   if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; void editBack.off({scroll: false}); }
-  state.open = id; state.body = null; state.bodyFor = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
+  state.open = id; state.body = null; state.bodyFor = null; state.note = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
   openLayer(id);
   if (!state.editing) editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸을 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   draw();
@@ -632,21 +677,22 @@ async function openItem(id, {highlight = null, auto = false, picked = false, ste
   if (picked && split() && had !== id) window.KPTURouter?.pick?.record?.('reading', {read: id}, {fromNone: step || !had});
   if (!auto) void markOpened(id);
   try {
-    const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id); if (state.open !== id) return;
-    state.body = isNoteRow(full || rowOf(id)) ? noteText(full || rowOf(id)) : full?.body || ''; state.bodyFor = id; // 직접 쓴 글은 노트 글자가 본문
-    if (full) adopt(rowOf(id), full, {mark});
+    const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id, {whole: true}), got = full && isNoteRow(full) ? await takeNote(full) : null; if (state.open !== id) return;
+    state.body = isNoteRow(full || rowOf(id)) ? noteText(full || rowOf(id)) : full?.body || ''; state.bodyFor = id; state.note = got?.note || null; // 직접 쓴 글은 노트가 본문
+    if (full) adopt(rowOf(id), got?.row || full, {mark});
   }
   catch { if (state.open === id) { state.body = null; state.bodyFor = 'failed:' + id; } }
   draw();
   const cur = rowOf(id);
   if (cur && !isNoteRow(cur) && cur.body_state === 'pending' && !fetching(id)) void startFetch(cur);
 }
+const marksOf = row => { const lk = linkOf(row); return [...sourceMarks('reading', row.id), ...(lk ? sourceMarks(lk.type, lk.id) : [])]; }; // S70-80: 밑줄 + 형광펜(글 안 표시)
 function paintDetail() {
   detailBox ||= view()?.querySelector('[data-rd-detail]');
   const box = detailBox, listBox = view()?.querySelector('[data-rd-list]');
   if (!box) return;
   const row = state.open ? rowOf(state.open) : null;
-  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
+  if (!row) { notePane = null; headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
   view()?.classList.add('rd-reading');
   if (listBox) listBox.hidden = !split();
   refreshScreenFind(); // 폰은 글 보기가 목록 대신 — 그동안 맨 위 칸은 이 화면 찾기가 아니다
@@ -685,30 +731,35 @@ function paintDetail() {
     parts.push(p);
   }
   // News에서 온 줄은 그 기사·성명에 News에서 그은 밑줄도 같이 칠한다(같은 원문 사본 — 글자로 찾아 칠함).
-  const lk = linkOf(row);
-  const marks = [...sourceMarks('reading', row.id), ...(lk ? sourceMarks(lk.type, lk.id) : [])]; // S70-80: 밑줄 + 형광펜(글 안 표시)
-  const prose = el('div', 'rd-prose');
+  const marks = marksOf(row);
+  const noted = isNoteRow(row) && state.bodyFor === row.id && !!state.note, kept = noted && notePane?.note === state.note;
+  if (!noted) notePane = null;
+  const prose = kept ? notePane.prose : el('div', 'rd-prose');
   prose.dataset.rdProse = '1';
   prose.dataset.textSizeTarget = '';
   prose.dataset.readWidthTarget = '';
-  if (state.bodyFor === row.id) {
+  if (noted) noteParts(prose);
+  else if (state.bodyFor === row.id) {
     for (const para of paragraphs(state.body)) prose.append(el('p', null, para));
-    if (!prose.childNodes.length && !line) prose.append(el('p', 'rd-faint', isNoteRow(row) ? '쓴 글이 없어요.' : '받아 둔 원문이 없어요. 원래 페이지에서 읽어 주세요.'));
+    if (!prose.childNodes.length && !line) prose.append(el('p', 'rd-faint', emptyBody(isNoteRow(row))));
   } else if (state.bodyFor === 'failed:' + row.id) {
     prose.append(el('p', 'rd-faint', '원문을 읽지 못했어요.'), btn('row-act', '다시', {rdReopen: row.id}));
   } else prose.insertAdjacentHTML('beforeend', waitHtml({rows: 3}));
   parts.push(prose);
+  if (noted) parts.push(notePane.extras);
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
   // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
   if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '댓글'); }
   headReveal?.destroy(); headReveal = null;
-  // 연결 줄·메모 칸이 이미 붙어 있으면 그 두 칸은 문서에서 빼지 않고 위쪽(머리·본문)만 갈아 끼운다: 글을 연 뒤 본문·밑줄·연결 수가 차례로 와서
+  // 연결 줄·메모 칸(과 이미 그린 노트 본문)이 붙어 있으면 그 칸들은 문서에서 빼지 않고 위쪽(머리·본문)만 갈아 끼운다: 글을 연 뒤 본문·밑줄·연결 수가 차례로 와서
   // 다시 그릴 때마다 칸이 빠졌다 붙으면, 막 누른 메모 칸이 초점을 잃고 자판이 내려갔다.
   let zone = box.firstElementChild;
   if (zone && linkHost.parentElement === zone && memoHost.parentElement === zone) {
-    for (const old of [...zone.childNodes]) if (old !== linkHost && old !== memoHost) old.remove();
-    zone.prepend(...parts);
+    const next = [...parts, linkHost, memoHost];
+    for (const old of [...zone.childNodes]) if (!next.includes(old)) old.remove();
+    let at = zone.firstChild;
+    for (const n of next) { if (n === at) at = at.nextSibling; else zone.insertBefore(n, at); }
   } else {
     zone = el('div', 'rd-zone'); zone.append(...parts, linkHost, memoHost); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
     box.replaceChildren(zone);
@@ -722,7 +773,8 @@ function paintDetail() {
   if (split()) { followPane(box, {narrow: !wide(), reset: followed !== row.id}); followed = row.id; }
   paintTextSize(box);
   paintReadWidth(box);
-  if (state.bodyFor === row.id) { paintMarks(prose, marks); settleReveal(prose, row); }
+  if (noted) paintNotePane(notePane, () => { const now = rowOf(state.open); if (now) { paintMarks(prose, marksOf(now)); settleReveal(prose, now); } });
+  if (noted ? kept : state.bodyFor === row.id) { paintMarks(prose, marks); settleReveal(prose, row); }
 }
 // HL-밑줄위치로: 밑줄 줄에서 연 글은 본문을 그리고 밑줄을 칠한 바로 이 자리에서 한 번 그 밑줄로 옮긴다(공용 revealMark). 본문·밑줄 목록이 아직 안 왔으면 다음 그리기에서 다시.
 function settleReveal(prose, row) {
@@ -1225,7 +1277,9 @@ function bind() {
 
 async function refresh() {
   if (!state.loaded) drawList();
+  const again = rereadNote();
   await load();
+  await again;
   draw();
   if (!areaNames) void refreshAreaNames();
   if (state.loaded && !state.failed) void autoRefetch();

@@ -100,6 +100,7 @@ export const SCREEN_SPECS = [
   [/^app\/photos?[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']],
   [/^app\/brief-[^/]+\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 브리핑 룸
   [/^app\/reading[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 저장한 글
+  [/^app\/(reading|text-highlights|note-body|note-read-body|library-note-read|ed-photo-room)[^/]*\.(m?js|css)$/, ['reading-note-body.spec.mjs']], // 저장한 글 › 직접 쓴 글의 노트 본문(요청 5504번)
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/(life-plants|life-past)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
   [/^app\/(life-(plants|wardrobe|list)|quick-act)[^/]*\.(m?js|css)$/, ['life-list-race.spec.mjs']], // 식물·옷장: 다시 읽는 사이의 삭제·넣기

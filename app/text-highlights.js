@@ -246,7 +246,7 @@ function memosOfMark(h) {
   const mine = partMemos(src.type, src.id, markPart(h));
   if (!mine.length) return [];
   const others = sourceMarks(h.source_type, h.source_id, markPart(h)).filter(x => isHighlight(x) && x.id !== h.id);
-  return memosUnderMark(zone.textContent, mine, h, others);
+  return memosUnderMark(zoneText(zone), mine, h, others);
 }
 // 지우기: 확인 없이 지우고 [되돌리기](5초 — 같은 글·같은 색으로 다시 칠하고, 함께 지운 메모도 되살림).
 export async function eraseMark(h) {
@@ -273,7 +273,7 @@ export function markAt(zoneEl, start, end) {
   const ids = new Set([...zoneEl.querySelectorAll('mark.hl-mark[data-hl-kind="highlight"]')].map(m => m.dataset.hlId));
   if (!ids.size) return null;
   const list = (rows || []).filter(h => ids.has(h.id));
-  return highlightAt(markRanges(zoneEl.textContent, list), list, start, end);
+  return highlightAt(markRanges(zoneText(zoneEl), list), list, start, end);
 }
 // ---------- 메모(V89-HL2 결정 G) ----------
 // 고른 글 줄의 [메모]: 한 줄 입력창 → 메모 표(app_memos, 대상 = 그 글, quote = 고른 글 앞 1000자)에 남긴다. 고른 곳이 아직 칠해지지 않았으면
@@ -298,6 +298,10 @@ export async function memoFromSelection(info) {
 export const markActions = Object.freeze({save: saveMark, recolor: recolorMark, erase: eraseMark, lastColor: markLastColor, find: markAt, memo: memoFromSelection});
 
 // ---------- 글 칸 위에 칠하기 ----------
+// 요청 5504번: 예전에 글자로만 그리던 칸을 서식 있는 그림으로 바꾼 화면은 그때의 글자를 함께 알려 준다 — 그때 그은 밑줄·댓글이 지금 칸의 같은 글에 남는다(model locate).
+const oldTexts = new WeakMap(); // 글 칸 → {text}
+export const keepOldText = (zoneEl, text) => { if (zoneEl) oldTexts.set(zoneEl, {text: String(text ?? '')}); };
+const zoneText = zoneEl => (oldTexts.has(zoneEl) ? {text: zoneEl.textContent, was: oldTexts.get(zoneEl)} : zoneEl.textContent);
 const SKIP = 'button,textarea,input,select,[contenteditable]';
 // zoneEl 안 글자에서 밑줄 자리를 찾아 <mark class="hl-mark">로 감싼다. 먼저 있던 표시는 걷는다(칸 글자는 그대로).
 export function paintMarks(zoneEl, list) {
@@ -317,13 +321,13 @@ function paintTies(root) {
 }
 onCounts(() => paintTies(document));
 // HLS1: 글 칸 글자에서 자리를 못 찾는 줄(칸 글이 다시 만들어짐 — 요약 갱신). 부른 칸 주인이 그 칸 아래 한 줄 안내를 그린다.
-export const unplaced = (zoneEl, list) => (zoneEl ? (list || []).filter(h => !locate(zoneEl.textContent, h)) : []);
+export const unplaced = (zoneEl, list) => (zoneEl ? (list || []).filter(h => !locate(zoneText(zoneEl), h)) : []);
 function paintPens(zoneEl, list) {
   const nodes = [];
   const walker = document.createTreeWalker(zoneEl, NodeFilter.SHOW_TEXT);
   let pos = 0;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({n, start: pos, end: pos + n.data.length}); pos += n.data.length; }
-  const ranges = markRanges(zoneEl.textContent, list);
+  const ranges = markRanges(zoneText(zoneEl), list);
   const segs = new Map(); // text node → [{s, e, id, first}]
   for (const r of ranges) {
     let first = true;
@@ -370,7 +374,7 @@ function paintMemoLines(zoneEl) {
   if (!memosAsked) { memosAsked = true; void loadMemos().catch(() => {}); }
   const mine = partMemos(src.type, src.id, partOf(src));
   const full = mine.length ? zoneEl.textContent : '', pre = mine.length && /^pre/.test(getComputedStyle(zoneEl).whiteSpace || '');
-  for (const spot of memoSpots(full, mine)) {
+  for (const spot of memoSpots(zoneText(zoneEl), mine)) {
     const end = textAt(zoneEl, Math.max(spot.start, spot.end - 1) + 1);
     if (!end) continue;
     const pen = end.n.parentElement?.closest?.('mark.hl-pen'), block = end.n.parentElement?.closest?.(BLOCK);
@@ -433,7 +437,7 @@ function revealBodyMemo(zoneEl, src) {
     return;
   }
   const line = zoneEl.querySelector(`.hl-memo-line[data-memo-id="${CSS.escape(id)}"]`);
-  const spot = line && memo ? memoSpots(zoneEl.textContent, [memo])[0] : null;
+  const spot = line && memo ? memoSpots(zoneText(zoneEl), [memo])[0] : null;
   if (!spot) {
     // 같은 원문의 다른 글 칸(요약·시사점 칸 등)에 그 메모 줄이 있으면 그 칸에서.
     const other = [...memoZones].find(z => z !== zoneEl && z.isConnected && z.querySelector(`.hl-memo-line[data-memo-id="${CSS.escape(id)}"]`) && zoneSourceOf(z)?.id === src.id);
@@ -660,7 +664,7 @@ export async function revealMark(zoneEl, id, {final = false, gone = REVEAL_GONE}
   if (!zoneEl || !id) return false;
   const marks = [...zoneEl.querySelectorAll(`mark.hl-mark[data-hl-id="${CSS.escape(id)}"]`)];
   const row = highlightById(id);
-  const spot = marks.length || !row ? null : spotOf(zoneEl.textContent, row);
+  const spot = marks.length || !row ? null : spotOf(zoneText(zoneEl), row);
   if (!marks.length && !spot) { if (final) notify(gone, {record: false}); return false; }
   const r = await bringIntoBand(zoneEl, () => (marks.length ? marks[0].getClientRects()[0] || marks[0].getBoundingClientRect() : textRect(zoneEl, spot.start, spot.end)));
   if (r === null) return null; // 기다리는 사이 글 칸이 다시 그려졌다 — 부른 쪽이 새 칸에서 다시 부른다
