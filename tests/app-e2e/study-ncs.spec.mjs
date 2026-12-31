@@ -108,6 +108,8 @@ test('모의 시간이 끝나면 저절로 채점하고, 묻던 창은 닫힌다
   await expect.poll(() => row('ncs', 'state')?.body.mocks?.length).toBe(1);
 });
 
+// 다른 화면으로 가기. 라우터는 그 화면 프로그램을 처음 받은 뒤에 묻는다(느린 컴퓨터에서는 몇 초) — 다 받은 것을 보고 간다.
+const goGoals = page => page.evaluate(async () => { await window.KPTUViewLoader.load('goals'); window.KPTURouter.go('goals'); });
 for (const [tab, query] of [['NCS', '?view=study&st=ncs'], ['한국사', '?view=study']]) test(`${tab} 모의 중 나가면 묻는다: [나가기]·뒤로가기·다른 화면 모두, 머물면 고른 답 그대로`, async ({ page }) => {
   const { s, errors } = await open(page, PHONE, {}, query);
   const start = () => (tab === 'NCS' ? st(page).locator('[data-st-mock="3"]') : st(page).getByRole('button', { name: /^모의 25문제/ })).click();
@@ -115,11 +117,11 @@ for (const [tab, query] of [['NCS', '?view=study&st=ncs'], ['한국사', '?view=
   await start(); await next(page).click(); await st(page).locator('.st-opt').first().click();
   await st(page).locator('[data-st-quit]').click(); await stay();
   await page.goBack(); await stay();
-  await page.evaluate(() => window.KPTURouter.go('goals')); await stay(); expect(await view(page)).toBe('study');
+  await goGoals(page); await stay(); expect(await view(page)).toBe('study');
   // 답하고 나가면 처음 화면, 채점 기록 없음
   await st(page).locator('[data-st-quit]').click(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible();
   await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.goBack(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study');
-  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.evaluate(() => window.KPTURouter.go('goals')); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect.poll(() => view(page)).toBe('goals');
+  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await goGoals(page); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect.poll(() => view(page)).toBe('goals');
   await page.evaluate(() => window.KPTURouter.go('study')); await expect(go(page)).toBeVisible();
   for (const w of s.writes) expect(w.body.body?.mocks || []).toEqual([]); expect(errors).toEqual([]);
 });
@@ -142,15 +144,47 @@ for (const [label, size] of [['폰 412', PHONE], ['PC 1280', [1280, 900]]]) for 
   await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study'); await page.reload(); await expect(st(page).locator('[data-st-tab][aria-pressed="true"]')).toHaveText(tabNow, { timeout: 10000 }); expect(errors).toEqual([]);
 });
 
-test('말하기 전체 모의: 받아쓴 글이 저장되기 전에는 [나가기]·뒤로가기·다른 화면 모두 묻고, 저장된 뒤에는 묻지 않는다', async ({ page }) => {
-  const { s, errors } = await open(page, PHONE, { mic: { fast: 120 } }, '?view=study&st=speak'), stay = async () => { await expect(ask(page)).toContainText('모의를 그만할까요?'); await ask(page).getByRole('button', { name: '머물기' }).click(); await expect(ask(page)).toHaveCount(0); };
-  await st(page).locator('[data-st-mock]').click(); await expect(st(page).locator('.st-run-head')).toBeVisible();
-  await st(page).locator('[data-st-quit]').click(); await stay(); await page.goBack(); await stay(); await page.evaluate(() => window.KPTURouter.go('goals')); await stay(); expect(await view(page)).toBe('study');
-  // 끝까지 저절로 넘어간다. 받아쓴 글이 칸에 다 들어온 뒤에는 묻지 않는다.
-  const no = async () => Number((await st(page).locator('.st-run-head').textContent().catch(() => '')).match(/^(\d+)번/)?.[1] || 12);
-  for (let n = await no(); n < 11; n++) await expect(st(page).locator('.st-run-head')).not.toContainText(new RegExp(`^${n}번`));
-  await expect(st(page).locator('.st-one textarea')).toHaveCount(11); await expect(st(page).locator('.st-one textarea').last()).toHaveValue(/number 11/);
-  await st(page).locator('[data-st-quit]').click(); await expect(go(page)).toBeVisible(); await expect(ask(page)).toHaveCount(0); await expect.poll(() => s.rows.filter(r => r.topic === 'speaking').length).toBe(11); expect(errors).toEqual([]);
+// 말하기 전체 모의(약 20분): 시계는 보통 빠르기라 확인하는 동안 첫 문제(답변까지 90초)를 벗어나지 않는다. 끝까지 갈 때만 toResult가 단계를 보며 건너뛴다.
+const SPEAK = '?view=study&st=speak', heard = n => `This is my sample answer number ${n}.`, field = (page, n) => st(page).locator('.st-one textarea').nth(n - 1), quitRun = page => st(page).locator('[data-st-quit]').click(), kept = s => s.rows.filter(r => r.topic === 'speaking').length;
+const stay = async page => { await expect(ask(page)).toContainText('모의를 그만할까요?'); await ask(page).getByRole('button', { name: '머물기' }).click(); await expect(ask(page)).toHaveCount(0); };
+const startSpeak = async page => { await st(page).locator('[data-st-mock]').click(); await expect(st(page).locator('.st-run-head')).toContainText('1번'); };
+async function toResult(page) {
+  await page.evaluate(async () => {
+    // 이 안에서만: 준비·답변 시계를 건너뛰고(skip), 0.5초까지의 짧은 쉼을 10분의 1로 줄인다. 소리를 잰 횟수(heard)를 보아 녹음은 두 번 잰 뒤에 끝낸다.
+    const root = document.querySelector('#studyView .st'), now = performance.now.bind(performance), { setTimeout: later, setInterval: every } = window, ear = AnalyserNode.prototype, hear = ear.getFloatTimeDomainData, short = ms => (ms <= 500 ? ms / 10 : ms);
+    let extra = 0, heard = 0, at = '', from = 0; performance.now = () => now() + extra;
+    window.setTimeout = (f, ms, ...rest) => later(f, short(ms), ...rest); window.setInterval = (f, ms, ...rest) => every(f, short(ms), ...rest); ear.getFloatTimeDomainData = function (a) { heard++; return hear.call(this, a); };
+    for (let head; (head = root.querySelector('.st-run-head')); await new Promise(r => later(r, 10))) {
+      const phase = root.querySelector('.st-phase').textContent, key = head.textContent + phase; if (key !== at) { at = key; from = heard; }
+      if (phase === '준비' || phase === '표 읽기' || (phase === '녹음 중' && heard >= from + 2)) extra += 6e4;
+    }
+    window.setTimeout = later; window.setInterval = every; ear.getFloatTimeDomainData = hear;
+  });
+  await expect(st(page).locator('.st-one textarea')).toHaveCount(11);
+}
+test('말하기 전체 모의를 푸는 중에는 [나가기]·뒤로가기·다른 화면 모두 묻고, 머물면 그 문제 그대로', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, {}, SPEAK); await startSpeak(page);
+  await quitRun(page); await stay(page); await page.goBack(); await stay(page); await goGoals(page); await stay(page);
+  expect(await view(page)).toBe('study'); await expect(st(page).locator('.st-run-head')).toContainText('1번'); expect(s.asks).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('말하기 전체 모의: 답이 모두 글로 저장된 뒤에는 묻지 않고 나간다', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, {}, SPEAK); await startSpeak(page); await toResult(page); await expect(field(page, 11)).toHaveValue(heard(11));
+  await quitRun(page); await expect(go(page)).toBeVisible(); await expect(ask(page)).toHaveCount(0); await expect.poll(() => kept(s)).toBe(11); expect(errors).toEqual([]);
+});
+
+// 보낸 소리 가운데 miss 차례는 못 받아쓴 것으로 답한다.
+const partly = miss => ({ ai: { study_hear: b => ({ texts: b.clips.map((_, i) => (miss.now.includes(i + 1) ? '' : heard(i + 1))) }) } });
+test('말하기 전체 모의: 일부만 받아썼으면 나갈 때 묻고, 머물면 답이 그대로', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, partly({ now: [2, 9, 11] }), SPEAK); await startSpeak(page); await toResult(page); await expect(st(page)).toContainText('3개는 받아쓰지 못했어요'); await expect.poll(() => kept(s)).toBe(8);
+  await quitRun(page); await stay(page); await expect(field(page, 1)).toHaveValue(heard(1)); await expect(field(page, 9)).toHaveValue(''); expect(errors).toEqual([]);
+});
+
+test('말하기 전체 모의: [받아쓰기 다시]는 못 받아쓴 답만 보내고, 남은 것을 직접 적으면 묻지 않고 나간다', async ({ page }) => {
+  const miss = { now: [2, 9, 11] }, { s, errors } = await open(page, PHONE, partly(miss), SPEAK); await startSpeak(page); await toResult(page); await expect(st(page)).toContainText('3개는 받아쓰지 못했어요');
+  miss.now = [2]; await st(page).getByRole('button', { name: '받아쓰기 다시' }).click(); await expect(st(page)).toContainText('1개는 받아쓰지 못했어요'); expect(s.asks.map(a => a.clips.length)).toEqual([11, 3]);
+  await expect(field(page, 2)).toHaveValue(heard(1)); await expect(field(page, 9)).toHaveValue(''); await expect(field(page, 11)).toHaveValue(heard(3));
+  await field(page, 9).fill('I typed this answer.'); await quitRun(page); await expect(go(page)).toBeVisible(); await expect(ask(page)).toHaveCount(0); await expect.poll(() => kept(s)).toBe(11); expect(errors).toEqual([]);
 });
 
 test('채점 뒤 틀린 문제 줄에는 물음이 한 줄로 보이고, 펼치면 정답과 해설', async ({ page }) => {

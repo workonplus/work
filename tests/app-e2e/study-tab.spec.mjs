@@ -93,7 +93,7 @@ test('푸는 중 뒤로가기 = 공부 처음 화면, 하다 멈춘 자리에서
 test('말하는 중에 다른 화면으로 가면 마이크를 놓고, 돌아오면 처음 화면', async ({ page }) => {
   const { s, errors } = await open(page, PHONE, {}, '?view=study&st=speak');
   await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-phase')).toHaveText('준비');
-  await page.evaluate(() => window.KPTURouter.go('goals'));
+  await page.evaluate(async () => { await window.KPTUViewLoader.load('goals'); window.KPTURouter.go('goals'); }); // 화면은 그 프로그램을 처음 받은 뒤에 바뀐다
   await expect.poll(() => page.evaluate(() => window.__micStops)).toBe(1);
   await page.evaluate(() => window.KPTURouter.go('study'));
   await expect(st(page).locator('[data-st-go]')).toBeVisible();
