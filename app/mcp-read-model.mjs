@@ -194,8 +194,8 @@ export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
 export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document', 'meal']);
-// 식사·식물 기록 올리기(16절): 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
-const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림'});
+// 식사·식물 기록(16절)·입은 옷 사진(19절) 올리기: 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
+const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림', outfit: '입은 옷 사진 올림'});
 export const isLifeRow = r => r?.action === 'attach' && Object.hasOwn(LIFE_LABELS, r?.kind || '');
 export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind) || isLifeRow(r);
 export const writeLabel = r => isLifeRow(r) ? LIFE_LABELS[r.kind] : r?.kind === 'document' && r.action === 'attach' ? '업무 자료 올림' : `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();

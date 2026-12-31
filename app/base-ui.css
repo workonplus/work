@@ -380,8 +380,8 @@ button.back-text:focus-visible{outline:2px solid var(--kptu-info);outline-offset
 /* SHARE-바로넣기: 알림 안 한 줄 입력칸([메모 달기]). 알림 글처럼 촘촘하게, 눌러서 쓸 수 있게(바탕 알림은 누르기를 통과시킴). */
 .kptu-ask{position:fixed;z-index:96;box-sizing:border-box;padding:10px 12px;border:1px solid var(--kptu-border-strong);border-radius:var(--kptu-radius-md);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float);font-size:13px;overflow:auto}
 .kptu-ask.kptu-ask-center{left:50%;transform:translateX(-50%);width:min(92vw,300px);bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px) + var(--kptu-keyboard-inset,0px) + 12px)}
-.kptu-ask-text{margin:0 0 4px;line-height:1.45;white-space:pre-line}
-.kptu-ask-note{display:block;margin:0 0 6px;font-size:11px;color:var(--kptu-muted)}
+.kptu-ask-text{margin:0 0 4px;line-height:1.45;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
+.kptu-ask-note{display:block;margin:0 0 6px;font-size:11px;color:var(--kptu-muted);word-break:keep-all;overflow-wrap:anywhere}
 /* UX-이미있는파일알림: 확인창 글 아래 위치 줄(여러 개면 줄마다, 긴 경로는 줄바꿈) */
 .kptu-ask-lines{margin:0 0 6px;padding:0;list-style:none;font-size:12px;line-height:1.4;max-height:120px;overflow:auto}
 .kptu-ask-lines li{overflow-wrap:anywhere;padding:1px 0}
