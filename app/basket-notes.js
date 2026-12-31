@@ -2469,10 +2469,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       return openLinked(id, {after, mark, asked}); // 열릴 때까지의 약속(늘 참)
     },
     // [노트로 이어 쓰기]: 방금 만든 노트를 목록에 넣고, 노트 화면에 있으면 연다(열린 노트가 있으면 뒤로 한 번 = 그 노트).
-    show:saved => {
+    // stay = 그사이 사람이 자리를 옮겼다: 목록에만 넣는다.
+    show:(saved, {stay = false} = {}) => {
       if (!loaded || !saved?.id || !saved.workspace_id) return false;
-      takeNote(saved, {reveal:true});
-      if (window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
+      takeNote(saved, {reveal:!stay});
+      if (stay || window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
       if (selected) void openLinked(saved.id); else open(saved.id);
       return true;
     },
