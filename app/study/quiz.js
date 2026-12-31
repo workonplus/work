@@ -1,5 +1,5 @@
 // STUDY-TAB: 한국사와 직업기초능력(NCS)이 함께 쓰는 푸는 틀 — 한 문항(보기 → 정답·해설 → 묻기), 이어 풀기, 시간을 재는 모의, 나가기.
-// 과목마다 다른 것은 spec(문항 id → {body, ask(물음), options, answer, why, about, label, goal(그 문제만의 목표 초), set(딸린 지문 {key, name, body()})})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
+// 과목마다 다른 것은 spec(문항 id → {body, ask(물음), options, answer, why, about, label, goal(그 문제만의 목표 초), set(딸린 지문 {key, name, body()}), wait(문제 사진이 보일 때 끝나는 약속. 그 전에는 답을 못 누른다)})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
 import {el, button, runHead, foot, asker, askLeave} from './dom.js';
 import {mark, dayNo, clockText} from '../study-model.mjs';
 import {closeAsk} from '../small-notice.js';
@@ -52,6 +52,7 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal: u
     }
     put(x, [top, time && el('p', {class: 'st-dim', 'data-st-time': ''}, '걸린 시간 ', time, ` · ${aim ? '묶음 목표' : '목표'} ${clockText(goal)}`)], [x.body, picks, skip, after]);
     if (time) { tick(); clock = setInterval(tick, 500); }
+    if (x.wait) { const all = [...picks, skip], lock = off => all.forEach(b => { b.disabled = off; }); lock(true); void x.wait.then(() => lock(false)); } // 못 본 사진으로 틀려서 복습에 쌓이지 않게
   }
 
   /** 문항들을 이어 풀기(복습·섞어 풀기). */
