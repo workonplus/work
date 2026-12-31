@@ -26,12 +26,13 @@ function reply(body){
   };
   if(body.p_query.includes('<img'))return {words,groups:Object.keys(all).map(kind=>({kind,total:kind==='note'?1:0,capped:false,offset:0,items:kind==='note'?[item('note','note','x1',body.p_query)]:[]}))};
   if(body.p_query.includes('실패'))return null;
+  all.telegram={total:0,items:[]}; // 따로 한 번 더 묻는 텔레그램 요약(global-search-telegram.spec.mjs가 본다)은 여기서는 없음
   const kinds=body.p_kind?[body.p_kind]:Object.keys(all);
   return {words,groups:kinds.map(kind=>{const g=all[kind];const off=body.p_kind?body.p_offset||0:0;return {kind,total:g.total,capped:false,offset:off,items:g.items.slice(off,off+body.p_per_kind)}})};
 }
 async function routeSearch(page,calls){
   await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{
-    const body=route.request().postDataJSON();calls.push(body);
+    const body=route.request().postDataJSON();if(body.p_kind!=='telegram')calls.push(body);
     const data=reply(body);
     if(!data)return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'22023',message:'SEARCH_QUERY_TOO_SHORT'})});
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
@@ -256,7 +257,7 @@ test('PC 1280: 자료실 결과 줄에 지금 폴더 표시, 옮기면 바뀜',a
   const calls=[],reads=[];let folderOf='f-1';
   const D='00000000-0000-4000-8000-0000000000d1';
   await openHome(page,{beforeLoad:async()=>{
-    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();calls.push(body);const data=reply(body);
+    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();if(body.p_kind!=='telegram')calls.push(body);const data=reply(body);
       for(const g of data.groups)for(const it of g.items)if(it.source==='document')it.id=D;
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
     await page.route(SB+'/rest/v1/app_library_folder_items*',route=>{reads.push(route.request().url());return route.fulfill({json:folderOf?[{document_id:D,folder_id:folderOf==='f-1'?'00000000-0000-4000-8000-0000000000f1':'00000000-0000-4000-8000-0000000000f2'}]:[]})});
@@ -283,7 +284,7 @@ test('PC 1280: 자료실 결과 우클릭 [폴더로 옮기기…] → 그 자�
   const D='00000000-0000-4000-8000-0000000000d1',F1='00000000-0000-4000-8000-0000000000f1',F2='00000000-0000-4000-8000-0000000000f2';
   let items=[{document_id:D,folder_id:F1}];
   await openHome(page,{beforeLoad:async()=>{
-    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();calls.push(body);const data=reply(body);
+    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();if(body.p_kind!=='telegram')calls.push(body);const data=reply(body);
       for(const g of data.groups)for(const it of g.items)if(it.source==='document')it.id=D;
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
     await page.route(SB+'/rest/v1/app_library_folder_items*',route=>{const req=route.request(),m=req.method();
@@ -407,7 +408,7 @@ test('PC 1280: 자료실 결과 [폴더로 옮기기…] → [+ 새 폴더 만�
   const D='00000000-0000-4000-8000-0000000000d1',F1='00000000-0000-4000-8000-0000000000f1',NEW='00000000-0000-4000-8000-0000000000f9';
   let items=[];
   await openHome(page,{beforeLoad:async()=>{
-    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();calls.push(body);const data=reply(body);
+    await page.route(SB+'/rest/v1/rpc/app_search_records',route=>{const body=route.request().postDataJSON();if(body.p_kind!=='telegram')calls.push(body);const data=reply(body);
       for(const g of data.groups)for(const it of g.items)if(it.source==='document')it.id=D;
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
     await page.route(SB+'/rest/v1/app_library_folder_items*',route=>{const req=route.request(),m=req.method();
