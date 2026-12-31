@@ -33,7 +33,7 @@ import {renderFilterChips} from './filter-chips.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {openAreaOrgPicker, usedKeysNow, catalogAreas, areaTree, areaChipText} from './area-org-picker.js';
 import {waitHtml, failHtml, emptyEl} from './wait-state.js';
-import {notify, askText} from './small-notice.js';
+import {notify, askText, askConfirm} from './small-notice.js';
 import {word, APP_NAME} from './brand/brand.mjs';
 import {myFeaturesOrNull} from './my-features.js';
 import {bindRowSwipe, PICK, EDIT} from './row-swipe.js';
@@ -136,10 +136,22 @@ const newsLinkOf = id => (state.newsOn ? linkOf(rowOf(id)) : null);
 // null: News에서 온 사회운동 글(키가 있을 때) — 제목은 수집한 그대로이고 News 글 보기에도 제목 수정이 없다.
 const editKind = id => { if (isNoteRow(rowOf(id))) return 'note'; const l = newsLinkOf(id); return !l ? 'own' : l.type === 'news' ? 'news' : null; };
 let layer = null;
+// 요청 5553번 A-10: 고치던 제목·매체·붙여 넣은 본문이 있으면 뒤로가기·[‹]·다른 글 열기는 먼저 묻는다(전에는 묻지 않고 버렸다). [취소]는 버리겠다는 뜻이라 묻지 않는다.
+const EDIT_LEAVE = '수정하던 내용을 저장하지 않고 닫을까요?';
+const editDirty = () => {
+  const form = state.editing && detailBox?.querySelector('[data-rd-edit-form]'), row = form && rowOf(state.editing);
+  return !!row && [['title', realTitle(row.title)], ['site', row.site || ''], ['body', '']].some(([name, was]) => { const box = form.elements[name]; return !!box && box.value.trim() !== String(was ?? '').trim(); });
+};
+/** 고치던 것이 없거나 버려도 된다고 하면 true. 저장 중이면 false. */
+async function leaveEdit(anchor) {
+  if (state.editBusy) return false;
+  return !editDirty() || await askConfirm(anchor, {text: EDIT_LEAVE, ok: '닫기', cancel: '머물기', danger: true}) === true;
+}
+window.addEventListener('kptu:before-reload', e => { if (e.detail && editDirty()) e.detail.otherDraft = true; });
 // 요청 4861번: [수정] 칸(제목·매체)은 읽던 글 위의 한 겹이다(edit-back.js) — 뒤로가기·[취소]·[저장] = 읽던 그 글, 한 번 더 = 목록.
 const editBack = createEditBack({
   name: 'reading-edit',
-  close: () => { if (state.editBusy) return false; state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); return true; },
+  close: ({ask} = {}) => { if (state.editBusy || (editDirty() && !ask?.(EDIT_LEAVE))) return false; state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); return true; },
   reopen: () => { if (state.open && !state.editing) void startEdit(state.open); },
 });
 
@@ -1193,7 +1205,7 @@ function bind() {
   if (!v || v.dataset.rdBound) return;
   v.dataset.rdBound = '1';
   // MML1: [메모] 탭 줄 ⋯·우클릭·꾹 누르기 = 메모 줄 메뉴(원문에서 보기·메모 수정·복사·삭제 — memo-lines.js 한 곳).
-  v.addEventListener('click', e => {
+  v.addEventListener('click', async e => {
     const t = e.target;
     const more = t.closest?.('[data-rd-more]');
     if (more) { headMenu = more.dataset.rdHeadMore === '1'; menu.open(more); return; }
@@ -1213,7 +1225,7 @@ function bind() {
     if (t.closest?.('[data-rd-bm-link]')) { e.preventDefault(); notify('즐겨찾기 막대로 끌어 놓아 쓰세요', {record: false}); return; }
     if (t.closest?.('[data-rd-bm-copy]')) { void copyText(bookmarklet()).then(ok => notify(ok ? '한 줄 복사했어요 · 즐겨찾기 막대 오른쪽 클릭 → 페이지 추가 → URL에 붙여 넣기' : '복사하지 못했어요', {record: false, error: !ok})); return; }
     if (t.closest?.('[data-rd-retry]')) { void refresh(); return; }
-    if (t.closest?.('[data-rd-back]')) { closeDetail(); return; }
+    { const back = t.closest?.('[data-rd-back]'); if (back) { if (await leaveEdit(back)) closeDetail(); return; } }
     const f = t.closest?.('[data-rd-fetch]');
     if (f) { const row = rowOf(f.dataset.rdFetch); if (row) void startFetch(row); return; }
     const sv = t.closest?.('[data-rd-saved]');
@@ -1223,6 +1235,7 @@ function bind() {
     if (t.closest?.('[data-rd-edit-cancel]')) { if (!state.editBusy) { state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); } return; }
     const open = t.closest?.('[data-rd-open]');
     if (open && !t.closest('a,button,input')) {
+      if (!await leaveEdit(open)) return;
       const id = open.dataset.rdOpen, link = newsLinkOf(id);
       // 두 칸은 오른쪽 칸에 연다. 이 화면이 열 수 없는 줄(id 모양이 아님)은 전처럼 읽을 거리 글 보기로.
       if (link && (!split() || !isId(id))) { void markOpened(id); void openNews(link); } else void openItem(id, {picked: true});

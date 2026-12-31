@@ -6,6 +6,7 @@
 //  ⑤ 잊지 말기 두 칸 [수정]의 저장 줄이 하단바 몫만큼 떠올라 글 칸 끝을 덮었다 → 글 칸 아래에 선다.
 //  ⑥ 꾹 눌러 끌어 폴더로 옮기는 동안 줄 밀기 칸이 같이 열렸다 → 끌기만 된다.
 //  ⑦ 폰 틀 ↔ PC 틀(화면을 돌림)을 넘으면 칸 붙이기가 풀렸다 → 다시 붙는다.
+//  ⑧ 노트 글을 고르다 오른쪽 끝 글 폭 손잡이에 닿으면 화면이 맨 위로 튀고 아래 글이 모두 골라졌다(2027-01-01) → 고르는 동안 손잡이는 빠진다.
 // 견줄 폭 412·884도 함께 본다. 서버는 흉내, 이름·글은 지어낸 것.
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
@@ -125,6 +126,21 @@ async function openNotes(page, at) {
   await chooseBasketKind(page, 'note');
   return server;
 }
+test('⑧ 노트: 글을 고르는 동안 오른쪽 끝(글 폭 손잡이 자리)에 닿아도 고르는 끝이 글 안에 머문다 · 풀면 손잡이가 다시 잡힌다', async ({page}) => {
+  await openNotes(page, FOLD);
+  await page.locator('.nx-pane [data-note-row]').nth(2).tap();
+  await expect(page.locator('[data-basket-read-text]')).toContainText('예시 문단 60번');
+  for (const full of [false, true]) {
+    if (full) { await page.locator('[data-note-full]').first().tap(); await settle(page); }
+    const grip = page.locator('[data-line-grip]:visible').first(), g = await grip.boundingBox(), x = g.x + g.width / 2;
+    const hits = () => page.evaluate(x => { const zone = document.querySelector('[data-basket-read-text]'), out = []; for (let y = 180; y < 640; y += 23) { const c = document.caretRangeFromPoint(x, y); out.push(!!c && zone.contains(c.startContainer)); } return out; }, x);
+    expect(await hits(), '고르기 전에는 손잡이가 잡힘').toContain(false);
+    await page.evaluate(() => { const t = [...document.querySelectorAll('[data-basket-read-text] p')].find(p => p.getBoundingClientRect().top > 260).firstChild; document.getSelection().setBaseAndExtent(t, 2, t, 8); });
+    await expect.poll(async () => (await hits()).every(Boolean), '고르는 끝이 늘 글 안').toBe(true);
+    await page.evaluate(() => document.getSelection().removeAllRanges());
+    await expect.poll(async () => (await hits()).includes(false), '풀면 다시 잡힘').toBe(true);
+  }
+});
 test('③ 노트: 접고 펴기를 되풀이해도 읽던 문단 그대로', async ({page}) => {
   await openNotes(page, FOLD);
   await page.locator('.nx-pane [data-note-row]').nth(2).tap();

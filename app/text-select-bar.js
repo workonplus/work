@@ -167,7 +167,16 @@ function readSelection() {
   const mark = a.z.marks?.find?.(a.zoneEl, start, end) || null;
   return {...a, text, start, end, range: range.cloneRange(), mark};
 }
+// 손가락·마우스로 고르는 끝이 글 위에 겹친 손잡이(글 폭·칸 경계 — 글 순서로는 글 밖)에 닿으면 고르는 끝이 그 손잡이로 넘어가, 화면이 노트 맨 위로 튀고
+// 아래 글이 모두 골라졌다(사용자 2027-01-01). 글을 골라 둔 동안에는 손잡이를 누름 대상에서 뺀다(base-ui.css html.text-picked). 풀면 전처럼 잡힌다.
+let marked = false;
+function markPicked() {
+  const s = document.getSelection?.(), at = s && !s.isCollapsed && (s.anchorNode?.nodeType === 1 ? s.anchorNode : s.anchorNode?.parentElement);
+  const on = !!at && zones.some(z => z.container.contains(at) && at.closest(z.zone));
+  if (on !== marked) { marked = on; document.documentElement.classList.toggle('text-picked', on); }
+}
 function onSelection() {
+  markPicked();
   // 마우스로 끌어 고르는 중(누른 채)에는 띄우지 않는다 — 뗀 뒤(pointerup) 다시 본다.
   if (mouseHeld) { if (bar && !bar.hidden) { bar.hidden = true; unfollow(); } return; }
   const now = readSelection();
