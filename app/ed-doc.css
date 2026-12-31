@@ -219,7 +219,7 @@
 .ed-sym-menu{flex-direction:row;flex-wrap:wrap;max-width:240px}
 .ed-bar .ed-sym-menu button{width:auto;justify-content:center;min-width:32px;padding:0 6px;font-size:15px}
 /* 칸 음영 고르기: 첫 줄 [없음], 파스텔 한 줄, 회색 한 줄. 네모 하나 = 그 색, 지금 색은 테두리. */
-.ed-shade-menu{display:grid;grid-template-columns:repeat(8,var(--ds-menu-row-height,28px));gap:var(--ds-chip-gap,4px)}
+.ed-shade-menu{display:grid;grid-template-columns:repeat(8,minmax(0,var(--ds-menu-row-height,28px)));gap:var(--ds-chip-gap,4px)}
 .ed-shade-menu[hidden]{display:none}
 .ed-bar .ed-shade-menu button[data-ed-shade=""]{grid-column:1/-1}
 .ed-bar .ed-shade-menu button:not([data-ed-shade=""]){width:auto;min-width:0;padding:0}

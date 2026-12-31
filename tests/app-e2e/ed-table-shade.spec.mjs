@@ -133,8 +133,8 @@ test.describe('PC 1280', () => {
   });
 });
 
-test('폰 412: 칸을 꾹 눌러 나온 메뉴에서 음영을 고르고, 상자가 화면 안에 다 들어온다', async ({browser}) => {
-  const context = await browser.newContext({viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true}), page = await context.newPage();
+test('폰 360: 칸을 꾹 눌러 나온 메뉴에서 음영을 고르고, 상자가 화면 안에 다 들어온다', async ({browser}) => {
+  const context = await browser.newContext({viewport: {width: 360, height: 800}, hasTouch: true, isMobile: true}), page = await context.newPage();
   await open(page, ed1(table(() => null, 3, 2), para('뒤')));
   await cell(page, 1, 1).tap();
   await cell(page, 1, 1).dispatchEvent('contextmenu', {bubbles: true, cancelable: true, pointerType: 'touch'});
@@ -142,7 +142,7 @@ test('폰 412: 칸을 꾹 눌러 나온 메뉴에서 음영을 고르고, 상자
   await ctx.getByRole('menuitem', {name: '표 칸 메뉴 더 열기'}).tap();
   await ctx.getByRole('menuitem', {name: '칸 음영 선택'}).tap();
   const box = await laidOutBox(panel(page));
-  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(412);
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(360);
   expect(await panel(page).evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await panel(page).getByRole('button', {name: '음영 살구'}).tap();
   expect(await shades(page)).toEqual([',', ',apricot', ',']);
