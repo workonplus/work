@@ -647,6 +647,8 @@
 .ed-doc .ed-embed[data-embed-state="self"],.ed-doc .ed-embed[data-embed-state="lock"],.ed-doc .ed-embed[data-embed-state="gone"],.ed-doc .ed-embed[data-embed-state="trash"],.ed-doc .ed-embed[data-embed-state="unknown"],.ed-doc .ed-embed[data-embed-state="fail"]{min-height:var(--ed-embed-line)}
 .ed-doc .ed-embed-head{display:flex;align-items:center;gap:.4em;min-width:0;min-height:var(--ed-embed-line)}
 .ed-doc .ed-embed-line{display:flex;align-items:center;justify-content:flex-start;gap:.45em;flex:1 1 auto;min-width:0;margin:0;padding:0;color:inherit;font:inherit;text-align:left}
+.ed-doc .ed-embed-tonote{color:var(--kptu-muted)}
+.ed-doc .ed-embed-tonote::before{content:attr(data-line)}
 .ed-doc .ed-embed-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--ds-weight-strong)}
 .ed-doc .ed-embed-title.is-muted{color:var(--kptu-muted);font-weight:inherit}
 .ed-doc .ed-embed-sub{flex:0 2 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--kptu-muted);font-size:var(--ds-text-meta)}

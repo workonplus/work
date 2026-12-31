@@ -41,7 +41,7 @@ const routeStyles={
   settings:['./settings-view.css','./ui-standard.css'],
   search:['./filter-chips.css','./global-search.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   calls:['./choice-sheet.css','./feed.css','./area-org-picker.css','./ui-standard.css'],
-  telegram:['./choice-sheet.css','./feed.css','./row-swipe.css','./od-link.css','./area-org-picker.css','./folder-look.css','./folder-tree.css','./news-mark-rows.css','./memo-thread.css','./ui-standard.css'],
+  telegram:['./choice-sheet.css','./feed.css','./od-link.css','./area-org-picker.css','./folder-look.css','./folder-tree.css','./news-mark-rows.css','./memo-thread.css','./ui-standard.css'],
   photos:['./diary.css','./od-link.css','./source-chips.css','./photos.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./folder-dest-sheet.css','./ui-standard.css'],
   arsenal:['./arsenal.css','./ui-standard.css'],
   // LIFE-L1: [생활] 세 칸(습관·옷장·식물) — 습관은 홈 습관 시트와 같은 카드 모양(habit-view·home-repeat)
@@ -68,7 +68,7 @@ const routeStyles={
   // SEC-기능PIN잠금 ②: 잠금 화면(설정 목록·숫자 판).
   lock:['./lock.css','./ui-standard.css'],
   // S68-09 READ-읽을거리함: 읽을 거리 목록·글 보기(줄 메뉴는 feed.css 공용 작은 메뉴).
-  reading:['./feed.css','./choice-sheet.css','./area-org-picker.css','./filter-chips.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./reading.css','./memo-thread.css','./od-link.css','./link-line.css','./ui-standard.css'],
+  reading:['./feed.css','./choice-sheet.css','./area-org-picker.css','./filter-chips.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./ed-doc.css','./reading.css','./memo-thread.css','./od-link.css','./link-line.css','./ui-standard.css'],
 };
 // PERF-첫로딩 P4: 화면 프로그램을 처음 부를 때(첫 화면은 이 도구가 실행되는 즉시 — loader-v2.js) 그 화면 첫 프로그램의 정적 사슬 전체를
 // 받기만 먼저 걸어 둔다(실행 순서는 아래 loaders 그대로). 사슬은 Pages 빌드가 채운다(/*static-chain*/, scripts/build-pages.mjs).
@@ -209,7 +209,7 @@ async function hwpLab(){ await module('./hwp-lab.js','__KPTU_HWP_LAB_READY__'); 
 async function profile(){ await organizationOrder(); await module('./profile-settings.js','__KPTU_PROFILE_SETTINGS_READY__'); return {ok:true} }
 // SEARCH-전체검색: 상단 줄 검색칸·결과 창·검색 결과 화면(?view=search)·폰 메뉴 검색 입구. loader-v2가 첫 화면 뒤에 한 번 불러온다.
 async function search(){ await module('./global-search.js','__KPTU_GLOBAL_SEARCH_READY__'); return {ok:true} }
-// CALL-통화메뉴·TG-소식메뉴: [통화](?view=calls)·[텔레그램 소식](?view=telegram), 사이드바 맨 아래·폰 메뉴 판. loadAll에 넣지 않고 열 때만 불러온다.
+// CALL-통화메뉴: [통화](?view=calls, 내 프로필 안 줄)·텔레그램 지난 요약(?view=telegram, 다른 화면의 줄로만 연다). loadAll에 넣지 않고 열 때만 불러온다.
 // DEBT-RENDER ①: 첫 목록을 받아 그린 뒤 보인다(첫 그림 약속 __KPTU_CALLS_READY__·__KPTU_TELEGRAM_READY__).
 async function calls(){ await organizationOrder(); await screen('./call-feed.js','__KPTU_CALLS_READY__'); return {ok:true} }
 async function telegram(){ await organizationOrder(); await screen('./telegram-feed.js','__KPTU_TELEGRAM_READY__'); return {ok:true} }

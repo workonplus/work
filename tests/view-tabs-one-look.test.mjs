@@ -47,13 +47,13 @@ test('검사기: role=group·tablist + aria-label에 "보기"인 묶음과 role=
   assert.equal(isOneLook(half[0]), false, '칸 하나라도 공용 칸이 아니면 실패');
 });
 
-test('재발 방지: 화면의 보기 탭은 공용 ⑤ 부품만(일정·노트·홈·사진·자료실·담당조직·사업 보고·News·일기·텔레그램·사업영역 보관)', () => {
+test('재발 방지: 화면의 보기 탭은 공용 ⑤ 부품만(일정·노트·홈·사진·자료실·담당조직·사업 보고·News·일기·사업영역 보관)', () => {
   const tabs = scanViewTabs(), keyOf = t => `${t.file} ${t.key}`;
   const odd = tabs.filter(t => !isOneLook(t) && !FILTERS[keyOf(t)]).map(keyOf);
   assert.deepEqual(odd, [], '보기 탭은 class="… ds-seg" 묶음 + class="ds-seg-btn" 칸으로 만드세요(docs/design-decisions.md UI-버튼기준 · UI-보기탭한모양).');
   for (const k of Object.keys(FILTERS)) assert.ok(tabs.some(t => keyOf(t) === k), `${k}가 없어졌으면 FILTERS에서 지우세요`);
   for (const k of ['app/index.html calendar-view-switch', 'app/basket-notes.js nv-switch', // NAV-조직사업합침: 홈 journal-mode-switch는 없앴다 → [조직·사업] 큰 탭(org-biz-tabs.js, 아래 MORE)
-    'app/diary.js diary-source', 'app/org-team-seg.mjs so-team-tabs', 'app/telegram-feed.js feed-vsw'])  // RTB2: 읽을 거리 os-tabs는 없앴다(아래 막대 read-bar.js)
+    'app/diary.js diary-source', 'app/org-team-seg.mjs so-team-tabs'])  // RTB2: 읽을 거리 os-tabs는 없앴다(아래 막대 read-bar.js)
     assert.ok(tabs.some(t => keyOf(t) === k && isOneLook(t)), `${k}는 공용 ⑤`);
   for (const [f, re] of MORE) assert.match(readFileSync(f, 'utf8'), re, f);
   assert.doesNotMatch(readFileSync('app/library-upload.js', 'utf8'), /renderFilterChips\(host,\{label:'묶기'/);

@@ -12,6 +12,7 @@ import {testOrigin} from './helpers/test-origin.mjs';
 import {SB,libDoc,libFolder} from './helpers/library-folder-server.mjs';
 import {repeatServer} from './helpers/repeat-server.mjs';
 import {habitViewFixture,HV_NOW,farSession} from './helpers/habit-view-fixture.mjs';
+import {installTgServer,openTgDay,telegramRows} from './helpers/tg-room-day-server.mjs';
 import {finger,fingerIfPhone} from './helpers/finger.mjs';
 
 test.use({timezoneId:'Asia/Seoul',locale:'ko-KR'});
@@ -68,6 +69,11 @@ async function arsenalData(page){
 async function openDiary(page){
   await clickView(page,'diary'); // 폰: [생활] 칸 → 하위 줄. PC: 왼쪽 메뉴 줄.
 }
+// 텔레그램 지난 요약(요청 5420): 메뉴 없이 다른 화면의 줄로만 열리므로 지어낸 요약 하루를 그 길로 연다.
+async function tgData(page){
+  for(const t of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+t,r=>r.fulfill({json:[]}));
+  await installTgServer(page,{items:telegramRows()});
+}
 const panel=sel=>page=>expect(page.locator(sel)).toBeVisible({timeout:20000});
 const go=view=>async page=>{await clickView(page,view)};
 // UIU3(요청 3638 ① B): 메뉴 수정은 설정 화면(?view=settings) 줄이다(PC 오른쪽 위 [⚙ 설정], 폰 [메뉴] 창 '설정').
@@ -99,7 +105,7 @@ export const SCREENS=[
   {name:'areas',open:go('projects'),ready:'#areaWindow'},
   {name:'news',open:go('outside'),ready:'#outsideView'},
   {name:'calls',open:go('calls'),ready:'#callsView'},
-  {name:'telegram',open:go('telegram'),ready:'#telegramView'},
+  {name:'telegram',data:tgData,open:page=>openTgDay(page,'room-a','2026-10-06'),ready:'#tgDetail [data-tg-daybox]'},
   {name:'arsenal',open:go('arsenal'),ready:'#arsenalView',data:arsenalData},
   {name:'profile',open:openProfile,ready:'#profileView'},
   {name:'settings',open:page=>openSettings(page),ready:'#settingsView'}, // UIU3(요청 3638 ① B): 설정 화면(전체 화면 줄 목록)

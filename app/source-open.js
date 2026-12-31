@@ -60,13 +60,12 @@ export async function openCallSource(id, {workOnly = false, back = null} = {}) {
     return true;
   }, {back});
 }
-// 텔레그램 방의 그날(item이 있으면 그 소식 원문을 펼치고 밝힘). highlight: 그 원문의 밑줄 id — 줄 대신 그 밑줄 자리로 옮기고 잠깐 밝힌다
+// 텔레그램 방의 그날 지난 요약(item이 있으면 그 소식 원문을 펼치고 밝힘). 새 요약은 더 생기지 않으므로 요약·소식이 있는 날만 부른다. highlight: 그 원문의 밑줄 id — 줄 대신 그 밑줄 자리로 옮기고 잠깐 밝힌다
 // (S61-51a, 텔레그램 화면이 원문을 다 그린 뒤 text-highlights.js revealMark — 뉴스·사회운동 원문과 같은 부품). back은 위와 같다. 열었으면 true.
-// message: 그날 원문의 메시지 번호 — 그 메시지가 바로 보이게 연다(없으면 그날 처음).
-export async function openTelegramSource(room, day, item = '', {highlight = '', message = '', back = null} = {}) {
+export async function openTelegramSource(room, day, item = '', {highlight = '', back = null} = {}) {
   if (!room || !day || !router()?.openFrom) return false;
   return router().openFrom('telegram', async () => {
-    if ((await window.KPTUTelegramFeed?.show?.(room, day, item, {highlight, message})) === false) return false;
+    if ((await window.KPTUTelegramFeed?.show?.(room, day, item, {highlight})) === false) return false;
     if (item && !highlight) void flashRecord(`#tgDetail [data-tg-di="${CSS.escape(item)}"]`);
     return true;
   }, {back});

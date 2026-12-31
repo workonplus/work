@@ -50,7 +50,7 @@ test('공용 칩(button.ds-chip)은 (가) 모양: 선·바탕 없음, 고른 것
 
 test('따로 그린 칩·작은 단추는 공용 칩으로 옮겼고, 화면 CSS가 모양(선·바탕·모서리)을 다시 쓰지 않는다', () => {
   const marks = [
-    ['telegram-feed.js', /class="ds-chip feed-chip\$\{cls\}"/], ['call-feed.js', /class="ds-chip feed-chip" data-cf-box/],
+    ['call-feed.js', /class="ds-chip feed-chip" data-cf-box/],
     ['outside-search.js', /class="ds-chip os-chip"/], ['folder-dest-sheet.mjs', /class="ds-chip fx-dest-chip/],
     ['business-area-fields.js', /className:'ds-chip biz-area-chip'/], ['team.js', /class="ds-chip area-untagged-btn"/],
     ['note-boards.js', /class="ds-chip nbb-new"/], ['markdown-render.mjs', /class="ds-chip ds-chip-toggle md-image-chip"/],

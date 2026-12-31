@@ -229,7 +229,7 @@ export async function readMarkRaw(item) {
   if (!m && !s) return null;
   return {...(m || {}), starred_at: s?.saved_at ?? null};
 }
-// 공용 본문 블록 한 줄(없으면 null). 뉴스방 글은 공용 표에 본문이 없어 내 수집함 사본에서(news-rooms.js — 그때만 받는다).
+// 공용 본문 블록 한 줄(없으면 null). 뉴스방 글은 본문이 없다(news-rooms.js — 그때만 받는다).
 export async function readBody(item) {
   const row = first(await rt().api(`/rest/v1/${T[item.type].body}?article_id=eq.${q(item.id)}&select=blocks,state,reason,rule&limit=1`, {singleFlight: false}));
   return row || item.type !== 'outside' ? row : (await import('./news-rooms.js')).readRoomBody(item.id);

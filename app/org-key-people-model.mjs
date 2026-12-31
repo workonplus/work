@@ -108,12 +108,12 @@ export function collectRecords({people = [], calls = [], personal = [], telegram
     if (String(r.occurred_at || '') > String(cur.at)) { cur.at = r.occurred_at; cur.id = r.id; cur.open = {...cur.open, item:r.id}; }
     tg.set(k, cur);
   }
-  // 이름표로 잡힌 방·날 중 소식이 목록에 없는 것: 방 이름 한 줄(시각은 그날 끝으로 두어 같은 날 다른 줄과 순서가 흔들리지 않게).
+  // 이름표로 잡힌 방·날 중 요약이 없는 것(새 날 — 앱에 볼 것이 없음): 방 이름 한 줄, 누르지 않는다(open 없음. 시각은 그날 끝으로 두어 같은 날 다른 줄과 순서가 흔들리지 않게).
   const labelOf = room => rooms?.get?.(room)?.room_label || (telegram || []).find(r => r?.room_key === room && r.room_label)?.room_label || '';
   for (const [k, ids] of roomDayPeople) {
     if (tg.has(k)) continue;
     const at = k.lastIndexOf('|'), room = k.slice(0, at), day = k.slice(at + 1);
-    tg.set(k, {key:`telegram:${k}`, kind:'telegram', id:`${room}|${day}`, day, at:'', room:labelOf(room) || '텔레그램 방', texts:[], people:new Set(ids), open:{view:'telegram', room, day, item:''}});
+    tg.set(k, {key:`telegram:${k}`, kind:'telegram', id:`${room}|${day}`, day, at:'', room:labelOf(room) || '텔레그램 방', texts:[], people:new Set(ids), open:null});
   }
   for (const v of tg.values()) {
     const order = (people || []).map(p => p.id).filter(i => v.people.has(i));

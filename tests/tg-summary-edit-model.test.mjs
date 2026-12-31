@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {cleanEditVals, editMap, itemTarget, dayTarget, itemSummary, isItemEdited, applyLineEdit, dayEdit, cleanSummaryInput, cleanDayInput, dayPatch,
-  sumEditErrorText, linesToText, daySummary, lineText, lineOf, SUMEDIT, SUMEDIT_TEXT} from '../app/tg-day-model.mjs';
+  sumEditErrorText, linesToText, daySummary, lineOf, SUMEDIT, SUMEDIT_TEXT} from '../app/tg-day-model.mjs';
 
 const ID = '11111111-2222-4333-8444-555555555555';
 const ROW = {id:ID, summary:'가상 AI 요약'};
@@ -30,8 +30,8 @@ test('소식 한 줄: 고친 값이 있으면 그것, 없으면 AI summary. AI �
 test('목록 한 줄: 고친 headline을 입히고, 비워서 고친 것은 소식 제목 모음으로 물러난다', () => {
   const line = lineOf({room_key:'room_a', day:'2026-10-24', headline:'가상 AI 한 줄'});
   const edits = editMap([{target:dayTarget('room_a', '2026-10-24'), vals:{headline:'고친 한 줄'}}]);
-  assert.equal(lineText(applyLineEdit(line, edits), new Map()), '고친 한 줄');
-  assert.equal(lineText(applyLineEdit(line, new Map()), new Map()), '가상 AI 한 줄');
+  assert.equal(applyLineEdit(line, edits).headline, '고친 한 줄');
+  assert.equal(applyLineEdit(line, new Map()).headline, '가상 AI 한 줄');
   const cleared = editMap([{target:dayTarget('room_a', '2026-10-24'), vals:{headline:'', lines:['가']}}]);
   assert.equal(applyLineEdit(line, cleared).headline, '');
   assert.equal(line.headline, '가상 AI 한 줄');
@@ -98,11 +98,8 @@ test('화면: 그날 요약 ✎, 줄 메뉴 [요약 고치기], [취소][저장]
   assert.ok(screen.indexOf('data-tg-se-orig') < screen.indexOf('data-tg-se-cancel'), '[초안으로 되돌리기]는 왼쪽, [취소][저장]은 오른쪽(글 순서)');
 });
 
-test('고친 요약이 쓰이는 자리: 소식 줄·고정 띠·복사 글·그날 요약·목록 한 줄이 모두 sumOf/dayEdit/lineView를 거친다', () => {
+test('고친 요약이 쓰이는 자리: 소식 줄·복사 글·그날 요약이 모두 sumOf/dayEdit를 거친다', () => {
   assert.match(screen, /const tgText = r => summaryCopyText\(\{[^}]*body:\[sumOf\(r\)\]/);
-  assert.match(screen, /esc\(sumOf\(pins\[0\]\)/);
   assert.match(screen, /esc\(sumOf\(r\) \|\| r\.title/);
   assert.match(screen, /daySummary\(d\.parts, d\.items, \{partsKnown:d\.parts !== null, edit:dayEdit\(/);
-  assert.equal((screen.match(/lineText\(lineView\(l\)/g) || []).length, 4, '평소 목록·보관함·방별 목록(TG-방별보기)·맨 위 칸 찾기(S70-57 lineHit)');
-  assert.doesNotMatch(screen, /lineText\(l, state\.titles\)/);
 });

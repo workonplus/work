@@ -80,7 +80,8 @@ function bodyPhotos(box, note) {
 // 글 읽기 화면(노트·잊지 말기·일기)의 본문 사진은 모두 여기서 공용 크게 보기(photo-view.js — 확대·넘기기·뒤로가기 닫기)로 연다.
 // 같은 본문 사진끼리 넘긴다(bodyPhotos). 크게 보기는 본문과 같은 큰 판(1600px)을 쓴다(이미 받아 둔 것이라 바로 뜬다).
 const openBody = (box, note, file, place, rt) => openPhotoView({row: note, file, files: bodyPhotos(box, note), trigger: place, rt});
-export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
+// room: 처음 보는 사진도 흔한 크기로 자리를 먼저 잡는다(ed-photo-room.js guess).
+export function fillPhotos(box, note, {rt = window.KPTURuntime, room: guess = false} = {}) {
   for (const place of box.querySelectorAll('[data-ed-drive]')) {
     const file = fileOf(note, place.dataset.edDrive);
     if (!file || !/^image\//.test(file.mime_type || '')) continue;
@@ -88,7 +89,8 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
     const fail = () => { place.querySelector('.ed-photo-room')?.remove(); place.classList.add('is-place'); slotFailed(place, load, 'photo'); };
     const load = () => {
       place.querySelector('.ed-photo-mark')?.remove();
-      const room = photoRoom(src); if (room) { place.prepend(room); place.classList.remove('is-place'); }
+      // --ed-ar: 본문에 저장된 사진 가로÷세로('전체 보이기'로 둔 사진만 있다).
+      const room = photoRoom(src, {guess, ratio: Number(place.style.getPropertyValue('--ed-ar'))}); if (room) { place.prepend(room); place.classList.remove('is-place'); }
       slotLoading(place);
       diaryPhotoUrl(note.id, file.drive_file_id, 'large', {rt}).then(url => {
         if (!place.isConnected) return;
@@ -115,9 +117,9 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
 // tasks: S69-97 — the note screen's Google task provider (noteTaskProvider). A check linked to a Google task reads Google's state
 // (the source): the box is redrawn when Google says otherwise. Reading never writes the note; the next edit takes Google's state in.
 // NTB2 하위 노트 블록: shape(doc) = 하위 노트 블록을 놓은 본문(노트 화면의 placeSubnotes), subnote(id) = 블록 제목(없으면 그 블록을 그리지 않음).
-export function paintDoc(box, note, {rt, tasks = null, shape = null, subnote = null, embed = null} = {}) {
+export function paintDoc(box, note, {rt, tasks = null, shape = null, subnote = null, embed = null, room = false} = {}) {
   if (!hasDoc(note)) return false;
-  drawDoc(box, note, shape ? shape(note.doc) : note.doc, {rt, tasks, subnote, embed});
+  drawDoc(box, note, shape ? shape(note.doc) : note.doc, {rt, tasks, subnote, embed, room});
   return true;
 }
 // NTB2: 본문(doc)이 없는 노트의 하위 노트 블록 — 글 아래에 같은 모양(ed-render.mjs subnote)으로. 그린 블록 수를 돌려준다.
@@ -129,7 +131,20 @@ export function paintSubnoteRows(box, ids, subnote) {
   return box.querySelectorAll('.ed-subnote').length;
 }
 // embed: 기록 넣기 06 — 넣은 기록 칸에 줄 것(embed-view.js fillEmbeds의 ctx). 주는 화면(노트 읽기)만 칸을 그리고, 없으면 아무것도 그리지 않는다.
-function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = null} = {}) {
+// embed.toNote: 넣은 기록을 읽어 채우지 않는 화면(저장한 글, 요청 5504번) — 그 자리에 노트로 가는 한 줄만. 다른 기록은 읽지 않는다.
+// 글자는 data-line(::before로 그림)에만 둬 글 칸 글자(textContent — 밑줄·댓글 자리 계산)에 섞이지 않는다(text-highlights.js 댓글 줄과 같은 방식).
+const EMBED_LINE = '넣은 기록 · 노트에서 보기';
+function embedLines(doc, toNote) {
+  for (const slot of doc.querySelectorAll('.ed-embed[data-embed-kind]')) {
+    const line = document.createElement('button');
+    line.type = 'button'; line.className = 'row-act ed-embed-line ed-embed-tonote';
+    line.dataset.line = EMBED_LINE; line.setAttribute('aria-label', EMBED_LINE);
+    line.addEventListener('click', () => toNote());
+    slot.dataset.embedShow = 'line';
+    slot.append(line);
+  }
+}
+function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = null, room = false} = {}) {
   ensureStyles();
   // NOTE-유튜브보기: 노트·업데이트 읽기 화면은 유튜브 링크 아래 영상 칸(▶ 누를 때 재생).
   // 노트 달력 블록(요청 4349): 주인의 노트 읽기 화면만 일정을 읽어 채운다. 높이는 먼저 잡아 둔다.
@@ -139,9 +154,10 @@ function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = nu
   }});
   box.replaceChildren(doc);
   box.dataset.noteView = 'doc';
-  fillPhotos(box, note, {rt});
+  fillPhotos(box, note, {rt, room});
   // 그리는 부품(embed-view.js)은 넣은 기록이 있는 노트를 처음 열 때 받는다(첫 사슬을 늘리지 않는다). 받는 동안 빈 틀은 모양에 맞는 높이를 먼저 잡는다(ed-doc.css).
-  if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
+  if (embed?.toNote) embedLines(doc, embed.toNote);
+  else if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
   if (tasks) void readTaskState(doc, tasks);
 }
 // IMG1: a markdown note without doc (written through the Claude connection) whose letters put one of its own photos on a line of its
@@ -149,11 +165,11 @@ function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = nu
 // (filled only from this note's attachments, fillPhotos); nothing is saved. Other markdown notes keep the markdown view.
 export const markdownPhotoNote = note => needsMarkdown(note) && hasDrivePhotoLine(note?.raw_text);
 // Returns true when it drew (false: not such a note, markdown-it did not load, or the screen moved on — the caller draws as before).
-export async function paintMarkdownPhotos(box, note, {rt, isCurrent = () => true} = {}) {
+export async function paintMarkdownPhotos(box, note, {rt, isCurrent = () => true, room = false} = {}) {
   if (!markdownPhotoNote(note)) return false;
   const md = await markdownFor(note);
   if (!md || !isCurrent()) return false;
-  drawDoc(box, note, noteStartDoc(note, md), {rt});
+  drawDoc(box, note, noteStartDoc(note, md), {rt, room});
   return true;
 }
 async function readTaskState(doc, tasks) {

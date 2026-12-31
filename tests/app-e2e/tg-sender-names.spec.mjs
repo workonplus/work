@@ -2,8 +2,7 @@
 // 서버는 흉내(app_feed_items·이름표 두 표·DB 함수 세 개)이고 쓴 값을 기억한다. 이름·방·내용은 모두 지어낸 것이다. 고정 부분(소식 흉내)은 call-telegram-feed.spec.mjs와 같다.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
-import {installTgServer,telegramRows,T} from './helpers/tg-room-day-server.mjs';
-import {clickView} from './helpers/shell-navigation.mjs';
+import {openTgDay,installTgServer,telegramRows,T} from './helpers/tg-room-day-server.mjs';
 const T1=T.a1,T2=T.b1,T3=T.a0;
 test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -66,10 +65,6 @@ async function fixture(page,{width=1280,senderTables='empty'}={}){
  }});
  return {items,writes,errors,names,calls};
 }
-// NAV-파일·읽기합침 D(2026-11-29): [텔레그램 소식]·[통화]는 메뉴 칸이 아니라 내 프로필(계정) 메뉴 안 줄(이동 도우미 clickView가 사람의 길로 연다).
-async function openMenu(page,width,label){
- await clickView(page,{'통화':'calls','텔레그램 소식':'telegram'}[label]||label);
-}
 // 폰은 손가락 탭(locator.tap): 누르기 전에 보이는지·자리가 멈췄는지·그 자리에서 눌리는지(다른 것에 덮이지 않았는지)를 시험 도구가 확인한다.
 // 좌표를 먼저 재고 따로 누르면 카드가 비켜서는 중(.18s)·목록이 다시 그려지는 중의 옛 자리를 누를 수 있다.
 async function tap(page,locator,width){await expect(locator).toBeVisible();if(width<761)await locator.tap();else await locator.click();}
@@ -79,7 +74,7 @@ const noWideScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<
 const WHERE={[T1]:'room-a|2026-10-06',[T2]:'room-b|2026-10-06',[T3]:'room-a|2026-10-05'};
 async function openRaw(page,width,id){
  const view=page.locator('#telegramView');
- await tap(page,view.locator(`[data-tg-rdopen="${WHERE[id]}"]`),width);
+ await openTgDay(page,...WHERE[id].split('|'));
  await expect(view.locator('#tgDetail')).toBeVisible();
  await tap(page,view.locator(`[data-tg-open="${id}"]`),width);
  await expect(view.locator('[data-tg-raw]')).toBeVisible();
@@ -89,18 +84,15 @@ const whoTexts=view=>view.locator('[data-tg-raw] .feed-who');
 
 test('텔레그램 390: 원문에 이름(손 이름 > 나 > 수집기 이름 > A), 이름 없는 라벨은 그 날 첫 줄에만 [이름 붙이기]',async({page})=>{
  const f=await fixture(page,{width:390,senderTables:'seed'});
- await openMenu(page,390,'텔레그램 소식');
  let view=await openRaw(page,390,T1);
  // 수집기 이름 가상갑, 본인 "나", 이름이 이어서 말해도 A·B 줄 수는 그대로.
  await expect(whoTexts(view)).toHaveText(['가상갑','나','가상갑']);
  await expect(view.locator('[data-tg-raw] .feed-rm')).toHaveCount(3);
  await expect(view.locator('[data-tg-name-open]')).toHaveCount(0);
- await page.goBack();await expect(view.locator('#tgList')).toBeVisible();
  // 손으로 붙인 이름(손이름)이 수집기 이름(수집이름)을 이긴다. 이름 없는 B에만 [이름 붙이기].
  await openRaw(page,390,T2);
  await expect(whoTexts(view)).toHaveText(['손이름','B이름 붙이기']);
  await expect(view.locator('[data-tg-raw]')).not.toContainText('수집이름');
- await page.goBack();await expect(view.locator('#tgList')).toBeVisible();
  await openRaw(page,390,T3);
  await expect(whoTexts(view)).toHaveText(['A이름 붙이기']);
  expect(await noWideScroll(page)).toBe(true);
@@ -109,7 +101,6 @@ test('텔레그램 390: 원문에 이름(손 이름 > 나 > 수집기 이름 > A
 
 test('텔레그램 390: [이름 붙이기] → 이름 상자(범위 안내·칩), 빈 이름은 막고, 저장하면 그 방·그 날 줄에 이름, 뒤로가기는 상자만 닫음',async({page})=>{
  const f=await fixture(page,{width:390,senderTables:'seed'});
- await openMenu(page,390,'텔레그램 소식');
  const view=await openRaw(page,390,T3);
  await tap(page,view.locator('[data-tg-name-open="A"]'),390);
  const box=view.locator('[data-tg-sbox]');await expect(box).toBeVisible();
@@ -140,7 +131,6 @@ test('텔레그램 390: [이름 붙이기] → 이름 상자(범위 안내·칩)
 
 test('텔레그램 1280: 이미 있는 사람 칩을 선택하면 새로 생긴 열쇠 없는 사람을 그 사람에게 합친다(같은 사람을 날마다 새로 만들지 않음)',async({page})=>{
  const f=await fixture(page,{width:1280,senderTables:'seed'});
- await openMenu(page,1280,'텔레그램 소식');
  const view=await openRaw(page,1280,T3);
  await tap(page,view.locator('[data-tg-name-open="A"]'),1280);
  const box=view.locator('[data-tg-sbox]');await expect(box).toBeVisible();
@@ -157,94 +147,17 @@ test('텔레그램 1280: 이미 있는 사람 칩을 선택하면 새로 생긴 
  expect(f.errors).toEqual([]);
 });
 
-test('텔레그램 1280: 머리줄 ⋯ → 보낸 사람 이름: 목록, 이름 수정, 합치기(열쇠 안내), 삭제',async({page})=>{
- const f=await fixture(page,{width:1280,senderTables:'seed'});
- await openMenu(page,1280,'텔레그램 소식');
- const view=page.locator('#telegramView');
- await view.locator('[data-tg-head-more]').click();
- await page.locator('#tgMenu').getByRole('button',{name:'보낸 사람 이름',exact:true}).click();
- await expect(view.locator('.feed-head-title')).toHaveText('보낸 사람 이름 · 3명');
- const rows=view.locator('[data-tg-person]');await expect(rows).toHaveCount(3);
- await expect(view.locator('.feed-grp')).toHaveText(['이름 있음 3명']);
- const row=id=>view.locator(`[data-tg-person="${id}"]`);
- await expect(row(P1)).toContainText('가상갑');await expect(row(P1)).toContainText('자동');await expect(row(P1)).toContainText('방 1 · 10. 6.');
- await expect(row(P2)).toContainText('나');
- await expect(row(P3)).toContainText('손이름');await expect(row(P3)).toContainText('직접');
-
- // 이름 고치기.
- await row(P1).locator('[data-tg-person-more]').click();
- await page.locator('#tgPersonMenu').getByRole('button',{name:'이름 바꾸기',exact:true}).click();
- const box=view.locator('[data-tg-sbox]');await expect(box).toBeVisible();
- await expect(box.locator('.feed-scope')).toHaveText('같은 사람의 다른 소식에도 보입니다');
- await box.locator('[data-tg-sbox-input]').fill('새이름');
- await box.locator('[data-tg-sbox-save]').click();
- await expect.poll(()=>f.calls).toEqual([{fn:'set_name',p_room_key:'room-a',p_day:'2026-10-06',p_label:'A',p_name:'새이름'}]);
- await expect(row(P1)).toContainText('새이름');await expect(row(P1)).toContainText('직접');
-
- // 나로 표시 · 빼기(TODO-내일만 3): 서버 함수만 부르고, 다시 읽은 이름표로 메뉴가 바뀐다.
- await row(P1).locator('[data-tg-person-more]').click();
- await page.locator('#tgPersonMenu').getByRole('button',{name:/^나로 표시/}).click();
- await expect.poll(()=>f.calls.at(-1)).toEqual({fn:'set_self',p_id:P1,p_self:true});
- await expect(view).toContainText('나로 표시했어요. 다음 소식부터 내가 한 부탁은 잊지 말기에 오르지 않아요.');
- await row(P1).locator('[data-tg-person-more]').click();
- await page.locator('#tgPersonMenu').getByRole('button',{name:'나 표시 빼기',exact:true}).click();
- await expect.poll(()=>f.calls.at(-1)).toEqual({fn:'set_self',p_id:P1,p_self:false});
- await expect(view).toContainText('나 표시를 뺐어요.');
-
- // 합치기: 안내문과, 두 사람 모두 열쇠가 있을 때의 강한 안내. 고르기 전에는 [합치기]가 막혀 있다.
- await row(P1).locator('[data-tg-person-more]').click();
- await page.locator('#tgPersonMenu').getByRole('button',{name:'다른 사람과 합치기',exact:true}).click();
- const man=view.locator('[data-tg-sman]');await expect(man).toBeVisible();
- await expect(man).toContainText('두 사람 모두 열쇠가 있으면 앞으로 새 사람이 생길 수 있어요');
- await expect(man).not.toContainText('이 두 사람은 모두 열쇠가 있어요');
- await expect(man.locator('[data-tg-sman-save]')).toBeDisabled();
- await man.locator('[data-tg-sman-to]').selectOption(P2);
- await expect(man).toContainText('이 두 사람은 모두 열쇠가 있어요');
- await man.locator('[data-tg-sman-save]').click();
- await expect.poll(()=>f.calls.at(-1)).toEqual({fn:'merge',p_from:P1,p_to:P2});
- await expect(view.locator('.feed-head-title')).toHaveText('보낸 사람 이름 · 2명');
- await expect(rows).toHaveCount(2);
-
- // 지우기: 소식 글은 그대로.
- await row(P3).locator('[data-tg-person-more]').click();
- await page.locator('#tgPersonMenu').getByRole('button',{name:/^삭제/}).click();
- await expect(view.locator('[data-tg-sman]')).toContainText('소식 글은 그대로예요');
- await view.locator('[data-tg-sman-save]').click();
- await expect.poll(()=>f.calls.at(-1)).toEqual({fn:'forget',p_id:P3});
- await expect(rows).toHaveCount(1);
- expect(f.items.filter(x=>x.source==='telegram').every(x=>x.raw_text&&x.hidden_at==null)).toBe(true);
-
- // ‹ 소식 으로 돌아오면 소식 목록, 그때 원문은 지워진 이름 대신 A·B.
- await view.locator('[data-tg-shelf-back]').click();
- await expect(view.locator('[data-tg-rd]').first()).toBeVisible();
- await openRaw(page,1280,T2);
- await expect(whoTexts(view)).toHaveText(['A이름 붙이기','B이름 붙이기']);
- expect(f.errors).toEqual([]);
-});
-
-test('텔레그램 390: 이름표가 비어 있으면 지금처럼 A·B(+이름 붙이기), 목록은 안내 한 줄',async({page})=>{
+test('텔레그램 390: 이름표가 비어 있으면 지금처럼 A·B(+이름 붙이기)',async({page})=>{
  const f=await fixture(page,{width:390,senderTables:'empty'});
- await openMenu(page,390,'텔레그램 소식');
  const view=await openRaw(page,390,T1);
  await expect(whoTexts(view)).toHaveText(['A이름 붙이기','B이름 붙이기','A']);
- await page.goBack();await expect(view.locator('#tgList')).toBeVisible();
- await tap(page,view.locator('[data-tg-head-more]'),390);
- await tap(page,page.locator('#tgMenu').getByRole('button',{name:'보낸 사람 이름',exact:true}),390);
- await expect(view.locator('[data-tg-empty="senders"][data-wait-empty]')).toHaveText('없음');
- await tap(page,view.locator('[data-tg-shelf-back]'),390);
- await expect(view.locator('[data-tg-rd]').first()).toBeVisible();
  expect(await noWideScroll(page)).toBe(true);expect(f.errors).toEqual([]);
 });
 
 for(const tables of ['missing','broken'])test(`텔레그램 390: 이름표 읽기 실패(${tables})여도 소식과 원문은 A·B 그대로, [이름 붙이기] 없음`,async({page})=>{
  const f=await fixture(page,{width:390,senderTables:tables});
- await openMenu(page,390,'텔레그램 소식');
  const view=await openRaw(page,390,T1);
  await expect(whoTexts(view)).toHaveText(['A','B','A']);
  await expect(view.locator('[data-tg-name-open]')).toHaveCount(0);
- await page.goBack();await expect(view.locator('#tgList')).toBeVisible();
- await tap(page,view.locator('[data-tg-head-more]'),390);
- await tap(page,page.locator('#tgMenu').getByRole('button',{name:'보낸 사람 이름',exact:true}),390);
- await expect(view.locator('[data-tg-empty="senders"]')).toContainText('이름표를 아직 불러오지 못했어요');
  expect(f.calls).toEqual([]);
 });

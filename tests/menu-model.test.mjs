@@ -440,13 +440,13 @@ test('NAV-파일·읽기합침: 하위 줄·누르면 여는 화면·내 프로�
   assert.equal(navRowAt('note', 'files'), null); assert.equal(navRowAt('files', 'library'), 'library');
   assert.equal(viewOf('files'), 'library'); assert.deepEqual(subsOf('files').map(s => s.view), ['library', 'files', 'photos'], 'FILETAB: [업무 자료 | 드라이브 | 사진]'); assert.equal(viewOf('note'), null, '[노트]는 화면 이름이 없는 칸'); assert.equal(viewOf('read'), null, 'MENU125: 옛 [읽기] 칸은 없다'); assert.equal(viewOf('nope'), null);
   assert.equal(viewLabel('photos'), '사진'); assert.equal(iconOfView('photos'), ITEMS.find(i => i.id === 'files').sub.find(x => x.view === 'photos').icon); assert.equal(viewLabel('library'), '업무 자료'); assert.equal(viewLabel('reading'), '저장한 글'); assert.equal(viewLabel('outside'), '읽을 거리');
-  assert.equal(viewLabel('calls'), '통화'); assert.equal(viewLabel('telegram'), '텔레그램 소식'); assert.equal(viewLabel('files'), '드라이브');
+  assert.equal(viewLabel('calls'), '통화'); assert.equal(viewLabel('telegram'), '텔레그램 요약'); assert.equal(viewLabel('files'), '드라이브');
   assert.ok(iconOfView('calls') && iconOfView('telegram') && iconOfView('library'));
-  assert.deepEqual(PROFILE_VIEWS.map(v => [v.view, v.feature]), [['calls', 'calls'], ['telegram', 'telegram'], ['blog', 'blog']]);
+  assert.deepEqual(PROFILE_VIEWS.map(v => [v.view, v.feature]), [['calls', 'calls'], ['blog', 'blog']]);
   assert.deepEqual(profileViews(null), [], '서버 답 전에는 내 프로필 소식 줄이 없다');
   assert.deepEqual(profileViews([]), []);
-  assert.deepEqual(profileViews(['telegram']).map(v => v.view), ['telegram']);
-  assert.deepEqual(profileViews(['calls', 'telegram', 'outside']).map(v => v.view), ['calls', 'telegram']);
+  assert.deepEqual(profileViews(['telegram']), [], '요청 5420: 텔레그램 지난 요약은 입구 줄이 없다');
+  assert.deepEqual(profileViews(['calls', 'telegram', 'outside']).map(v => v.view), ['calls']);
   assert.deepEqual(profileViews(['blog']).map(v => v.view), ['blog'], 'BLOG ③: 블로그 줄은 blog 키가 있을 때만');
   assert.equal(viewLabel('blog'), '블로그');
 });
