@@ -37,9 +37,9 @@ export async function readWorkNotes(api, workspace) {
   return {mirror, folders: Array.isArray(rows) ? rows : [], notes};
 }
 
-// api·esc·workspace(): 자료실 것. render(): 목록 다시 그리기. folders(): 지금 보이는 업무 자료 폴더. moveSheet: 폴더 고르기 창 열기(opts).
+// api·esc·workspace(): 자료실 것. render(): 목록 다시 그리기. folders(): 지금 보이는 업무 자료 폴더. here(): 한 칸 보기에서 지금 들어간 폴더 id(없으면 null). moveSheet: 폴더 고르기 창 열기(opts).
 // openMenu(칸, x, y) = 노트 줄 우클릭과 같은 메뉴 판(menuHtml)을 그 자리에 연다(열었으면 참) — 읽는 노트의 우클릭이 쓴다.
-export function createLibraryNotes({api, esc, workspace, render, folders, openMenu = () => false, rt = globalThis.window?.KPTURuntime}) {
+export function createLibraryNotes({api, esc, workspace, render, folders, here = () => null, openMenu = () => false, rt = globalThis.window?.KPTURuntime}) {
   let state = {mirror: workMirror([]), folders: [], notes: []}, ready = false, loading = null;
   const gone = new Set();
   const byNote = id => state.notes.find(n => n.id === id) || null;
@@ -130,6 +130,12 @@ export function createLibraryNotes({api, esc, workspace, render, folders, openMe
   const syncHead = () => readMenu.paintHead(readEl, {esc, crumb: crumbOf(reading.id), title: String(byNote(reading.id)?.title || '노트'), when: noteRowDate(byNote(reading.id)?.updated_at)});
   // 열기(RC5-01): 제목·본문까지 받은 뒤에야 읽기 틀을 세운다 — 빈 틀이 먼저 서고 나중에 채워지는 일이 없다(늦은 덮어쓰기·setTimeout 없음).
   // 받는 동안에는 목록이 그대로 있고, 받은 뒤 틀을 채워 칸에 한 번에 얹는다. 받는 중에 같은 노트를 또 누르면 무시한다.
+  // 읽기가 설 칸의 폴더 = 누른 줄이 보이던 칸의 폴더. 목록 안에서 펼친 하위 폴더의 노트는 노트 폴더와 칸 폴더가 다르다 — 노트 폴더로 대조하면
+  // 읽기가 설 칸을 못 찾아 눌러도 아무 일이 없었다(요청 5553번). 목록 밖에서 연 것(주소·다른 화면)은 그 노트 폴더.
+  const seatOf = (el, id) => {
+    const pane = el?.closest?.('[data-lu-pane-i]');
+    return pane ? pane.dataset.luPaneFolder || null : el?.closest?.('#documentList') ? here() : libFolderOf(id);
+  };
   let readPending = null;
   async function openRead(id, anchor = null) {
     if (!byNote(id)) return;
@@ -149,7 +155,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, openMe
       if (lock.noteHidden(cur)) { lock.askHere?.({title: '잠김'}); return; }
       if (reading) closeRead({keepLayer: true});
       adopt(cur);
-      reading = {id, note: cur, focusNow: true, scroll, back, pane: Number(back?.closest?.('[data-lu-pane-i]')?.dataset.luPaneI ?? -1), folder: libFolderOf(id)};
+      reading = {id, note: cur, focusNow: true, scroll, back, pane: Number(back?.closest?.('[data-lu-pane-i]')?.dataset.luPaneI ?? -1), folder: seatOf(back, id)};
       const host = document.createElement('div');
       host.innerHTML = view.noteReadShell({esc, crumb: crumbOf(id)});
       const inner = host.firstElementChild;
