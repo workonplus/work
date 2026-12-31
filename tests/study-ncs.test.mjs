@@ -219,7 +219,7 @@ test('말하는 이의 ‘나’와 사람 이름 ‘나’가 겹치지 않는�
 });
 
 test('모의: 세 영역 10문제씩 30, 열 영역 4문제씩 40. 다음 유형은 안 한 것 → 가장 오래된 것', () => {
-  const [three, ten] = M.NCS_MOCKS.map(m => M.mockSet(M.cleanState(null), undefined, m.parts)), per = ids => M.AREAS.map(([a]) => ids.filter(n => M.areaOf(n) === a).length);
+  const [three, ten] = M.NCS_MOCKS.map(m => M.ncsMock(M.cleanState(null), m)), per = ids => M.AREAS.map(([a]) => ids.filter(id => M.areaOfKey(id.replace(/^q/, '')) === a).length);
   assert.equal(new Set(three).size, 30); assert.deepEqual(per(three), [10, 10, 10, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(new Set(ten).size, 40); assert.deepEqual(per(ten), Array(10).fill(4));
   assert.equal(M.nextTopic({done: {0: {d: 5}}}, 3), 1); assert.equal(M.nextTopic({done: {0: {d: 5}, 1: {d: 3}, 2: {d: 4}}}, 3), 1);

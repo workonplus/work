@@ -9,7 +9,7 @@ import {FOLDER_DEPTH_LIMIT,folderIndent,folderDepthLimitFrom} from './folder-lim
 import {ftIconHtml,ftMoreRowHtml,FOLDER_EMPTY_TEXT} from './folder-tree-ui.mjs';
 import {rowDotsShown} from './input-kind.mjs'; // UI-PC줄⋯없앰(S73-137): 마우스 기기는 폴더 머리 ⋯ 없이 우클릭(data-lu-head-menu)
 import {treeIconHtml} from './tree-icons.js';
-import {emptyHtml,waitHtml} from './wait-state.js';
+import {emptyHtml,waitHtml,failHtml} from './wait-state.js';
 import {folderFileText,folderFileLabel} from './folder-count.mjs';
 import {word as brandWord} from './brand/brand.mjs';
 export const GROUP_BY=Object.freeze(['project','organization','category','month','folder']);
@@ -208,7 +208,7 @@ export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=nul
   // UI-폴더이름펼치기(사용자 11/24 18:09): 폴더 이름 누르기 = 늘 그 자리 펼치기·접기라, 안이 빈 폴더를 펼치면 안에 '빈 폴더' 한 줄(들어가지 않음).
   const emptyIn=n=>n.kind==='folder'&&!n.children.length&&!n.files.length?`<div class="lu-node-empty">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`:'';
   // lazy(탐색기 칸): 접힌 폴더는 안쪽을 그리지 않는다(보이는 줄만 화면에 — 고르기 수·사각형 고르기가 지금처럼). 펼치면 다시 그린다(library-upload.js luOnHeadClick).
-  const body=(n,lazy=false)=>n.children.map(c=>one(c,'',lazy)).join('')+(n.part?`<div class="lu-node-empty">${waitHtml({rows:1})}</div>`:filesOf(n)+emptyIn(n));
+  const body=(n,lazy=false)=>n.children.map(c=>one(c,'',lazy)).join('')+(n.part?`<div class="lu-node-empty">${n.part==='failed'?failHtml():waitHtml({rows:1})}</div>`:filesOf(n)+emptyIn(n));
   const one=(n,top='',lazy=false)=>{const open=isOpen(n.key),skip=lazy&&!open;return `<details class="lu-node${top?' lu-enter':''}" data-lu-node="${esc(n.key)}" data-lu-node-kind="${n.kind}"${top} style="--lu-depth:${folderIndent(n.depth)}"${open?' open':''}>${head(n)}<div class="lu-node-body"${skip&&lazy==='fill'?' data-lu-unfilled':''}>${skip?'':body(n,lazy)}</div></details>`};
   // S69-68 UI-오른쪽목록펼치기(사용자 11/24 20:09):
   //  탐색기 오른쪽 칸 폴더 줄도 그 자리에서 펼치기·접기(한 칸 나무와 같은 줄 — 안의 하위 폴더·자료가 들여 보임). 들어가기는 왼쪽 나무·⋯ 첫 줄 [이 폴더로 들어가기]만.
