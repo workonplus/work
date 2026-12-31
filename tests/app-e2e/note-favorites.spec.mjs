@@ -219,3 +219,32 @@ for (const width of [1280, 412]) test(`기억한 보기 ${width}: 즐겨찾기�
   await reopen(page, 'menu'); await viewOn(page, 'list');
   expect(f.errors).toEqual([]);
 });
+
+// 화면 검증(5552)에서 찾음: 꾹 눌러 고른 뒤 [메뉴]에서 해제하면 줄은 사라지는데 '1개 선택됨' 막대(옮기기·삭제)가 남아, 안 보이는 노트를 지울 수 있었다.
+test('고른 줄을 해제 412: 줄이 사라지면 고르기도 끝난다', async ({ page }) => {
+  const f = await fixture(page, 412);
+  const cdp = await page.context().newCDPSession(page), title = page.locator('[data-nx-recent] [data-nx-note="n3"] .basket-title-text');
+  await expect(title).toBeVisible();
+  const at = await title.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: 0 }; });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await page.waitForTimeout(700); // 꾹 누르기(움직이지 않고 뗀다) — 누르고 있는 시간이 곧 동작이다
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('[data-nx-select-count]')).toHaveText('1개 선택됨');
+  await page.locator('[data-nx-select-bar]').getByRole('button', { name: '메뉴' }).tap();
+  await inMenu(page).tap();
+  await expect(page.locator('[data-nx-recent] [data-nx-note="n3"]')).toHaveCount(0);
+  await expect(page.locator('[data-nx-select-bar]')).toBeHidden();
+  expect(f.errors).toEqual([]);
+});
+
+for (const width of [1280, 412]) test(`즐겨찾기 0개 ${width}: 다른 화면에 갔다가 노트 탭을 눌러도 들어가 있던 폴더 그대로`, async ({ page }) => {
+  const f = await fixture(page, width, { fav: false });
+  await press(width, page.locator(phone(width) ? `#noteRows [data-nx-open="${A}"]` : `[data-nx-tree] [data-nx-open="${A}"]`));
+  if (!phone(width)) await expect(page.locator('[data-nx-here]')).toContainText('가상 회의');
+  await page.evaluate(() => { window.__row = document.querySelector('#noteRows [data-nx-note]'); window.KPTURouter.go('home', { source: 'delegated' }); });
+  await expect(page.locator('#homeView')).toBeVisible();
+  await page.evaluate(() => window.KPTURouter.go('basket', { source: 'delegated', sub: 'note' }));
+  await expect(page.locator('[data-note-list]')).toBeVisible();
+  expect(await page.evaluate(() => window.__row?.isConnected)).toBe(true);
+  expect(f.errors).toEqual([]);
+});

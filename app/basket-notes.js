@@ -44,7 +44,7 @@ import { appMenuPoint } from './row-menu.js';
 import { folderIconHtml, colorChoiceHtml, colorFromButton } from './folder-look.js';
 import { colorOf, sortNotesManual, placeAt, stepPlan, noteOrderOf, isSamePlace, NOTE_SORT_NAMES, isNoteSort, folderDropPlan } from './folder-look-model.mjs';
 import { blankRootAt } from './drop-open-folder.mjs'; // STD-빈곳놓기(S71-45)
-import { noteFolderId, noteFolderIdLegacy, foldersFromNames, noteLineTitle, noteLineDate, treeRows, paneRows, paneHead, folderPath, canMoveFolder, noteFolderErrorText, OUTSIDE, OUTSIDE_NAME, RECENT_NAME, recentRows, FAVORITE, FAVORITE_NAME, favoriteRows } from './note-tree.mjs';
+import { noteFavoriteAt, noteFolderId, noteFolderIdLegacy, foldersFromNames, noteLineTitle, noteLineDate, treeRows, paneRows, paneHead, folderPath, canMoveFolder, noteFolderErrorText, OUTSIDE, OUTSIDE_NAME, RECENT_NAME, recentRows, FAVORITE, FAVORITE_NAME, favoriteRows } from './note-tree.mjs';
 import { createNoteHome, createNoteMarks, favoriteMarkHtml, favoriteEmptyHtml, favoriteMenuItem } from './note-favorites.js'; // NOTE-즐겨찾기(요청 5544번): 첫 화면 즐겨찾기 | 최근, 고정·즐겨찾기 켜고 끄기
 import { groupReportRows, reportGroupCountText, reportAlsoText, reportNoteInfo, isReportRecord, REPORT_GROUPS, reportGroupWhy } from './report-group-model.mjs';
 import { readReportGroups, setReportGroup, askReportGroupAi } from './report-group-data.js';
@@ -1046,7 +1046,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 어느 묶음이 보이는지는 지금 보기가 정한다(보이는 묶음 하나, 나머지는 문서에 남되 hidden — 같은 줄이 늘 같은 자리).
   const NV_GROUP_OF = v => (v === 'highlight' || v === 'comment' ? 'marks' : v === 'board' || v === 'calendar' ? '' : 'note');
   function paintViewSwitch() {
-    const open = homeAsk && ['list', 'tag'].includes(view); // 어느 보기로 열지 아직 모름(목록을 읽는 중): 고른 표시·주소를 미리 적지 않는다
+    const open = homeAsk && ['list', 'tag'].includes(view); // 어느 보기로 열지 아직 모름(목록이 오기 전): 고른 표시·주소를 미리 적지 않는다
     host.querySelectorAll('[data-note-view]').forEach(b => b.setAttribute('aria-pressed', String(!open && b.dataset.noteView === view)));
     const group = NV_GROUP_OF(view);
     host.querySelectorAll('[data-nv-group]').forEach(g => { const hide = g.dataset.nvGroup !== group; if (g.hidden !== hide) g.hidden = hide; });
@@ -1963,7 +1963,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // 잠겨 내용이 가려진 노트는 메뉴가 열리지 않는다(openMenu → PIN).
       ...(!pinLock.noteHidden(note) ? [['data-note-share', `${SHARE_MENU_LABEL}${(on => on ? `<span class="note-share-on">${on}</span>` : '')(shareOnText(shareOnOf(note)))}`, 'note-share-item']] : []),
       // S69-97 노트 알림·서식: [알림 걸기…](걸려 있으면 [알림 수정…]) · [서식으로 저장](이 노트 글을 내 서식으로).
-      ['data-note-alarm', noteAlarmAt(note) ? '알림 수정…' : '알림 걸기…'], ['data-note-form-save', '서식으로 저장'],
+      // [서식으로 저장]은 연 노트 메뉴에만: 목록 줄 메뉴는 [즐겨찾기]가 들어오며 줄 수를 늘리지 않는다(menu-no-scroll 기준선).
+      ['data-note-alarm', noteAlarmAt(note) ? '알림 수정…' : '알림 걸기…'], ...(from === 'detail' ? [['data-note-form-save', '서식으로 저장']] : []),
       ['data-note-to-diary', '일기로 보내기'], // S48-56: 그날 일기 끝에 글·사진을 더하고 노트는 휴지통(diary-send.js)
       ['data-note-delete', '삭제', 'basket-menu-danger']];
   };
@@ -4313,7 +4314,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     else if (b.hasAttribute('data-nbb-attach')) boards.attach([note.id]);
     else if (b.hasAttribute('data-note-copy')) void telegram(note, from.trigger); // UI-눌림느낌: the menu is closed, so the row's ⋯ shows the ✓
     else if (b.hasAttribute('data-note-pin')) marks.pin(note);
-    else if (b.hasAttribute('data-note-favorite')) marks.favorite(note);
+    else if (b.hasAttribute('data-note-favorite')) { if (pick.active) endSelect(); marks.favorite(note); } // 해제하면 줄이 사라지므로, 안 보이는 노트를 고른 채 두지 않는다
     else if (b.hasAttribute('data-note-share')) shareNote(note, from.trigger);
     else if (b.hasAttribute('data-nx-goto-folder')) gotoFolder(note);
     else if (b.hasAttribute('data-nx-select')) startSelect('n:' + note.id);
@@ -4797,6 +4798,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // 휴지통에서 되돌린 노트를 목록에 다시 올린다(열어 둔 노트·편집 중이면 건드리지 않는다).
     reload() { if (loaded && !selected && !busy) void refresh(); },
     show({openId = null, folder = null, fresh = false} = {}) {
+      if (fresh && loaded && !notes.some(noteFavoriteAt)) fresh = false; // 즐겨찾기가 하나도 없으면 전처럼 보던 자리 그대로(다시 그리지 않음)
       // NOTE-즐겨찾기: 탭을 새로 열면(fresh) 첫 화면부터 — 즐겨찾기가 있으면 즐겨찾기. 뒤로가기·새로고침은 주소에 적힌 자리(없으면 처음 값) 그대로.
       // 이미 읽어 둔 목록이 있으면 다시 읽기 전에 바로 그 모양으로 그린다(옛 칸을 보였다 바꾸지 않게).
       const here = () => [view, placeNow(), home.now()].join(':'), was = here(), atHome = home.is(folder), blank = fresh && !openId && !folder;
