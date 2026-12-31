@@ -233,7 +233,8 @@ function isWeb2Route(path) {
 // tests/domain/bokdoong-router.test.mjs and tests/share-asset-closure.test.mjs (the list must cover what share.js imports).
 export const SHARE_APP_FILES = Object.freeze([
   '/work/app/theme-tokens.css', '/work/app/sr-blocks.css', '/work/app/ed-doc.css', '/work/app/sr-render.mjs',
-  '/work/app/share-pages-model.mjs', '/work/app/ed-schema.mjs', '/work/app/ed-render.mjs', '/work/app/video-embed.mjs'
+  '/work/app/share-pages-model.mjs', '/work/app/ed-schema.mjs', '/work/app/ed-render.mjs', '/work/app/video-embed.mjs',
+  '/work/app/share-marks.mjs', '/work/app/mark-wrap.mjs', '/work/app/text-highlights-model.mjs'
 ]);
 
 // The hosts that answer the share page (/work/share/**). Links are made on SHARE_NEW_HOST (BRAND-복둥닷컴 ③); links already sent on
