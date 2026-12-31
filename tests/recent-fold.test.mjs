@@ -32,7 +32,7 @@ test('S51-22·S51-33 상자 머리 줄: 이름 바로 옆 공용 꺾쇠(⌃⌄),
 test('S51-22 접은 상태는 서버 칸 하나(recent-fold.js, view_prefs)로만 — 세 화면이 같은 부품', () => {
   const src = read('app/recent-fold.js');
   assert.match(src, /viewPrefs\.set\('recent_folded'/);
-  for (const [p, name] of [['app/files.js', 'files'], ['app/basket-notes.js', 'notes'], ['app/library-upload.js', 'library']]) {
+  for (const [p, name] of [['app/files.js', 'files'], ['app/note-favorites.js', 'notes'], ['app/library-upload.js', 'library']]) {
     const s = read(p);
     assert.match(s, /from '\.\/recent-fold\.js'/, p);
     assert.ok(s.includes(`recentFolded('${name}')`) && s.includes(`toggleRecentFolded('${name}')`), p);

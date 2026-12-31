@@ -422,7 +422,7 @@ test('화면 열 때 머리 줄 구성이 바뀌지 않는다(폰 412 [폴더])'
   await expect(ph(page)).toBeVisible();
   await settle(page);
   const log = await page.evaluate(() => window.__phLog.filter(k => k !== 'hidden'));
-  expect(log).toEqual(['nlPhRecent,nlPhNew']);
+  expect(log).toEqual(['nlPhHome,nlPhRecent,nlPhNew']);
   expect(s.errors).toEqual([]);
 });
 

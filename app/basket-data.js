@@ -527,7 +527,7 @@ export async function saveNoteDoc(id, {title, raw_text, markdown, doc, version, 
   const rows = await rt.api(`${base}&select=id,updated_at,metadata`, {singleFlight:false});
   if (!Array.isArray(rows) || rows.length !== 1 || !rows[0]?.updated_at) throw new Error('노트를 찾지 못했어요.');
   const fresh = rows[0], old = plainObject(fresh.metadata) ? fresh.metadata : {};
-  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}`;
+  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${noteGuard(old)}`;
   const saved = await rt.api(`${base}&${guard}`, {method:'PATCH', prefer:'return=representation', body:{...body, metadata:{...old, markdown}, updated_at:new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   return saved[0];
@@ -620,13 +620,15 @@ export function sortNotes(notes) {
   });
 }
 // Folder and pin share metadata: every metadata write here reads the row again, keeps the other keys, and only applies
-// while updated_at, pinned_at and folder are still what it read (so a pin never drops a folder and a move never drops a pin).
+// while updated_at and the keys of noteGuard are still what it read (so a pin never drops a folder and a move never drops a pin).
 // It also guards the request marks already saved on a row (metadata.requests, JOURNAL-요청표시; the screen no longer sets them,
 // UI-요청버튼삭제), the work-journal memo mark (metadata.journal_at, update-journal.js) and the first recorded task
 // (metadata.tasks, basket-note-tasks.js), so no writer drops another's key.
 const metaGuardValue = (key, value) => typeof value === 'string' ? `&metadata->>${key}=eq.${encodeURIComponent(value)}` : value == null ? `&metadata->>${key}=is.null` : '';
 // The same guard as noteTaskGuard (basket-note-tasks.js) for the first recorded task.
 const taskGuard = id => `&metadata->tasks->0->>task_id=${id == null ? 'is.null' : 'eq.' + encodeURIComponent(typeof id === 'string' ? id : JSON.stringify(id))}`;
+// 노트 metadata를 통째로 쓰는 모든 길이 함께 지키는 칸(고정·즐겨찾기·폴더·표시·할 일) — 새 칸은 여기 한 곳에만 더한다.
+const noteGuard = old => ['pinned_at', 'favorite_at', 'folder', 'folder_id'].map(key => metaGuardValue(key, old[key])).join('') + requestsGuard(old) + journalGuard(old) + taskGuard(firstTaskId(old));
 const firstTaskId = metadata => { const first = Array.isArray(metadata.tasks) ? metadata.tasks[0] : null; return plainObject(first) ? first.task_id : null; };
 // 같은 노트의 metadata는 한 번에 하나씩 쓴다(둘이 같은 옛 값을 읽으면 앞 것이 지워진다, 요청 3885).
 const metaTurn = new Map();
@@ -642,7 +644,7 @@ async function patchNoteMetadataNow(note, change, rt, extra = null, own = () => 
   const fresh = rows[0], old = plainObject(fresh.metadata) ? fresh.metadata : {};
   const metadata = change({...old});
   if (metadata === null && !extra) return fresh;
-  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}${own(old)}`;
+  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${noteGuard(old)}${own(old)}`;
   const saved = await rt.api(`${base}&${guard}&select=${pick}`, {method:'PATCH', prefer:'return=representation', body:{...(metadata === null ? {} : {metadata}), ...(extra || {})}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 눌러 주세요.'), {code:'note_changed'});
   return saved[0];
@@ -744,7 +746,7 @@ export async function saveImportedNote(id, {title, raw_text, doc, source, check 
   if (!made) throw Object.assign(new Error('글이 너무 길어요.'), {code:'too_big'});
   if (made.doc !== undefined && (!made.doc || typeof made.doc !== 'object')) throw new Error('노트 서식을 확인해 주세요.');
   const body = {title:validateNoteTitle(made.title), raw_text:validateNoteBody(made.raw_text), ...(made.doc ? {doc:stampDoc(made.doc)} : {}), ...(build ? {ai_export_allowed:false} : {})};
-  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}`;
+  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${noteGuard(old)}`;
   const saved = await rt.api(`${base}&${guard}&select=${noteFields()}`, {method:'PATCH', prefer:'return=representation', body:{...body, metadata:{...old, source}, updated_at:new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   return saved[0];
@@ -849,9 +851,9 @@ async function moveFolderNoteToBasket(note, rt) {
   const base = `/rest/v1/app_notes?id=eq.${encodeURIComponent(note.id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`;
   const rows = await rt.api(`${base}&select=id,updated_at,metadata`, {singleFlight:false});
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('노트를 찾지 못했어요.');
-  const fresh = rows[0], metadata = {...(plainObject(fresh.metadata) ? fresh.metadata : {})}, was = metadata.folder, wasId = metadata.folder_id;
+  const fresh = rows[0], metadata = {...(plainObject(fresh.metadata) ? fresh.metadata : {})}, guard = noteGuard(metadata);
   delete metadata.folder; delete metadata.folder_id;
-  const saved = await rt.api(`${base}&updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('folder', was)}${metaGuardValue('folder_id', wasId)}`, {method:'PATCH', prefer:'return=representation', body:{kind:'basket', title:null, metadata, updated_at:new Date().toISOString()}});
+  const saved = await rt.api(`${base}&updated_at=eq.${encodeURIComponent(fresh.updated_at)}${guard}`, {method:'PATCH', prefer:'return=representation', body:{kind:'basket', title:null, metadata, updated_at:new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 눌러 주세요.'), {code:'note_changed'});
   return saved[0];
 }
@@ -971,4 +973,4 @@ export function placeSubOptions(notes, links, docs, place) {
   rows.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko'));
   return [head, ...rows.map(({value, label}) => ({value, label}))];
 }
-export {plainObject, workspace, metaGuardValue, taskGuard, firstTaskId, noteFields}; // life-wardrobe-save.js
+export {plainObject, workspace, noteGuard, patchNoteMetadata, noteFields}; // life-wardrobe-save.js·note-favorites.js

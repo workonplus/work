@@ -43,8 +43,8 @@ export function noteTaskGuard(note){
   const first=Array.isArray(note?.metadata?.tasks)?note.metadata.tasks[0]:null;
   const request=plainObject(note?.metadata)&&plainObject(note.metadata.write_request)?note.metadata.write_request.marked_at:null;
   // JOURNAL-요청표시: the update's request marks (metadata.requests, update-requests.js) are guarded too, and so is the
-  // work-journal memo mark (metadata.journal_at, update-journal.js; BASKET-일지로남기기).
-  return `updated_at=eq.${encodeURIComponent(note.updated_at)}&metadata->write_request->>marked_at=${textGuard(request)}${requestsGuard(note?.metadata)}${journalGuard(note?.metadata)}&metadata->tasks->0->>task_id=${textGuard(plainObject(first)?first.task_id:null)}`;
+  // work-journal memo mark (metadata.journal_at, update-journal.js; BASKET-일지로남기기). 고정·즐겨찾기 시각도 지킨다(updated_at을 바꾸지 않는 쓰기라).
+  return `updated_at=eq.${encodeURIComponent(note.updated_at)}&metadata->write_request->>marked_at=${textGuard(request)}${requestsGuard(note?.metadata)}${journalGuard(note?.metadata)}${['pinned_at','favorite_at'].map(key=>`&metadata->>${key}=${textGuard(note?.metadata?.[key])}`).join('')}&metadata->tasks->0->>task_id=${textGuard(plainObject(first)?first.task_id:null)}`;
 }
 function workspaceId(rt){
   const id=rt.context.read()?.workspace?.id;

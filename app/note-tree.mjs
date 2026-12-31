@@ -212,5 +212,15 @@ export function recentNotes(notes, count = RECENT_COUNT) {
 }
 // 줄로: 오른쪽에 작은 폴더 이름(폴더에 안 든 노트는 비움).
 export function recentRows({folders, notes, folderOf, count = RECENT_COUNT}) {
-  return recentNotes(notes, count).map(n => { const f = folderOfId(folders, folderOf(n)); return {type: 'note', id: n.id, note: n, depth: 0, indent: 0, path: f ? f.name : '', fc: f ? colorOf(f) : null, recent: true}; });
+  return homeRows({folders, folderOf, notes: recentNotes(notes, count)});
+}
+// NOTE-즐겨찾기(요청 5544번): 폴더와 상관없이 즐겨찾기한 노트(metadata.favorite_at), 새로 넣은 것이 위. 하위 노트도 직접 넣었으면 보인다. 줄 모양은 '최근'과 같다.
+export const FAVORITE = 'favorite';
+export const FAVORITE_NAME = '즐겨찾기';
+export const FAVORITE_PREVIEW = 15; // 폰 상자에 처음 보이는 수(넘으면 [더보기])
+export const noteFavoriteAt = note => { const v = note?.metadata && typeof note.metadata === 'object' ? note.metadata.favorite_at : null; return typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null; };
+export const favoriteNotes = notes => (notes || []).filter(noteFavoriteAt).sort((a, b) => Date.parse(noteFavoriteAt(b)) - Date.parse(noteFavoriteAt(a)) || String(a.id).localeCompare(String(b.id)));
+export const favoriteRows = ({folders, notes, folderOf}) => homeRows({folders, folderOf, notes: favoriteNotes(notes)});
+function homeRows({folders, notes, folderOf}) {
+  return notes.map(n => { const f = folderOfId(folders, folderOf(n)); return {type: 'note', id: n.id, note: n, depth: 0, indent: 0, path: f ? f.name : '', fc: f ? colorOf(f) : null, recent: true}; });
 }
