@@ -1240,7 +1240,7 @@ function luRenderFolderNav(tree){
   // FILES-기억목록(요청 4266): 같은 줄은 같은 노드로 두고 바뀐 줄만 고친다(공용 dom-patch.mjs) — 다시 그려도 누르던 줄·펼침·초점이 튀지 않게.
   patchHtml(inner,`${top}${out}${rows.join('')}${luTrashRowHtml(true)}`); // 맨 아래 '휴지통 N'(trash-standard 3-1 — 나무가 있는 화면은 나무 맨 아래)
   size();
-  // 칸마다 자기 스크롤(RC11-02, 요청 5553번): 나무는 화면에 붙고 창보다 길면 나무만 굴러간다(공용 follow-pane — [파일] 나무와 같다). 높이는 내용만큼(narrow — 짧은 나무가 카드를 늘리지 않는다).
+  // 칸마다 자기 스크롤(RC11-02, 요청 5553번): 나무는 화면에 붙고 창보다 길면 나무만 굴러간다(공용 follow-pane — [파일] 나무와 같다). 높이는 내용만큼(narrow — 짧은 나무가 PC 카드를 늘리지 않는다, 손가락 화면은 CSS가 창 아래 끝까지).
   followPane(nav,{reset:false,narrow:true});
 }
 // S51-25 FOLDER-PC나무 → UI-폴더누르기한규칙(S57-5): 줄(이름·아이콘) 누르기 = 오른쪽은 그대로 두고 그 자리에서 펼치기·접기만(세모 없음). 들어가기 = 우클릭 [이 폴더로 들어가기].

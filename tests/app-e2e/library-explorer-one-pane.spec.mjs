@@ -28,27 +28,26 @@ async function boot(page,width,opt={}){
 }
 
 test.describe('PC 1280 한 칸 탐색기',()=>{
-  test('① 긴 나무(폴더 50개 펼침)면 카드가 같이 늘어나고 접으면 줄어든다 — 나무 칸 안 스크롤 없음',async({page})=>{
+  // 2026-12-31 사용자 요청(5553번 "왼쪽 오른쪽 스크롤 구분 안됨")으로 바뀜: 긴 나무가 카드를 늘리던 것 → 나무 칸은 화면에 붙어 나무만 굴러간다(RC11-02).
+  test('① 긴 나무(폴더 50개 펼침)는 나무 칸 안에서만 굴러가고 맨 아래 줄까지 보인다 — 카드·화면은 그대로, 접으면 돌아온다',async({page})=>{
     const {errors}=await boot(page,1280);
-    await expect(page.locator('#libraryFolderNav')).toBeVisible();
+    const tree=page.locator('#libraryFolderNav');
+    await expect(tree).toBeVisible();
     const h0=await card(page).evaluate(e=>e.getBoundingClientRect().height);
     for(let i=0;i<TOPS;i++)await page.locator(navTog('t'+i)).click();
     await expect(page.locator('#libraryFolderNav [data-lu-nav]')).toHaveCount(2+TOPS+TOPS*KIDS); // 자료실 전체 + 폴더 밖 + 폴더 50
+    await expect.poll(()=>tree.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeGreaterThan(600);
+    const view=page.viewportSize().height;
+    expect(await bottom(tree)).toBeLessThanOrEqual(view);
+    expect(await bottom(tree)).toBeLessThanOrEqual(await bottom(card(page))+0.5);
+    const b=await tree.boundingBox();await page.mouse.move(b.x+60,b.y+80);await page.mouse.wheel(0,5000);
     const last=page.locator(nav(`c${TOPS-1}_${KIDS-1}`));
-    const cb=await bottom(card(page)),lb=await bottom(last.locator('xpath=ancestor::div[contains(@class,"ft-row")][1]'));
-    expect(lb).toBeLessThanOrEqual(cb);
-    // 나무 칸(안쪽 상자 포함)은 따로 굴러가지 않는다.
-    const scrolls=await page.locator('#libraryFolderNav, #libraryFolderNav .lu-fnav-in').evaluateAll(xs=>xs.map(x=>({o:getComputedStyle(x).overflowY,more:x.scrollHeight-x.clientHeight})));
-    for(const s of scrolls){expect(['visible','clip']).toContain(s.o);expect(s.more).toBeLessThanOrEqual(1)}
-    const h1=await card(page).evaluate(e=>e.getBoundingClientRect().height);
-    expect(h1).toBeGreaterThan(h0+600);
-    // 나무 아래 끝까지 카드 안(카드 밖 회색 바탕에 그려지는 줄 없음).
-    const outside=await page.locator('#libraryFolderNav .ft-row').evaluateAll((rows,cbot)=>rows.filter(r=>r.getBoundingClientRect().bottom>cbot+0.5).length,cb);
-    expect(outside).toBe(0);
+    await expect(last).toBeInViewport({ratio:.9});
+    expect(await page.evaluate(()=>scrollY)).toBe(0);
+    await tree.evaluate(e=>{e.scrollTop=0});
     for(let i=0;i<TOPS;i++)await page.locator(navTog('t'+i)).click();
     await expect(page.locator('#libraryFolderNav [data-lu-nav]')).toHaveCount(2+TOPS);
-    const h2=await card(page).evaluate(e=>e.getBoundingClientRect().height);
-    expect(h2).toBeLessThan(h1-500);
+    expect(Math.abs(await card(page).evaluate(e=>e.getBoundingClientRect().height)-h0)).toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 

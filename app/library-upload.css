@@ -529,13 +529,16 @@
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h]{display:flex;flex-direction:column;box-sizing:border-box;height:var(--lu-card-h);min-height:0}
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > *{flex:none}
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #documentList{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;align-content:start}
-  #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #libraryFolderNav{position:absolute;float:none;margin:0;left:0;top:var(--lu-pad-t,0px);bottom:var(--lu-pad-b,0px);max-height:none;overflow:auto;overscroll-behavior:contain}
+  #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #libraryFolderNav{position:absolute;float:none;margin:0;left:0;top:var(--lu-pad-t,0px);bottom:var(--lu-pad-b,0px);align-self:stretch;max-height:none;overflow:auto;overscroll-behavior:contain}
   #libraryFolderNav{float:left;box-sizing:border-box;width:var(--lu-fnav-w);margin-left:calc(-1 * var(--lu-fnav-w) - 12px)}
-  /* 짧은 나무도 칸은 창 아래 끝까지 — 나무 아래 빈 곳을 밀어도 오른쪽 목록(화면)이 움직이지 않는다(요청 5553번, UI-두칸높이와 같은 높이). */
-  #appView #libraryListCard[data-lu-split]:not([data-lu-fixed-h]) > #libraryFolderNav{min-height:var(--follow-max,0px)}
   #libraryFolderNav .lu-fnav-in{padding:0 6px 4px 0}
   /* S69-84: 나무·두 칸 칸 폴더 줄 ⋯(ft-dots)의 닿는 자리(::after)는 줄 높이 안으로만 — 위아래로 넓히면 맨 아래 줄 밖으로 나와 칸이 몇 px 굴러가고(스크롤 끝 자리가 흔들림) 옆 줄과 겹친다. */
   #libraryFolderNav .ft-dots::after,#documentList .lu-pane-folder .ft-dots::after{inset:0 -8px}
+}
+/* 손가락 화면(펼친 폴드·태블릿): 짧은 나무도 칸은 창 아래 끝까지 — 나무 아래 빈 곳을 밀어도 오른쪽 목록(화면)이 움직이지 않는다(요청 5553번, UI-두칸높이와 같은 높이).
+   마우스 PC는 카드가 내용만큼(카드 아래 빈 바탕에서 사각형 고르기·빈 곳 메뉴 그대로). */
+@media(min-width:600px) and (pointer:coarse){
+  #appView #libraryListCard[data-lu-split]:not([data-lu-fixed-h]) > #libraryFolderNav{min-height:var(--follow-max,0px)}
 }
 
 /* ───────── LIB-위쪽한줄(요청함 11/09 11:01, 사용자 PC 'B' 11:24 · 폰 '가안' 11:28, 시안 docs/design/mockups/library-top-pc.html·library-top-phone.html) ─────────
