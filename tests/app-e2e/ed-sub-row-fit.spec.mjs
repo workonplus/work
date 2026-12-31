@@ -2,6 +2,7 @@
 // 시험 브라우저는 막대를 숨기므로 막대 대신 넘침(scroll > client)과 overflow 값으로 잰다. 가짜 자료만 쓰는 시험 화면.
 import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 
 const NAMES = ['위에 행', '아래에 행', '왼쪽에 열', '오른쪽에 열', '행 삭제', '열 삭제', '칸 합치기', '칸 나누기', '음영 ▾', '머리줄', '글자에 맞추기', '표 선택', '표 삭제', '열 넓게', '열 좁게', '열 고르게'];
 const para = text => ({type: 'paragraph', attrs: {style: 'body2'}, content: [{type: 'text', text}]});
@@ -51,9 +52,9 @@ test.describe('800px', () => {
     await moreOf(page).click();
     await expect(listOf(page)).toBeVisible();
     await expect(moreOf(page)).toHaveAttribute('aria-expanded', 'true');
-    const width0 = (await cells(page).first().boundingBox()).width;
+    const width0 = (await laidOutBox(cells(page).first())).width;
     await listOf(page).getByRole('button', {name: '열 너비 좁게'}).click();
-    await expect.poll(async () => (await cells(page).first().boundingBox()).width).not.toBe(width0);
+    await expect.poll(async () => (await laidOutBox(cells(page).first())).width).not.toBe(width0);
     await expect(listOf(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(listOf(page)).toBeHidden();
