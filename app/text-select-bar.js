@@ -1,6 +1,6 @@
 import {copyText} from './copy-text.js';
 import {notify} from './small-notice.js';
-import {copyOf, draftOf, cleanQuote, tooLong, MARK_COLORS, MARK_COLOR_NAMES, markColor, markToken} from './text-highlights-model.mjs';
+import {copyOf, draftOf, cleanQuote, tooLong, MARK_COLORS, MARK_COLOR_NAMES, markColor, markToken, FILL, UNDERLINE, STYLE_NAMES, styleOf, otherStyle} from './text-highlights-model.mjs';
 import {clearAnchored, followAnchor, bottomInset, isWide, keepInside, dragByTitle} from './anchored-popup.js';
 import {pickBarSpot} from './select-bar-place-model.mjs';
 import {swatchHtml, setSwatchOn} from './color-swatch.mjs';
@@ -22,9 +22,14 @@ import {swatchHtml, setSwatchOn} from './color-swatch.mjs';
 // - 줄 = 한 줄 [형광펜 여덟 색(옅은 넷 | 진한 넷)] [메모] [⋯]. ⋯ 안 = 복사·공유·노트로·삭제(시안의 '지우기' — 용어 기준표 docs/design/ui-words.md대로 '삭제', 이미 칠한 곳을 골랐을 때만).
 //   색 점을 누르면 그 색으로 칠한다(칠한 곳이면 색 바꾸기). [메모] = 고른 글에 메모(메모 표 app_memos, text-highlights.js memoFromSelection) — 문단 아래 한 줄로 보인다.
 // - '선택한 글' 글자·✕·[밑줄 저장]은 없앴다(이름은 '메모' 하나, 밑줄 기능 없음). 닫기 = 줄 밖 누르기·Esc. 기존 밑줄 자료는 그대로(글 안에서 형광펜으로 보임).
+// 진짜 밑줄(요청 5559번): 줄 맨 앞 작은 단추 하나로 색 여덟의 모양을 바꾼다 — 칠하기(동그라미) ↔ 밑줄(선). 두 칸짜리 [칠하기 | 밑줄]은 폰 412의 380px 안·좁은 폰 한 줄에
+//   들어가지 않아(칸 둘 56px) 단추 하나로 두고, 그림은 '누르면 바뀔 모양'(밑줄 그은 '가' / 칠한 '가')이다. 지금 모양은 색 칸의 모양이 보여 준다.
+//   처음 모양: 고른 곳에 한 모양만 있으면 그 모양, 아니면 마지막에 쓴 모양(marks.lastStyle — 색 기억처럼 서버 줄에서). 같은 글자에 두 모양을 함께 쓸 수 있다.
+//   표시 하나의 모양을 바꾸는 것(칠하기 ↔ 밑줄)은 그 표시를 눌러 뜨는 메뉴가 맡는다(text-highlights.js).
 
 const zones = []; // {container, zone, source, onNote, marks}
 let bar = null, picked = null, hideTimer = 0, pressAt = 0, stopFollow = null, mouseHeld = false, movedSpot = null;
+let chosen = ''; // 이 줄이 떠 있는 동안 사람이 단추로 고른 모양(고르는 범위를 넓혀도 그대로, 줄이 닫히면 잊는다)
 const canShare = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
 function host() { return document.getElementById('appView') || document.body; }
@@ -32,8 +37,9 @@ function host() { return document.getElementById('appView') || document.body; }
 // 색 점은 공용 색 칸(color-swatch.mjs) — 칸 색은 형광 칠과 같은 토큰(base-ui.css --kptu-hl-mark-*). 옅은 넷 | 진한 넷 두 묶음(사이 얇은 칸막이).
 // 한 줄에 들어가게 공용 '촘촘한 색 칸'(ui-standard.css .ui-swatches-tight)을 쓴다.
 // V90-HL3(시안 1-가): 동그라미(shape 'round'), 옅은 넷은 칠한 글 색 그대로·진한 넷은 시안처럼 진한 색(base-ui.css --kptu-hl-dot-*).
-const dotHtml = c => swatchHtml({color: `var(--kptu-hl-dot-${markToken(c)})`, label: `형광펜 ${MARK_COLOR_NAMES[c]}`, shape: 'round', attrs: {'data-hl-bar': 'color', 'data-hl-color': c}});
-const dotsHtml = () => `<span class="ui-swatches ui-swatches-tight">${MARK_COLORS.slice(0, 4).map(dotHtml).join('')}</span><span class="hl-dots-sep" aria-hidden="true"></span><span class="ui-swatches ui-swatches-tight">${MARK_COLORS.slice(4).map(dotHtml).join('')}</span>`;
+const dotHtml = (c, style) => swatchHtml({color: `var(--kptu-hl-${style === UNDERLINE ? 'ul' : 'dot'}-${markToken(c)})`, label: `${STYLE_NAMES[style]} ${MARK_COLOR_NAMES[c]}`, shape: style === UNDERLINE ? 'line' : 'round', attrs: {'data-hl-bar': 'color', 'data-hl-color': c}});
+const four = (list, style) => `<span class="ui-swatches ui-swatches-tight">${list.map(c => dotHtml(c, style)).join('')}</span>`;
+const dotsHtml = style => `${four(MARK_COLORS.slice(0, 4), style)}<span class="hl-dots-sep" aria-hidden="true"></span>${four(MARK_COLORS.slice(4), style)}`;
 const actHtml = (kind, label) => `<button type="button" class="row-act hl-bar-act" data-hl-bar="${kind}">${label}</button>`;
 function ensureBar() {
   if (bar?.isConnected) return bar;
@@ -43,7 +49,7 @@ function ensureBar() {
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', '선택한 글');
   bar.hidden = true;
-  bar.innerHTML = `<span class="hl-dots" role="group" aria-label="형광펜 색">${dotsHtml()}</span><button type="button" class="ghost hl-bar-act" data-hl-bar="memo">댓글</button><button type="button" class="icon-btn hl-bar-act" data-hl-bar="more" data-ctx="off" aria-label="선택한 글 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="hl-bar-more" role="group" aria-label="선택한 글 메뉴" hidden>${actHtml('copy', '복사')}${actHtml('share', '공유')}${actHtml('note', '노트로')}${actHtml('erase', '삭제')}</div>`;
+  bar.innerHTML = `<button type="button" class="icon-btn hl-bar-act hl-style" data-hl-bar="style"><span class="hl-style-ico" aria-hidden="true">가</span></button><span class="hl-dots" role="group"></span><button type="button" class="ghost hl-bar-act" data-hl-bar="memo">댓글</button><button type="button" class="icon-btn hl-bar-act" data-hl-bar="more" data-ctx="off" aria-label="선택한 글 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="hl-bar-more" role="group" aria-label="선택한 글 메뉴" hidden>${actHtml('copy', '복사')}${actHtml('share', '공유')}${actHtml('note', '노트로')}${actHtml('erase', '삭제')}</div>`;
   // 줄을 누를 때 PC는 고른 글이 풀리지 않게(폰은 풀려도 받아 둔 글로 실행). 빈 곳을 잡고 끌 때도 고른 글이 풀리지 않게 mousedown은 늘 막는다.
   bar.addEventListener('pointerdown', e => { pressAt = Date.now(); if (e.target.closest('button')) e.preventDefault(); });
   bar.addEventListener('mousedown', e => { pressAt = Date.now(); e.preventDefault(); });
@@ -70,13 +76,17 @@ function setMore(open) {
 }
 function paint() {
   const b = ensureBar(), z = picked?.z;
-  const marks = z?.marks || null, on = picked?.mark || null;
-  b.querySelector('.hl-dots').hidden = !marks;
+  const marks = z?.marks || null, on = picked?.mark || null, style = picked?.style || FILL, to = otherStyle(style);
+  const dots = b.querySelector('.hl-dots'), flip = b.querySelector('[data-hl-bar="style"]');
+  dots.hidden = flip.hidden = !marks;
   b.querySelector('[data-hl-bar="memo"]').hidden = !marks?.memo;
   b.querySelector('[data-hl-bar="note"]').hidden = !z?.onNote;
   b.querySelector('[data-hl-bar="share"]').hidden = !canShare();
   b.querySelector('[data-hl-bar="erase"]').hidden = !on;
   const now = on ? markColor(on.mark_color) : marks?.lastColor?.();
+  if (dots.dataset.style !== style) { dots.dataset.style = style; dots.innerHTML = dotsHtml(style); dots.setAttribute('aria-label', `${STYLE_NAMES[style]} 색`); }
+  flip.setAttribute('aria-label', `${STYLE_NAMES[to]}${to === FILL ? '으' : ''}로 바꾸기`);
+  flip.firstElementChild.className = `hl-style-ico hl-c-${markToken(now)} ${to === UNDERLINE ? 'hl-ul-text' : 'hl-fill-text'}`;
   for (const d of b.querySelectorAll('[data-hl-color]')) setSwatchOn(d, !!marks && d.dataset.hlColor === now);
   b.dataset.hlOn = on ? '1' : '';
   setMore(false);
@@ -113,9 +123,12 @@ function place() {
   // S70-80: 폰도 같은 자리 계산(고른 글 아래 → 위). 폭은 CSS 기본 폭(화면 − 16px, 480px까지) 그대로.
   // PC 두 칸 보기에서 글 칸이 막대보다 좁으면 막대를 글 칸 폭으로 두 줄로 접는다(옆 목록 칸으로 넘어가지 않게, base-ui.css .hl-bar[data-wrap]).
   // V89-HL2: 줄 폭 = 내용 폭(CSS width:max-content, 화면 − 16px까지). 재기 전에 먼저 준 폭을 걷는다.
-  delete b.dataset.wrap;
+  // 요청 5559번: 모양 단추가 더해져 글 칸보다 넓어지면 먼저 색 칸 폭만 줄이고(data-tight), 그래도 넓을 때만 접는다.
+  delete b.dataset.wrap; delete b.dataset.tight;
   b.style.width = '';
-  let w = Math.min(Math.ceil(b.getBoundingClientRect().width) || 0, vw - 16);
+  const width = () => Math.min(Math.ceil(b.getBoundingClientRect().width) || 0, vw - 16);
+  let w = width();
+  if (wide && col && w > col.width) { b.dataset.tight = '1'; w = width(); }
   if (wide && col && w > col.width && col.width >= WRAP_MIN) { b.dataset.wrap = '1'; w = Math.floor(col.width); }
   b.style.width = w + 'px';
   const h = Math.ceil(b.offsetHeight) || 36;
@@ -140,7 +153,7 @@ function follow() {
   stopFollow = followAnchor(bar, {getBoundingClientRect: () => selBox() || picked?.zoneEl?.getBoundingClientRect?.() || {top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0}}, {place, lost: () => { if (bar && !bar.dataset.anchorMoved) fallback(bar); }});
 }
 function unfollow() { stopFollow?.(); stopFollow = null; }
-function hide() { clearTimeout(hideTimer); picked = null; unfollow(); if (bar) { setMore(false); bar.hidden = true; clearAnchored(bar); delete bar.dataset.wrap; } }
+function hide() { clearTimeout(hideTimer); picked = null; chosen = ''; unfollow(); if (bar) { setMore(false); bar.hidden = true; clearAnchored(bar); delete bar.dataset.wrap; delete bar.dataset.tight; } }
 function forgetMove() { movedSpot = null; hide(); }
 function zoneOf(node) {
   const el = node?.nodeType === 1 ? node : node?.parentElement;
@@ -163,9 +176,14 @@ function readSelection() {
   pre.selectNodeContents(a.zoneEl);
   pre.setEnd(range.startContainer, range.startOffset);
   const start = pre.toString().length, end = start + range.toString().length;
-  // 이미 칠한 형광 위를 골랐는가(색 바꾸기·삭제).
-  const mark = a.z.marks?.find?.(a.zoneEl, start, end) || null;
-  return {...a, text, start, end, range: range.cloneRange(), mark};
+  // 이미 칠했거나 밑줄 그은 곳을 골랐는가(색 바꾸기·삭제). 모양마다 하나.
+  const find = style => a.z.marks?.find?.(a.zoneEl, start, end, style) || null;
+  return withStyle({...a, text, start, end, range: range.cloneRange(), on: {[FILL]: find(FILL), [UNDERLINE]: find(UNDERLINE)}});
+}
+// 지금 모양과 그 모양으로 이미 있는 표시(mark). 다른 모양의 표시는 건드리지 않는다.
+function withStyle(p) {
+  const style = chosen || (p.on[FILL] && !p.on[UNDERLINE] ? FILL : p.on[UNDERLINE] && !p.on[FILL] ? UNDERLINE : styleOf(p.z.marks?.lastStyle?.()));
+  return {...p, style, mark: p.on[style]};
 }
 function onSelection() {
   // 마우스로 끌어 고르는 중(누른 채)에는 띄우지 않는다 — 뗀 뒤(pointerup) 다시 본다.
@@ -182,6 +200,7 @@ async function act(kind, button) {
   const p = picked;
   if (kind === 'more') { setMore(bar?.querySelector('.hl-bar-more')?.hidden); return; }
   if (!p) return;
+  if (kind === 'style') { chosen = otherStyle(p.style); picked = withStyle(p); paint(); return; }
   const m = p.z.marks;
   if (kind === 'erase' || (kind === 'color' && p.mark)) {
     if (!m || !p.mark) return;
@@ -190,7 +209,7 @@ async function act(kind, button) {
     if (kind === 'erase') await m.erase(p.mark); else await m.recolor(p.mark, button.dataset.hlColor);
     return;
   }
-  if (tooLong(p.text) && (kind === 'note' || kind === 'memo' || kind === 'mark' || kind === 'color')) { notify('선택한 글이 너무 길어요 · 4000자까지', {error: true, record: false}); return; }
+  if (tooLong(p.text) && (kind === 'note' || kind === 'memo' || kind === 'mark' || kind === 'underline' || kind === 'color')) { notify('선택한 글이 너무 길어요 · 4000자까지', {error: true, record: false}); return; }
   const src = p.z.source?.(p.zoneEl) || null;
   const draft = draftOf(src, p.text);
   if (!draft.quote && kind !== 'copy' && kind !== 'share') return;
@@ -208,12 +227,12 @@ async function act(kind, button) {
     catch (e) { if (e?.name !== 'AbortError') notify('공유 창을 열지 못했어요', {error: true, record: false}); }
     return;
   }
-  const info = {zoneEl: p.zoneEl, source: src, quote: draft.quote, start: p.start, end: p.end, anchor: button, mark: p.mark};
-  if (kind === 'mark' || kind === 'color') {
+  const info = {zoneEl: p.zoneEl, source: src, quote: draft.quote, start: p.start, end: p.end, anchor: button, mark: p.mark || p.on[otherStyle(p.style)], style: p.style};
+  if (kind === 'mark' || kind === 'underline' || kind === 'color') {
     if (!m) return;
     window.getSelection?.()?.removeAllRanges();
     hide();
-    await m.save(info, kind === 'color' ? button.dataset.hlColor : m.lastColor());
+    await m.save(info, kind === 'color' ? button.dataset.hlColor : m.lastColor(), {style: kind === 'color' ? p.style : kind === 'underline' ? UNDERLINE : FILL});
     return;
   }
   if (kind === 'memo') {
@@ -233,7 +252,7 @@ async function act(kind, button) {
 let bound = false;
 // container: 글 칸이 들어 있는 화면 칸(상세 칸 등). zone: 글 칸 선택자. source(zoneEl) → {type, id, title, media, date, url}.
 // onNote(info): [노트로](⋯ 안) — 없으면 감춘다. info = {zoneEl, source, quote, start, end, anchor, mark}.
-// marks(S70-16·V89-HL2): 형광펜·메모 — text-highlights.js markActions {save(info, color), recolor(h, color), erase(h), lastColor(), find(zoneEl, start, end), memo(info)}.
+// marks(S70-16·V89-HL2): 형광펜·메모 — text-highlights.js markActions {save(info, color, {style}), recolor(h, color), erase(h), lastColor(), lastStyle(), find(zoneEl, start, end, style), memo(info)}.
 // 없으면 색 칸·[메모]를 감춘다(복사·공유만). V89-HL2: [밑줄 저장](onSave)·[답글](onReply)은 없앴다(결정 G).
 // bar:false = 막대는 띄우지 않고 우클릭 메뉴(selectBarActs·runSelectBarAct)만 쓰는 글 칸(업무 자료 노트 읽기).
 export function bindSelectZone(container, {zone, source, onNote = null, marks = null, bar: floats = true} = {}) {
@@ -266,8 +285,8 @@ export const hideSelectBar = hide;
 export function selectBarActs(zoneEl) {
   const z = zoneEl ? zoneOf(zoneEl)?.z : picked?.z;
   if (!z) return [];
-  // [형광펜](S70-16)은 칠할 수 있는 글 칸에서만, 마지막에 쓴 색으로(색 고르기·지우기는 막대에서).
-  return [z.marks && {id: 'mark', label: '형광펜'}, z.marks?.memo && {id: 'memo', label: '댓글'}, z.onNote && {id: 'note', label: '노트로'},
+  // [형광펜](S70-16)·[밑줄](요청 5559번)은 칠할 수 있는 글 칸에서만, 마지막에 쓴 색으로(색 고르기·지우기는 막대에서).
+  return [z.marks && {id: 'mark', label: STYLE_NAMES[FILL]}, z.marks && {id: 'underline', label: STYLE_NAMES[UNDERLINE]}, z.marks?.memo && {id: 'memo', label: '댓글'}, z.onNote && {id: 'note', label: '노트로'},
     {id: 'copy', label: '복사'}, canShare() && {id: 'share', label: '공유'}].filter(Boolean);
 }
 // 지금 고른 글이 그 글 칸 안인가.

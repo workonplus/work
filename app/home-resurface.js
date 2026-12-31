@@ -66,7 +66,7 @@ export function mountHomeResurface({host, rt, today, scope, isOff}) {
         const text = oneLine(h.quote);
         if (!text) continue;
         items.push({key: itemKey('h', h.id), source: `${h.source_type}:${h.source_id}`, type: h.source_type, id: h.source_id, text, memo: oneLine(th.rowMemoText(h)),
-          title: oneLine(h.source_title), day: thModel.shortDay(h.source_date || h.created_at), color: thModel.rowColorClass(h), hl: h});
+          title: oneLine(h.source_title), day: thModel.shortDay(h.source_date || h.created_at), color: thModel.rowColorClass(h), under: thModel.isUnderline(h), hl: h});
       }
       for (const m of memos) {
         if (!m?.id || !model.MEMO_OPEN[m.target_type] || !model.isMemoTarget(m.target_type, m.target_id) || locked(model.memoFeature(m))) continue;
@@ -106,7 +106,7 @@ export function mountHomeResurface({host, rt, today, scope, isOff}) {
   function rowHtml(c) {
     const meta = [c.title, c.day].filter(Boolean).map(esc).join(' · ');
     return `<li class="hrs-row${c.color ? ` ${c.color}` : ''}" data-resurface-row="${c.key}"><button type="button" class="ghost hrs-open" data-resurface-open="${c.key}">`
-      + `<span class="hrs-q">${esc(c.text)}</span>${meta ? `<span class="hrs-meta">${meta}</span>` : ''}${c.memo ? `<span class="hrs-memo"><span aria-hidden="true">✎ </span>${esc(c.memo)}</span>` : ''}</button></li>`;
+      + `<span class="hrs-q${c.under ? ' hl-ul-text' : ''}">${esc(c.text)}</span>${meta ? `<span class="hrs-meta">${meta}</span>` : ''}${c.memo ? `<span class="hrs-memo"><span aria-hidden="true">✎ </span>${esc(c.memo)}</span>` : ''}</button></li>`;
   }
   function draw() {
     if (isOff() || S.day !== today()) { host.hidden = true; host.replaceChildren(); return; }

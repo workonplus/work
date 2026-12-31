@@ -1673,6 +1673,10 @@ button.report-filter-chip.is-on{ border-color:var(--ds-line); } /* S56-11: ▾ �
 :root .ui-swatches-tight .ui-swatch::after{ content:""; position:absolute; inset:calc((100% - var(--kptu-touch-target,44px)) / 2) 0; }
 /* V90-HL3 동그라미 칸(shape 'round' — color-swatch.mjs): 보이는 칸만 동그라미(--ds-swatch-dot 20px). 누르는 칸·고름 표시는 그대로. 쓰는 곳: 고른 글 줄 형광펜 색. */
 :root .ui-swatch-round .ui-swatch-fill{ width:var(--ds-swatch-dot); height:var(--ds-swatch-dot); border-radius:50%; }
+/* 요청 5559번 선 칸(shape 'line'): 밑줄 색 고르기. 보이는 칸만 짧은 선이고 누르는 칸은 그대로. 고름은 선 둘레 얇은 테두리만(✓는 선보다 커서 두지 않는다). */
+:root .ui-swatch-line .ui-swatch-fill{ width:calc(var(--ds-swatch-dot) * .8); height:var(--ds-swatch-line); border:0; border-radius:var(--ds-swatch-line); }
+:root .ui-swatch-line:is([aria-pressed="true"],[aria-checked="true"]) .ui-swatch-fill{ outline-offset:var(--ds-swatch-line); }
+:root .ui-swatch-line:is([aria-pressed="true"],[aria-checked="true"]) .ui-swatch-fill::after{ content:none; }
 /* UI-고른것접기(PROFILE-담당사업장접기, pick-fold.mjs): 긴 체크 목록 = 고른 것 + 접힌 '그 외 n'(맨 위 찾기 칸). 새 색·카드 없음, 토큰만. */
 :root .pick-fold>summary,:root .pick-others>summary{ display:flex; align-items:center; gap:6px; min-height:var(--ds-compact-height); cursor:pointer; list-style:none; }
 :root .pick-fold>summary::-webkit-details-marker,:root .pick-others>summary::-webkit-details-marker{ display:none; }
