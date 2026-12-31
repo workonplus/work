@@ -18,15 +18,17 @@ async function visit(page, href, {width = 1280, features = []} = {}) {
   await page.setViewportSize({width, height: width < 760 ? 844 : 900});
   if (!features.length) asUser(page);
   await openHome(page, {features});
-  const kept = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+  const session = await page.evaluate(() => window.KPTURuntime.session.read()), hosts = ['workonplus.com', 'bokdoong.com'];
   await serveWorkerSites(page);
-  await page.addInitScript(({kept, hosts}) => {
+  await page.addInitScript(hosts => {
     if (!hosts.includes(location.hostname)) return;
-    for (const [k, v] of Object.entries(kept)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
     // 첫 글자부터 본다: 문서가 만들어지는 동안 운영자 이름이 한 번이라도 그려지면 적는다.
     window.__names = new Set();
     new MutationObserver(() => { const text = document.title + ' ' + (document.body?.innerText || ''); for (const n of ['복둥닷컴', 'WORK ON+']) if (text.includes(n)) window.__names.add(n); }).observe(document, {subtree: true, childList: true, characterData: true});
-  }, {kept, hosts: ['workonplus.com', 'bokdoong.com']});
+  }, hosts);
+  // 두 주소에 같은 사람으로 로그인해 둔다(앱의 세션 쓰는 길 그대로).
+  await page.route(url => url.pathname === '/work/app/__start__', route => route.fulfill({contentType: 'text/html', body: '<!doctype html><script src="./runtime-client.js"></script>'}));
+  for (const host of hosts) { await page.goto(`https://${host}/work/app/__start__`); await page.evaluate(value => window.KPTURuntime.session.write(value), session); }
   await page.goto(href);
 }
 

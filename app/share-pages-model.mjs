@@ -28,7 +28,7 @@ export const LIMITS = {blocks:60, items:50, bytes:250000, docBytes:240000, title
 // BLOG 주소 ②(요청 #3650, docs/design/blog.md 6-4): 새 공유 주소(앱과 다른 출처). 옛 work.bokdoong.com 링크는 Worker가 301로 넘긴다.
 // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): 새로 만드는 링크는 이 주소. 이미 나간 share.workonplus.com 링크도 같은 화면으로 그대로 열린다.
 // 이슈 5561: workonplus.com에서 만드는 링크는 전처럼 share.workonplus.com(같은 화면·같은 허용 목록).
-export const SHARE_ORIGIN = globalThis.location?.hostname === 'workonplus.com' ? 'https://share.workonplus.com' : 'https://share.bokdoong.com';
+export const SHARE_ORIGIN = typeof location !== 'undefined' && location.hostname === 'workonplus.com' ? 'https://share.workonplus.com' : 'https://share.bokdoong.com';
 export const SHARE_PATH = '/work/share/';
 
 const length = value => [...String(value == null ? '' : value)].length;

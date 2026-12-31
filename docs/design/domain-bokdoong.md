@@ -22,7 +22,7 @@
 - **서버가 만드는 이름**(드라이브 폴더, 백업 문서 첫 줄, 폰 시험 알림)은 주소가 아니라 작업공간 기능으로 가른다(`brand-folders.mjs` `newFolderName`·`appNameFor`). 전체 기능이 없으면 'WORK ON+ …'. 이미 '복둥닷컴 …'이 된 그 사람의 폴더는 되돌리지 않고 같은 폴더로 계속 쓴다. 기능을 못 읽으면 이미 있는 폴더 이름을 바꾸지 않는다.
 - **구글 연결**(일정·할 일·드라이브)은 시작한 주소로 돌아온다. 시작할 때 서버가 Origin을 보고 state에 `won` 칸을 적고, `public-policy-drive`가 두 고정 주소 가운데 하나를 고른다.
 - **폰 앱.** 옛 앱(0.5.72까지)은 `workonplus.com`에서 시작하므로 WORK ON+로 보인다. 새 앱(0.5.73부터)은 `bokdoong.com`에서 시작하고 `workonplus.com`을 스스로 `bokdoong.com`으로 바꿔 연다. 그래서 새 앱 안에서는 안내 단추가 `www.workonplus.com`을 쓴다. 앱이 이 주소를 폰 브라우저로 보내고 Worker가 `www`를 뗀다.
-- **배포 차례**: Edge(`public-policy-drive` 먼저) → merge(Pages가 끝난 뒤 Worker가 저절로). Edge가 먼저 나가도 지금 Worker가 `workonplus.com`으로 돌아온 구글 연결을 `bokdoong.com`으로 넘기므로 끊기지 않는다. 되돌리기는 이전 Worker 버전 → 되돌리기 PR → 이전 Edge ref.
+- **배포 차례**: merge(Pages가 끝난 뒤 Worker가 저절로) → 바로 이어 Edge(`public-policy-drive` 먼저). Edge가 Worker보다 먼저 나가도 옛 Worker가 `workonplus.com`으로 돌아온 구글 연결을 `bokdoong.com`으로 넘기므로 끊기지 않는다. 되돌리기는 이전 Worker 버전 → 되돌리기 PR → 이전 Edge ref.
 
 ## 1. PR 둘
 
