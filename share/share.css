@@ -2,11 +2,27 @@
    이 파일은 페이지 바탕(html·body)·불러오는 중·열 수 없는 링크·바닥글만 둔다. 블록 모양은 app/sr-blocks.css(편집 화면과 같이 씀). */
 *{box-sizing:border-box}
 html{background:var(--kptu-bg)}
+/* 받은 사람 화면의 글 폭(요청 5537번): 글 줄 = 블로그와 같은 읽기 폭(--ds-read-line-width 720px)이 기본이고, 받은 사람이 [좁게·보통·넓게]로 바꾼다
+   (share.js가 html[data-sr-line]만 바꿈, 저장 없음). 한 줄기 = 글 줄 + 상자 안 여백·선 + 화면 좌우 여백이고, 제목·상자·바닥글·안내가 모두 이 줄기 폭으로 가운데 놓인다.
+   줄기보다 넓은 표는 표만 옆으로 민다(ed-doc.css .ed-table-wrap). HTML 파일·보드 페이지는 지금처럼 화면 전체. */
+html[data-sr-line="narrow"] body{--ds-read-line-width:540px}
+html[data-sr-line="wide"] body{--ds-read-line-width:1080px}
 body{margin:0;background:var(--kptu-bg);color:var(--kptu-ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:var(--ds-text-read);line-height:1.65;-webkit-text-size-adjust:100%}
 .sr-loading{margin:40px 0;text-align:left;color:var(--kptu-muted)}
-.sr-closed{max-width:var(--ds-read-line-width);margin:40px 0;padding:20px 16px;text-align:left;background:var(--kptu-surface);border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-box)}
+.sr-wrap,.sr-foot{width:100%;max-width:calc(var(--ds-read-line-width) + 66px);margin:0 auto}
+body.is-html .sr-wrap{max-width:none}
+.sr-wrap>.sr-title,.sr-wrap>.sr-summary,.sr-wrap>.sr-block:not(.sr-doc){max-width:none}
+.sr-width{position:absolute;top:4px;right:16px;display:flex;gap:var(--ds-chip-row-gap)}
+.sr-width button{height:var(--ds-compact-height-sm);padding:0 var(--ds-chip-row-pad-x);border:0;border-radius:var(--ds-chip-radius);background:transparent;color:var(--kptu-muted);font:inherit;font-size:var(--ds-text-meta);line-height:1;cursor:pointer}
+.sr-width button:hover{background:var(--kptu-surface)}
+.sr-width button[aria-pressed="true"]{border-radius:0;color:var(--kptu-ink);font-weight:var(--ds-weight-strong);box-shadow:inset 0 calc(-1*var(--ds-chip-mark-h)) 0 var(--kptu-ink)}
+.sr-width button:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:-2px}
+/* 폰은 화면 폭이 곧 글 폭이라 단추가 없다(앱의 글 폭 손잡이와 같은 600px 기준). */
+@media(max-width:599px){.sr-width{display:none}}
+@media(min-width:600px){.sr-wrap{padding-top:36px}}
+.sr-closed{margin:40px 0;padding:20px 16px;text-align:left;background:var(--kptu-surface);border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-box)}
 .sr-closed p{margin:10px 0 0;color:var(--kptu-muted)}
-.sr-foot{max-width:var(--ds-read-line-width);margin:0;padding:12px 16px 32px;text-align:left;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.sr-foot{padding:12px 16px 32px;text-align:left;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
 /* SHARE-보관함·HTML공유: an HTML file page fills the screen inside its sandboxed frame; the short footer line is left out. */
 body.is-html{margin:0;padding:0}
 body.is-html .sr-wrap{padding:0}
