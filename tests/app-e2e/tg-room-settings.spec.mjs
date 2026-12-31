@@ -2,6 +2,7 @@
 // 서버는 흉내(helpers/tg-room-day-server.mjs), 방·사람은 모두 지어낸 것이다.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {installTgServer,telegramRows} from './helpers/tg-room-day-server.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',SHOTS=process.env.TG_SHOTS||'';
 test.use({hasTouch:true});
@@ -103,7 +104,7 @@ for(const width of [412,1280])test(`${width}: 이름 붙이기·합치기 칸의
  const open=async(id,name)=>{await press(row(id),width);await press(pick(page,name),width);await expect(form).toBeVisible();};
  await open(P1,'다른 사람과 합치기');
  expect(Math.abs(await left(form.locator('.sl-note').first())-base)).toBeLessThanOrEqual(1);
- expect(Math.abs(Math.round((await form.locator('[data-tgr-close]').boundingBox()).x)-base)).toBeLessThanOrEqual(1);
+ expect(Math.abs(Math.round((await laidOutBox(form.locator('[data-tgr-close]'))).x)-base)).toBeLessThanOrEqual(1);
  if(SHOTS)await page.screenshot({path:`${SHOTS}tg-merge-${width}.png`});
  await form.locator('[data-tgr-close]').click();await expect(form).toHaveCount(0);
  await open(P3,'이름 붙이기');

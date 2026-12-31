@@ -68,7 +68,7 @@ test('폰 390: 하단바에 칸이 없는 화면(사업 관리·파일)에서는
   await page.evaluate(()=>window.KPTURouter.go('files'));await expect(page.locator('#filesView')).toBeVisible();
   await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);await expect(tabs.locator('[aria-current="page"]')).toContainText('파일');
   await expect(page.locator('[data-mobile-view-name]')).toHaveText('드라이브'); // V93-FT1 보강: 하위 이름 [드라이브]
-  // MENU-폰막대(요청 4123번): [조직·사업]도 하단바 칸이다. 칸이 없는 화면은 [메뉴] 창 계정 줄 화면(설정 — 내 프로필은 이 가짜 서버가 드라이브 칸 요청을 받지 않아 뺐다).
+  // MENU-폰막대(요청 4123번): [조직·사업]도 하단바 칸이다. 칸이 없는 화면은 [메뉴] 창 계정 줄 화면(설정).
   await page.evaluate(()=>window.KPTURouter.go('team'));await expect(page.locator('#teamView')).toBeVisible();
   await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);await expect(tabs.locator('[aria-current="page"]')).toContainText('조직·사업');
   await page.evaluate(()=>window.KPTURouter.go('settings'));await expect(page.locator('#settingsView')).toBeVisible();
