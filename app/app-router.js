@@ -353,8 +353,8 @@
     let count=0;
     while(layers.length&&layerLeft(layers.at(-1),chain)){
       const layer=layers.at(-1);
-      let closed=true;const asks=[];
-      const ask=text=>{if(confirmedLayer===layer.name)return true;asks.push(String(text||''));return false};
+      let closed=true;const asks=[];let askOk='닫기'; // ok(선택): 겹이 '닫기'가 아닌 일이면 그 이름(공부 모의 [나가기])
+      const ask=(text,{ok='닫기'}={})=>{if(confirmedLayer===layer.name)return true;asks.push(String(text||''));askOk=ok;return false};
       try{closed=layer.close({fromBack:true,ask})!==false}catch(err){console.error('layer close',layer.name,err)}
       if(!closed){
         const backTo=window.navigation?.currentEntry?.key;
@@ -363,7 +363,7 @@
           layerConfirmed=layer.name;
           if(backTo&&backTo!==window.navigation?.currentEntry?.key&&window.navigation?.entries?.().some(e=>e.key===backTo)){try{window.navigation.traverseTo(backTo).committed?.catch(()=>{layerConfirmed=null})}catch{layerConfirmed=null}return}
           history.back();
-        },{ok:'닫기'});
+        },{ok:askOk});
         return 'declined';
       }
       const now=layers.indexOf(layer);
