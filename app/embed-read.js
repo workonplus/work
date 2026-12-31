@@ -2,13 +2,23 @@
 //  - 노트는 화면이 가진 글(요청 없음), 그 밖은 rpc/app_embed_read 한 번(50개씩, 전체 글은 3개씩). 권한은 서버(부른 사람의 RLS)가 정한다.
 //  - 받은 것은 이 화면 메모리에만 60초 둔다(기기에 저장하지 않는다). 원본에 다녀오면 forgetEmbed로 그 칸만 버린다.
 //  - 잠긴 노트는 묻지 않는다. 서버 답의 폴더 칸으로 잠금을 다시 판정해 잠겼으면 받은 글을 버린다(embed-model.mjs guardRow).
-import {embedKey, embedPlan, localRow, guardRow, askChunks} from './embed-model.mjs';
-import {featuresNow} from './my-features.js';
+import {embedKey, embedPlan, embedsOf, localRow, guardRow, askChunks, photoHome} from './embed-model.mjs';
+import {featuresNow, myFeaturesOrNull} from './my-features.js';
 
 // 새 기능은 운영자만(요청 요청 5071): 서버 허용 표의 full_app 키가 있는 작업공간에서만 칸을 그리고 넣는 입구를 낸다. 아직 모르면 그리지 않는다.
 // 화면 숨김은 보안이 아니다 — 서버 함수(app_embed_read·app_embed_pick)가 같은 키로 거절한다(DB 20261227041000).
 export const EMBED_FEATURE = 'full_app';
 export const embedOn = (rt = window.KPTURuntime) => { const got = featuresNow(rt); return Array.isArray(got) && got.includes(EMBED_FEATURE); };
+
+// 노트를 읽기만 하는 화면(업무 자료의 노트 읽기·기록 창·연결 칸의 원문)이 embed-view.js fillEmbeds에 줄 것. 넣은 기록이 없거나 이 작업공간에 없는 기능이면 null(노트 화면과 같은 판정).
+// from: [원본 열기]를 누른 자리(link-open.js openLinkTarget의 from). 없으면 칸을 보이기만 한다.
+export async function readerEmbeds(note, {from = null, rt = window.KPTURuntime} = {}) {
+  if (!embedsOf(note?.doc).length) return null;
+  if (!Array.isArray(featuresNow(rt))) await myFeaturesOrNull(rt);
+  if (!embedOn(rt)) return null;
+  return {selfId: () => note.id || '', hidden: n => !!window.KPTUFeatureLock?.noteHidden?.(n),
+    ...(from ? {open: (kind, id, trigger) => void window.KPTULinkOpen({type: kind, ref: id}, {...from, trigger})} : {})};
+}
 
 export const KEEP_MS = 60000;
 const rtOf = () => window.KPTURuntime;
@@ -27,6 +37,20 @@ if (typeof window !== 'undefined') for (const type of ['kptu:session-changed', '
 export function forgetEmbed(kind, id, rt = rtOf()) { for (const how of ['f', 'h', 't']) kept.delete(slot(rt, kind, id, how)); }
 
 const rpc = (rt, name, body) => rt.api(`/rest/v1/rpc/${name}`, {method: 'POST', body, singleFlight: false});
+
+// 서버 답에는 첨부가 없다: 전체 글에 사진이 있으면 담긴 노트의 첨부 칸만 같은 owner RLS로 읽어 줄에 붙인다(받아 둔 답에도 남는다). 못 읽으면 글은 그대로, 사진은 빈 자리.
+async function addPhotos(rt, out) {
+  const ws = rt?.context?.read?.()?.workspace?.id, homes = [];
+  for (const [key, row] of out) { const at = key.indexOf('.'), home = photoHome(key.slice(0, at), key.slice(at + 1), row); if (home) homes.push({...home, row}); }
+  if (!ws) return;
+  await Promise.all(['id', 'record_ref'].map(async by => {
+    const mine = homes.filter(h => h.by === by); if (!mine.length) return;
+    try {
+      const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${encodeURIComponent(ws)}&kind=eq.note${by === 'record_ref' ? '&record_kind=eq.report' : ''}&${by}=in.(${[...new Set(mine.map(h => h.id))].map(encodeURIComponent).join(',')})&select=id,attachments${by === 'record_ref' ? ',record_ref' : ''}`, {singleFlight: false});
+      for (const h of mine) { const note = (rows || []).find(n => n[by] === h.id); if (note) h.row.photos = {id: note.id, attachments: note.attachments || []}; }
+    } catch { /* 사진만 빈 자리 */ }
+  }));
+}
 
 // refs: [{kind, id, full?, head?}] → Map(종류.id → 줄). 줄 state: live·trash·gone·lock·self·unknown·fail.
 // ctx: {selfId, notes, hidden(note), hasBody(note), titleOf(note)}. 서버에 물은 것 가운데 실패한 묶음은 state 'fail'(다른 칸은 그대로).
@@ -55,6 +79,7 @@ export async function readEmbeds(refs, {selfId = '', notes = null, hidden = () =
       });
     } catch { for (const p of chunk) if (!rank.has(embedKey(p.kind, p.id))) out.set(embedKey(p.kind, p.id), {state: 'fail'}); }
   }));
+  await addPhotos(rt, out);
   return out;
 }
 

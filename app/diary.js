@@ -33,7 +33,7 @@ import {fillWaitPhotos} from './ed-wait-model.mjs';
 import {toPlain} from './ed-text.mjs';
 import {mountLineWidth} from './line-width.js';
 import {diaryHasDoc, diaryStartDoc, joinDiaryDocs, diaryDocToStore, diaryDocError, docPhotoIds} from './diary-doc.mjs';
-import {fillPhotos} from './note-body.js';
+import {fillPhotos} from './note-body-photos.js';
 import {plainToDocKeep} from './ed-markdown.mjs';
 // JOURNAL-일기목록: [달력 / 목록] 바꾸기. 목록 칸은 diary-list.js가 그리고, 고른 보기는 서버(view_prefs.diary_view)에 기억한다(기기 저장 없음).
 import {createDiaryList} from './diary-list.js';

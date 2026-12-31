@@ -176,14 +176,14 @@ function openMeeting(id, trigger) {
 
 export async function openOrgRecord(id, {trigger = null} = {}) {
   const still = stillHere();
-  const rows = await rt().api(`/rest/v1/app_suborganization_updates?id=eq.${encodeURIComponent(id)}&deleted_at=is.null&select=id,raw_text,occurred_at,organization:app_suborganizations(name)`, {singleFlight: false});
+  const rows = await rt().api(`/rest/v1/app_suborganization_updates?id=eq.${encodeURIComponent(id)}&deleted_at=is.null&select=id,raw_text,doc,occurred_at,organization:app_suborganizations(name)`, {singleFlight: false});
   if (!still()) return false;
   const row = Array.isArray(rows) && rows[0]?.id === id ? rows[0] : null;
   if (!row) { notify('원래 기록이 없어요', {record: false}); return false; }
   const name = row.organization?.name || '';
   const day = Number.isFinite(Date.parse(row.occurred_at)) ? formatSeoulTime(row.occurred_at, {year: 'numeric', month: 'numeric', day: 'numeric'}) : '';
   const line = String(row.raw_text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  return openRecordSheet({row: {raw_text: String(row.raw_text || ''), summary: null}, title: '기록', meta: [name, day].filter(Boolean).join(' · '), trigger, history: true,
+  return openRecordSheet({row: {raw_text: String(row.raw_text || ''), summary: null}, title: '기록', meta: [name, day].filter(Boolean).join(' · '), trigger, history: true, source: {doc: row.doc},
     memo: {type: 'org_record', id: row.id, title: [name, line].filter(Boolean).join(' · ')}});
 }
 

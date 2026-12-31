@@ -107,3 +107,34 @@ test('받아 둔 답: 제목만 받은 것은 앞 몇 줄 물음에 쓰지 않�
   got = await readEmbeds([{kind: 'org_record', id}, {kind: 'org_record', id, full: true}], {rt});
   assert.equal(got.get(`org_record.${id}`).text, '전체 글');
 });
+
+test('전체 글에 사진이 있을 때만 담긴 노트의 첨부를 한 번 읽어 붙인다(노트·직접 쓴 글·사업 보고, 잠긴 것·조직 기록은 묻지 않음)', async () => {
+  clearEmbeds();
+  const doc = {v: 'ed1', doc: {type: 'doc', content: [{type: 'image', attrs: {src: 'drive:p1'}}]}}, reads = [];
+  const extra = {note: {}, reading: {note_id: U(12)}, meeting: {}, org_record: {}};
+  const {rt} = server(r => ({type: r.type, ref: r.ref, state: 'live', head: '[사진]', more: false, ...(r.full ? {doc} : {}), ...extra[r.type], ...(r.ref === U(15) ? {folder_id: 'locked'} : {})}));
+  const base = rt.api;
+  let fail = true;
+  rt.api = async (path, options) => {
+    if (!path.startsWith('/rest/v1/app_notes?')) return base(path, options);
+    reads.push(path);
+    if (fail) throw new Error('down');
+    return path.includes('record_ref=in.') ? [{id: U(23), record_ref: U(13), attachments: [{drive_file_id: 'p1'}]}] : [U(11), U(12)].map(id => ({id, attachments: [{drive_file_id: 'p1'}]}));
+  };
+  const hidden = n => n.metadata.folder_id === 'locked', full = {full: true};
+  const refs = [ref('note', 11, full), ref('reading', 12, full), ref('meeting', 13, full), ref('org_record', 14, full), ref('note', 15, full)];
+  let got = await readEmbeds(refs, {rt, hidden});
+  assert.equal(got.get(`note.${U(11)}`).photos, undefined); assert.ok(got.get(`note.${U(11)}`).doc); // 첨부를 못 읽어도 글은 그대로
+  fail = false; reads.length = 0;
+  got = await readEmbeds(refs, {rt, hidden});
+  assert.equal(got.get(`note.${U(11)}`).photos.id, U(11));
+  assert.equal(got.get(`reading.${U(12)}`).photos.id, U(12));
+  assert.equal(got.get(`meeting.${U(13)}`).photos.id, U(23));
+  assert.equal(got.get(`note.${U(15)}`).state, 'lock');
+  assert.equal(reads.length, 2);
+  assert.ok(reads.every(path => path.includes('workspace_id=eq.w') && !path.includes(U(15)) && !path.includes(U(14))));
+  await readEmbeds(refs, {rt, hidden});
+  assert.equal(reads.length, 2); // 받아 둔 답에 남는다
+  await readEmbeds([ref('note', 16)], {rt, hidden});
+  assert.equal(reads.length, 2); // 앞 몇 줄은 사진이 없다
+});
