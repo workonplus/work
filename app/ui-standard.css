@@ -846,39 +846,39 @@
 .doc-category-tag{ display:inline-flex; align-items:center; box-sizing:border-box; height:20px; padding:0 6px; border-radius:var(--kptu-radius-tag); font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-medium,500); line-height:1; vertical-align:1px; color:var(--ds-kind-other-ink); background:var(--ds-kind-other-soft); }
 
 /* UI-일기손질 ⑥: 노트 읽기의 첨부도 공용 파일 한 줄(meeting-compact.js fileLine) — 종류 색 · 이름 / 크기 · 줄 끝 작은 [Drive에서 열기]. */
-#appView #basketView .note-files:empty{ display:none; }
-#appView #basketView .note-files{ display:grid; margin:8px 0 12px; padding:0 12px; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); background:var(--kptu-surface); }
+#appView :is(#basketView,#readingView) .note-files:empty{ display:none; }
+#appView :is(#basketView,#readingView) .note-files{ display:grid; margin:8px 0 12px; padding:0 12px; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); background:var(--kptu-surface); }
 /* S86-03 NOTE-첨부접기: 노트 첨부 목록 머리 한 줄('첨부 N개' + 꺾쇠, 기본 접힘). 접혀도 개수는 보인다. 목록은 [hidden]. */
-#appView #basketView .note-files .note-files-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; box-sizing:border-box; min-height:var(--kptu-touch-target,44px); padding:0; border:0; background:none; font:inherit; font-size:var(--ds-compact-text); color:var(--kptu-muted); text-align:left; cursor:pointer; }
-#appView #basketView .note-files .note-files-head:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView #basketView .note-files .note-files-list[hidden]{ display:none; }
-#appView #basketView .note-files .file-line-main{ flex-direction:column; align-items:flex-start; gap:0; }
-#appView #basketView .note-files .file-line-main b{ max-width:100%; }
-#appView #basketView .note-files a.file-line-link{ position:relative; flex:none; display:inline-flex; align-items:center; box-sizing:border-box; height:var(--ds-compact-height); padding:0 var(--ds-compact-pad-x);
+#appView :is(#basketView,#readingView) .note-files .note-files-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; box-sizing:border-box; min-height:var(--kptu-touch-target,44px); padding:0; border:0; background:none; font:inherit; font-size:var(--ds-compact-text); color:var(--kptu-muted); text-align:left; cursor:pointer; }
+#appView :is(#basketView,#readingView) .note-files .note-files-head:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView) .note-files .note-files-list[hidden]{ display:none; }
+#appView :is(#basketView,#readingView) .note-files .file-line-main{ flex-direction:column; align-items:flex-start; gap:0; }
+#appView :is(#basketView,#readingView) .note-files .file-line-main b{ max-width:100%; }
+#appView :is(#basketView,#readingView) .note-files a.file-line-link{ position:relative; flex:none; display:inline-flex; align-items:center; box-sizing:border-box; height:var(--ds-compact-height); padding:0 var(--ds-compact-pad-x);
   font-size:var(--ds-compact-text); font-weight:var(--ds-weight-medium); line-height:1; color:var(--kptu-ink); text-decoration:none; white-space:nowrap;
   background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); }
-#appView #basketView .note-files a.file-line-link::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
-#appView #basketView .note-files a.file-line-link:hover{ background:var(--kptu-surface-subtle); }
-#appView #basketView .note-files a.file-line-link:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView) .note-files a.file-line-link::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
+#appView :is(#basketView,#readingView) .note-files a.file-line-link:hover{ background:var(--kptu-surface-subtle); }
+#appView :is(#basketView,#readingView) .note-files a.file-line-link:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
 /* NOTE-파일붙이기: 카드 끝 [Drive에서 열기] 옆 ⋯(항목 [빼기] 하나). 보이는 32px·누르는 범위 44px, 이름이 길어도 줄 밖으로 밀리지 않음. */
-#appView #basketView .note-files .file-line{ gap:6px; }
-#appView #basketView :is(.note-files,.note-photo-cap) button.note-file-more{ position:relative; width:var(--ds-compact-height); height:var(--ds-compact-height); min-width:0; min-height:0; }
-#appView #basketView :is(.note-files,.note-photo-cap) button.note-file-more::after{ content:""; position:absolute; left:-6px; right:-6px; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
+#appView :is(#basketView,#readingView) .note-files .file-line{ gap:6px; }
+#appView :is(#basketView,#readingView) :is(.note-files,.note-photo-cap) button.note-file-more{ position:relative; width:var(--ds-compact-height); height:var(--ds-compact-height); min-width:0; min-height:0; }
+#appView :is(#basketView,#readingView) :is(.note-files,.note-photo-cap) button.note-file-more::after{ content:""; position:absolute; left:-6px; right:-6px; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
 /* NOTE-사진만보기(docs/design/approved/note-photo-only.md): 사진만 있는 노트는 본문 자리(정보 줄 위, NTM1)에 사진을 폭에 맞춰 바로(note-photos.js).
    칸은 폭 100%·4:3(화면 높이 70%까지) 고정, 사진은 그 안에 맞춰 그린다 — 받는 동안과 받은 뒤 칸 크기가 같다(자리 바뀜 없음).
    아래 작은 흐린 한 줄 '이름 · 크기 ⋯'(⋯ = 첨부 ⋯와 같은 메뉴). */
-#appView #basketView .note-photos{ display:grid; gap:var(--kptu-space-3,12px); margin:0 0 12px; }
-#appView #basketView .note-photos[hidden]{ display:none; }
-#appView #basketView .note-photos:focus{ outline:none; }
-#appView #basketView .note-photo{ margin:0; min-width:0; }
-#appView #basketView .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
-#appView #basketView .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView #basketView .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
-#appView #basketView .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
-#appView #basketView .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-#appView #basketView .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#appView #basketView .note-photo-size{ flex:none; white-space:nowrap; }
-#appView #basketView .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView) .note-photos{ display:grid; gap:var(--kptu-space-3,12px); margin:0 0 12px; }
+#appView :is(#basketView,#readingView) .note-photos[hidden]{ display:none; }
+#appView :is(#basketView,#readingView) .note-photos:focus{ outline:none; }
+#appView :is(#basketView,#readingView) .note-photo{ margin:0; min-width:0; }
+#appView :is(#basketView,#readingView) .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
+#appView :is(#basketView,#readingView) .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView) .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
+#appView :is(#basketView,#readingView) .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
+#appView :is(#basketView,#readingView) .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView) .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView :is(#basketView,#readingView) .note-photo-size{ flex:none; white-space:nowrap; }
+#appView :is(#basketView,#readingView) .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
 
 /* ───────── UI-버튼작게 ③(2026-10-18 사용자 결정): 폰 전환 줄은 아래 탭 바로 위 ─────────
    폰(760px 이하)에서 일정 [달력 | 할 일]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.

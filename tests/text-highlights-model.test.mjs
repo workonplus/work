@@ -1,7 +1,7 @@
 // S53-5 NEWS-밑줄모으기: 고른 글(밑줄) 순수 계산 — 자리 찾기·겹침·노트 글·DB 규칙과 같은 제한.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanQuote, tooLong, cleanMemo, edgesOf, cleanSource, highlightBody, locate, markRanges, noteOf, copyOf, hlHit, sourceLine, QUOTE_MAX, EDGE, HL_TYPES, sourceTag, quoteGone} from '../app/text-highlights-model.mjs';
+import {cleanQuote, tooLong, cleanMemo, edgesOf, cleanSource, highlightBody, locate, markRanges, lineUp, LINE_UP_MAX, noteOf, copyOf, hlHit, sourceLine, QUOTE_MAX, EDGE, HL_TYPES, sourceTag, quoteGone} from '../app/text-highlights-model.mjs';
 import {markPart, partOf, partName, memoPart, partGoneLine, partGone, PART_BODY, HL_PARTS, draftOf} from '../app/text-highlights-model.mjs';
 const WS = '21000000-0000-4000-8000-000000000001', ID = '31000000-0000-4000-8000-000000000001';
 
@@ -285,4 +285,29 @@ test('MML1: 메모가 달린 형광 줄 찾기(색 막대)', () => {
   assert.equal(markOfMemo(memo('  '), marks), null);
   assert.equal(markOfMemo(null, marks), null);
   assert.equal(markOfMemo(memo('첫 문장이에요.'), null), null);
+});
+
+test('요청 5504번: 글자로만 그리던 칸의 옛 밑줄·댓글은 서식 칸의 같은 글로 옮겨 간다', () => {
+  const was = '앞 문단.- 같은 말\n- 둘째\n- 셋째\n- 같은 말[사진]끝 문단 **굵게**.', text = '앞 문단.같은 말둘째셋째같은 말끝 문단 굵게.';
+  const full = () => ({text, was: {text: was}}), cut = (h, f = full()) => { const r = locate(f, h); return r && text.slice(r.start, r.end); };
+  assert.equal(cut({quote: '둘째\n- 셋째'}), '둘째셋째');
+  assert.equal(cut({quote: '같은 말\n\n[사진]\n\n끝 문단'}), '같은 말끝 문단');
+  assert.equal(cut({quote: '문단 **굵게**.'}), '문단 굵게.');
+  // 같은 말이 여럿이면 옛 칸에서 그은 그 자리.
+  assert.equal(locate(full(), {quote: '같은 말', quote_prefix: '- 둘째\n- 셋째\n- ', quote_suffix: '[사진]끝 문단'}).start, text.lastIndexOf('같은 말'));
+  // 지금 칸에서 그은 밑줄(앞뒤 글이 다 맞음)은 지금 칸 그대로.
+  assert.equal(locate(full(), {quote: '같은 말', quote_prefix: '셋째', quote_suffix: '끝 문단'}).start, text.lastIndexOf('같은 말'));
+  // 글자가 남지 않은 것·어디에도 없는 것은 그리지 않는다.
+  assert.equal(locate(full(), {quote: '[사진]'}), null);
+  assert.equal(locate(full(), {quote: '없는 글'}), null);
+  assert.equal(spotOf(full(), {quote: '둘째\n- 셋째'}).exact, true);
+  assert.deepEqual(memoSpots(full(), [{id: 'm', quote: '- 둘째', body: '댓글'}]).map(m => text.slice(m.start, m.end)), ['둘째']);
+  // 옛 글자를 모르면 전과 같다.
+  assert.equal(locate(text, {quote: '둘째\n- 셋째'}), null);
+});
+
+test('요청 5504번: 두 글 견주기는 빠진 글자만 빼고 차례를 지키며, 너무 다르면 그만둔다', () => {
+  assert.deepEqual([...lineUp('-가-나[사진]다', '가나다')], [-1, 0, -1, 1, -1, -1, -1, -1, 2]);
+  assert.deepEqual([...lineUp('', '가')], []);
+  assert.equal(lineUp('가'.repeat(LINE_UP_MAX), '나'.repeat(LINE_UP_MAX)), null);
 });

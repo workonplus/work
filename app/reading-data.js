@@ -3,7 +3,7 @@
 // - 원문 받아 오기(News에서 온 줄은 News 쪽 본문이 있으면 그것 먼저 — S68-32): 기존 Edge note-import(노트 '주소로 가져오기'와 같은 입구, 읽기 전용·로그인 owner만·내부 주소 차단·크기/시간/리다이렉트/robots 검사)에
 //   주소 하나만 보낸다. 답의 글자 블록을 글자로만 원문 사본 칸에 넣는다(HTML 없음). AI·발송·공유로 잇지 않는다.
 // - 한 번에 하나씩 차례로 받는다(같은 줄은 한 번). 바뀌면 'kptu:reading-changed'. 기기에 아무것도 저장하지 않는다(메모리뿐).
-import {LIST_COLS, NOTE_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle} from './reading-model.mjs';
+import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle} from './reading-model.mjs';
 import {requestFailReason} from './note-import-model.mjs';
 import {openOnScreen} from './source-open.js';
 
@@ -29,7 +29,7 @@ let noteCol = null;
 export const noteColumn = () => noteCol;
 const colMissing = (e, col) => new RegExp(`(^|\\D)400(\\D|$)|42703|PGRST204|PGRST200|${col}`).test(`${e?.status || ''} ${e?.code || ''} ${e?.message || ''}`);
 const listCols = () => LIST_COLS + (folderCol !== false ? ',folder_id' : '') + (noteCol !== false ? ',' + NOTE_COLS : '');
-const itemCols = () => LIST_COLS + (noteCol === true ? ',' + NOTE_COLS : '');
+const itemCols = (note = NOTE_COLS) => LIST_COLS + (noteCol === true ? ',' + note : '');
 export async function listItems() {
   const w = ws();
   if (!w) return [];
@@ -48,9 +48,10 @@ export async function listItems() {
     }
   }
 }
-export async function getItem(id) {
+// whole: 글을 여는 때 — 직접 쓴 글이면 노트의 서식 본문·첨부까지 같은 요청 한 번으로(요청 5504번).
+export async function getItem(id, {whole = false} = {}) {
   if (!isId(id) || !ws()) return null;
-  return first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols()},body&limit=1`));
+  return first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols(whole ? NOTE_FULL_COLS : NOTE_COLS)},body&limit=1`));
 }
 async function byUrl(url) {
   return first(await api(`${T}?workspace_id=eq.${enc(ws())}&url=eq.${enc(url)}&select=${LIST_COLS}&limit=1`));
