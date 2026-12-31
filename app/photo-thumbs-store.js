@@ -1,4 +1,4 @@
-// 작은 사진의 바깥 저장(Cloudflare, 이슈 #5560, docs/design/big-data-off-supabase.md 7~9절). photo-thumbs.js가 쓸 때만 받는다.
+// 작은 사진의 바깥 저장(Cloudflare, 이슈 5560, docs/design/big-data-off-supabase.md 7~9절). photo-thumbs.js가 쓸 때만 받는다.
 // - 넣기·지우기(syncKeys): 이름만 Edge store-copy에 알린다. 그림은 서버가 Supabase 표에서 읽어 보내므로 두 곳이 갈라지지 않는다.
 // - 받기(readKeys): Worker에 로그인 열쇠로 묻는다. 작업공간은 보내지 않는다(서버가 정함). 없거나 답이 없으면 빈칸으로 돌려주고, 부르는 쪽이 전부터 있던 길로 간다.
 export const STORE_ORIGIN = 'https://store.bokdoong.com', READ = 12, SYNC = 20, WAIT_MS = 6000, REST_MS = 300000;

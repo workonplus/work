@@ -12,7 +12,7 @@
 //   그래서 처음 열 때 요청 수는 그대로이고 다시 열 때는 요청이 없다. 언제든 지워져도 되는 사본이고 기록은 계속 서버에만 있다.
 //   ver(판)를 준 그림만 둔다: 시트 그림은 내용 지문, 첨부는 NOTE_VER(내용이 바뀌면 파일 id가 바뀜). 판을 모르는 그림은 늘 서버에 묻는다.
 import './od-thumb-cache.js';
-// 바깥 저장(이슈 #5560, docs/design/big-data-off-supabase.md 8·9절). mirror = 넣고 지울 때 바깥 저장도 같게(뒤에서, 실패해도 화면은 그대로). read = 받을 때 바깥 저장부터.
+// 바깥 저장(이슈 5560, docs/design/big-data-off-supabase.md 8·9절). mirror = 넣고 지울 때 바깥 저장도 같게(뒤에서, 실패해도 화면은 그대로). read = 받을 때 바깥 저장부터.
 // read는 대조(store-copy check)가 이틀 깨끗한 뒤에 켠다. 되돌리기 = 다시 false.
 export const STORE = {mirror: true, read: false};
 const store = () => import('./photo-thumbs-store.js');
