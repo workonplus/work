@@ -264,14 +264,16 @@
 .ed-input .ed-table-grip:hover{opacity:1;border-color:var(--kptu-primary)}
 /* 표 테두리를 누르면 표 전체가 골라진다: 테두리 위에서 손 모양 + 옅은 테두리 */
 .ed-input .ed-table-wrap.is-edge,.ed-input .ed-table-wrap.is-edge *{cursor:pointer}
-.ed-input .ed-table-wrap.is-edge table{outline:2px solid var(--kptu-primary-soft);outline-offset:1px}
-/* 표 크기 끌기(ED-표크기끌기): 표 오른쪽 아래 모서리의 작은 손잡이. 마우스로 끌면 표 전체가 같은 비율로 커지고 작아진다(끄는 동안 테두리가 따라옴). 손가락 끌기는 없어 터치 화면에서는 감춘다 */
+/* 표 테두리 표시(표 고르기·크기 끌기)는 표 안쪽에 그린다: 표 칸(.ed-table-wrap)은 가로로 미는 칸(overflow-x)이라 표 밖에 그린 선은 아래·오른쪽이 잘린다. */
+.ed-input .ed-table-wrap:is(.is-edge,.is-resizing) table{position:relative}
+.ed-input .ed-table-wrap:is(.is-edge,.is-resizing) table::after{content:"";position:absolute;inset:0;border:2px solid var(--kptu-primary-soft);pointer-events:none}
+/* 표 크기 끌기(ED-표크기끌기): 표 오른쪽 아래 모서리의 작은 손잡이. 마우스로 좌우로 끌면 칸 폭이, 위아래로 끌면 줄 높이가 같은 비율로 커지고 작아진다(끄는 동안 테두리가 따라옴). 손가락 끌기는 없어 터치 화면에서는 감춘다 */
 .ed-input .ed-table-box{position:relative;width:max-content;max-width:100%}
 .ed-input .ed-table-resize{position:absolute;right:0;bottom:0;width:10px;height:10px;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:2px;background:var(--kptu-surface);cursor:nwse-resize;opacity:0;touch-action:none}
 .ed-input .ed-table-wrap:hover .ed-table-resize,.ed-input .ed-table-wrap:focus-within .ed-table-resize,.ed-input .ed-table-wrap.is-resizing .ed-table-resize{opacity:.7}
 .ed-input .ed-table-resize:hover,.ed-input .ed-table-wrap.is-resizing .ed-table-resize{opacity:1;border-color:var(--kptu-primary)}
 .ed-input .ed-table-wrap.is-resizing,.ed-input .ed-table-wrap.is-resizing *{cursor:nwse-resize;user-select:none}
-.ed-input .ed-table-wrap.is-resizing table{outline:2px solid var(--kptu-primary);outline-offset:1px}
+.ed-input .ed-table-wrap.is-resizing table::after{border-color:var(--kptu-primary)}
 @media (pointer:coarse){.ed-input .ed-table-resize{display:none}}
 .ed-input .ed-table-wrap:has(.selectedCell) .ed-table-grip{opacity:1;background:var(--kptu-primary-soft);border-color:var(--kptu-primary)}
 /* 표·구분선·사진 앞뒤에 칠 수 있는 자리(gapcursor): 깜박이는 가로선 */

@@ -48,6 +48,7 @@
 // 한글 IME: nothing here changes the document while a composition is running. A button pressed during one lets the press blur
 // the box first (that ends the composition), then runs and puts focus back.
 import {mountBlocks, gripIcon, phoneTouchMedia} from './ed-blocks.js';
+import {mountTableSize, MIN_COL} from './ed-table-size.js';
 import {mountFormatPop} from './ed-format-pop.js';
 import {FORMAT_SHORTCUTS} from './ed-format-model.mjs';
 import {blockIcon} from './ed-icons.js';
@@ -59,7 +60,7 @@ import {mountNoteLink} from './ed-note-link.js';
 import {visibleRoom} from './anchored-popup.js';
 import {noteLinkHref} from './note-link-model.mjs';
 import {TEXT_STYLES, DEFAULT_BODY, BODY_STYLES, TEXT_COLORS, HIGHLIGHTS, LIMITS, PHOTO_ROW_MAX, PHOTO_TILE_MIN, PHOTO_TILE_MAX, PHOTO_STACK_LINES, leadShape, stackLines, fitRowWidths, fileSizeText, cleanDoc, emptyDoc, safeHref, nextCircled, CHECK_MARKER,
-  circled, PHOTO_W_MIN, PHOTO_W_MAX, PHOTO_WHOLE_MIN, PHOTO_WHOLE_MAX, widthsOfRow, tableLayout, scaleWidths, stepWidths, evenWidths, BULLET_MARKERS, ORDER_MARKERS, autoMarker, bulletGlyph, orderedLabel, COLS_SPLIT_MIN, COLS_SPLIT_MAX, COLS_SPLIT_DEFAULT,
+  circled, PHOTO_W_MIN, PHOTO_W_MAX, PHOTO_WHOLE_MIN, PHOTO_WHOLE_MAX, stepWidths, evenWidths, rowHeightOf, BULLET_MARKERS, ORDER_MARKERS, autoMarker, bulletGlyph, orderedLabel, COLS_SPLIT_MIN, COLS_SPLIT_MAX, COLS_SPLIT_DEFAULT,
   RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID, EMBED_TEXT, EMBED_KINDS, embedOf, calendarOf} from './ed-schema.mjs';
 import {calendarText} from './note-calendar-text.mjs';
 import {calendarRoom} from './note-calendar-model.mjs';
@@ -120,6 +121,10 @@ export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스
   tables.table = {...tables.table, attrs: {wide: {default: null}, indent: {default: 0}},
     parseDOM: [{tag: 'table', getAttrs: el => ({indent: indentOf(el)})}],
     toDOM: n => ['table', n.attrs.indent ? {class: `ed-indent-${n.attrs.indent}`} : {}, ['tbody', 0]]};
+  // 줄 높이(ED-표크기끌기): 표 모서리를 위아래로 끌어 정한 px(없으면 글 높이). 우리 표끼리만 알아보는 data 칸으로 싣는다 — 다른 곳(엑셀 등) 표의 줄 높이는 받지 않는다.
+  tables.table_row = {...tables.table_row, attrs: {height: {default: null}},
+    parseDOM: [{tag: 'tr', getAttrs: el => ({height: rowHeightOf(+el.getAttribute('data-ed-height'))})}],
+    toDOM: n => ['tr', n.attrs.height ? {'data-ed-height': n.attrs.height, style: `height:${n.attrs.height}px`} : {}, 0]};
   return new pm.Schema({
     nodes: {
       // 좌우 칸(columns, 요청 3681)은 맨 위에만 놓이므로 'top' 묶음: 칸·인용·목록·표 칸 안(block+)에는 들어가지 않는다.
@@ -783,198 +788,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       return tr;
     },
   });
-  // Column widths: before a column edge drag starts, every column gets its shown width (so nothing jumps), and when it
-  // ends, a table wider than the text is scaled down to fit (the saved widths are what every reader shows, as shares).
-  const textWidth = () => {
-    const cs = getComputedStyle(view.dom);
-    return Math.max(120, view.dom.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
-  };
-  // The table around pos (or right after it) in a state or a document.
-  const tableAt = (stOrDoc, pos) => {
-    const d0 = stOrDoc.doc || stOrDoc, $p = d0.resolve(pos);
-    for (let d = $p.depth; d > 0; d--) if ($p.node(d).type === N.table) return {node: $p.node(d), pos: $p.before(d), start: $p.start(d)};
-    const after = d0.nodeAt(pos);
-    return after && after.type === N.table ? {node: after, pos, start: pos + 1} : null;
-  };
-  function shownWidths(t) {
-    const dom = view.nodeDOM(t.pos);
-    const tableEl = dom && (dom.tagName === 'TABLE' ? dom : dom.querySelector?.('table'));
-    const row = tableEl?.querySelector('tr');
-    const out = [];
-    if (!row) return out;
-    for (const cell of row.children) { const span = +cell.getAttribute('colspan') || 1; for (let i = 0; i < span; i++) out.push(Math.round(cell.getBoundingClientRect().width / span)); }
-    return out;
-  }
-  // Sets the columns' widths (px, one per column) on every cell of the table at t.
-  function setWidths(tr, t, widths) {
-    const map = pm.TableMap.get(t.node), seen = new Set();
-    for (let i = 0; i < map.map.length; i++) {
-      const pos = map.map[i];
-      if (seen.has(pos)) continue;
-      seen.add(pos);
-      const cell = t.node.nodeAt(pos), rect = map.findCell(pos);
-      const colwidth = [];
-      for (let c = rect.left; c < rect.right; c++) colwidth.push(Math.max(0, Math.min(LIMITS.colWidth, Math.round(widths[c] || 0))));
-      if (JSON.stringify(cell.attrs.colwidth) !== JSON.stringify(colwidth)) tr.setNodeMarkup(t.start + pos, null, {...cell.attrs, colwidth});
-    }
-    return tr;
-  }
-  const widthsOf = t => { const first = t.node.firstChild; const cells = []; first.forEach(c => cells.push(c.attrs)); return widthsOfRow(cells); };
-  function freezeColumns(t) {
-    const widths = widthsOf(t);
-    if (widths.length && widths.every(w => w > 0)) return false;
-    const shown = shownWidths(t);
-    if (shown.length !== widths.length) return false;
-    view.dispatch(setWidths(view.state.tr, t, widths.map((w, i) => w || shown[i])).setMeta('addToHistory', false));
-    return true;
-  }
-  function fitToText(tr, t) {
-    const widths = widthsOf(t), total = widths.reduce((a, b) => a + b, 0), room = textWidth();
-    if (!total || total <= room) return tr;
-    return setWidths(tr, t, widths.map(w => Math.max(24, Math.floor(w * room / total))));
-  }
-  // Double click on a column edge: that column as wide as its longest line (others keep their width).
-  function fitColumn(handlePos) {
-    const t = tableAt(view.state, handlePos);
-    if (!t) return;
-    freezeColumns(t);
-    const tt = tableAt(view.state, handlePos), map = pm.TableMap.get(tt.node);
-    const col = map.colCount(handlePos - tt.start) + tt.node.nodeAt(handlePos - tt.start).attrs.colspan - 1;
-    let widest = 0;
-    for (let r = 0; r < map.height; r++) {
-      const pos = map.map[r * map.width + col], dom = view.nodeDOM(tt.start + pos);
-      if (!dom) continue;
-      measure.textContent = '';
-      for (const child of dom.childNodes) measure.append(child.cloneNode(true));
-      widest = Math.max(widest, measure.getBoundingClientRect().width);
-    }
-    measure.textContent = '';
-    const widths = widthsOf(tt);
-    widths[col] = Math.max(40, Math.ceil(widest) + 24);
-    const tr = setWidths(view.state.tr, tt, widths);
-    view.dispatch(fitToText(tr, tableAt(tr.doc, tt.pos + 1) || tt));
-  }
-  const resizePlugin = new pm.Plugin({
-    props: {
-      handleDOMEvents: {
-        mousedown(v, event) {
-          const rs = pm.columnResizingPluginKey.getState(v.state);
-          if (!rs || rs.activeHandle < 0 || rs.dragging || event.button !== 0 || event.detail > 1) return false;
-          const t = tableAt(v.state, rs.activeHandle);
-          if (t) freezeColumns(t);
-          return false;
-        },
-        dblclick(v, event) {
-          const rs = pm.columnResizingPluginKey.getState(v.state);
-          if (!rs || rs.activeHandle < 0) return false;
-          event.preventDefault();
-          fitColumn(rs.activeHandle);
-          return true;
-        },
-      },
-    },
-    appendTransaction(trs, old, st) {
-      const ended = trs.some(tr => { const m = tr.getMeta(pm.columnResizingPluginKey); return m && 'setDragging' in m && m.setDragging === null; });
-      if (!ended) return null;
-      const was = pm.columnResizingPluginKey.getState(old);
-      const t = was && was.activeHandle > -1 ? tableAt(st, Math.min(was.activeHandle, st.doc.content.size)) : null;
-      if (!t) return null;
-      const tr = fitToText(st.tr, t);
-      return tr.docChanged ? tr : null;
-    },
-  });
-  // ED-표크기끌기: a small handle at the table's bottom right corner. Dragging it with the mouse scales every column by the
-  // same factor (shares stay; the table is as wide as the columns' sum, never wider than the text, never under MIN_COL per
-  // column), the border follows while dragging, and letting go saves the new colwidths (one undo step). The saved size is
-  // the cells' colwidth, which every reader already draws, so nothing else changes. Fingers do not drag it (see the report).
-  const MIN_COL = 32;
-  function paintWidths(tv, widths) {
-    const lay = tableLayout(widths);
-    [...tv.colgroup.children].forEach((col, i) => { col.style.width = lay ? lay.cols[i] : ''; });
-    tv.table.style.width = lay ? `${lay.width}px` : '';
-  }
-  function startTableResize(tv, event) {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return;
-    event.preventDefault(); event.stopPropagation();
-    let t = tableAt(view.state, view.posAtDOM(tv.contentDOM, 0));
-    if (!t) return;
-    freezeColumns(t);
-    t = tableAt(view.state, view.posAtDOM(tv.contentDOM, 0));
-    const start = widthsOf(t), startTotal = start.reduce((a, b) => a + b, 0), startX = event.clientX;
-    if (!start.length || !startTotal) return;
-    const room = Math.max(textWidth(), startTotal);
-    let latest = {widths: start, total: startTotal};
-    tv.dom.classList.add('is-resizing');
-    tv.resizer.setPointerCapture?.(event.pointerId);
-    const move = e => {
-      latest = scaleWidths(start, startTotal + (e.clientX - startX), {min: MIN_COL, max: room});
-      paintWidths(tv, latest.widths);
-    };
-    const finish = save => {
-      tv.resizer.removeEventListener('pointermove', move);
-      tv.resizer.removeEventListener('pointerup', up);
-      tv.resizer.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('keydown', esc, true);
-      tv.dom.classList.remove('is-resizing');
-      try { tv.resizer.releasePointerCapture?.(event.pointerId); } catch { /* already released */ }
-      const now = tableAt(view.state, view.posAtDOM(tv.contentDOM, 0));
-      if (save && now && latest.widths.join() !== start.join()) { view.dispatch(setWidths(view.state.tr, now, latest.widths)); say('표 크기를 바꿨어요.'); }
-      else tv.layout();
-    };
-    const up = () => finish(true), cancel = () => finish(false);
-    const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } };
-    tv.resizer.addEventListener('pointermove', move);
-    tv.resizer.addEventListener('pointerup', up);
-    tv.resizer.addEventListener('pointercancel', cancel);
-    window.addEventListener('keydown', esc, true);
-  }
-
-  // The table as drawn in the editor: the same layout readers use (ed-render.mjs, ed-schema.mjs tableLayout), plus a small
-  // grip at its top left corner that selects the whole table and a handle at its bottom right corner that resizes it.
-  const touchPhone = phoneTouchMedia(), tableViews = new Set();
-  const syncTableGrips = () => { for (const t of tableViews) t.syncGrip(); };
-  touchPhone?.addEventListener?.('change', syncTableGrips);
-  class TableView {
-    constructor(node) {
-      this.node = node;
-      this.dom = document.createElement('div'); this.dom.className = 'tableWrapper ed-table-wrap';
-      this.grip = document.createElement('span'); this.grip.className = 'ed-table-grip'; this.grip.contentEditable = 'false';
-      this.grip.setAttribute('aria-hidden', 'true'); this.grip.title = '표 전체 선택';
-      this.box = document.createElement('div'); this.box.className = 'ed-table-box';
-      this.resizer = document.createElement('span'); this.resizer.className = 'ed-table-resize'; this.resizer.contentEditable = 'false';
-      this.resizer.setAttribute('aria-hidden', 'true');
-      this.resizer.addEventListener('pointerdown', e => startTableResize(this, e));
-      this.table = document.createElement('table'); this.table.className = 'ed-table';
-      this.colgroup = this.table.appendChild(document.createElement('colgroup'));
-      this.contentDOM = this.table.appendChild(document.createElement('tbody'));
-      this.box.append(this.table, this.resizer);
-      this.dom.append(this.box);
-      tableViews.add(this); this.syncGrip();
-      this.layout();
-    }
-    // NOTE-블록꾹눌러잡기(S71-66 ④): a phone (finger, ≤760px) has no corner grip — too small for a finger. There a table is chosen with
-    // [표 선택] in the table row, and held by its outer edge for its block menu (notes). Not a hidden grip: it is not in the table at all.
-    syncGrip() {
-      if (touchPhone?.matches) this.grip.remove();
-      else if (!this.grip.isConnected) this.dom.prepend(this.grip);
-    }
-    destroy() { tableViews.delete(this); }
-    layout() {
-      const cells = []; this.node.firstChild?.forEach(c => cells.push(c.attrs));
-      const widths = widthsOfRow(cells), lay = tableLayout(widths);
-      while (this.colgroup.childElementCount > widths.length) this.colgroup.lastChild.remove();
-      while (this.colgroup.childElementCount < widths.length) this.colgroup.append(document.createElement('col'));
-      [...this.colgroup.children].forEach((col, i) => { col.style.width = lay ? lay.cols[i] : ''; });
-      this.dom.classList.toggle('ed-wide', this.node.attrs.wide === true);
-      for (let i = 1; i <= LIMITS.indent; i++) this.dom.classList.toggle(`ed-indent-${i}`, this.node.attrs.indent === i);
-      this.table.classList.toggle('ed-fixed', !!lay);
-      this.table.style.minWidth = '';
-      this.table.style.width = lay ? `${lay.width}px` : '';
-    }
-    update(node) { if (node.type !== this.node.type) return false; this.node = node; this.layout(); return true; }
-    ignoreMutation(record) { return (record.type === 'childList' && record.target === this.dom) || record.type === 'attributes' && (record.target === this.dom || record.target === this.box || record.target === this.table || this.colgroup.contains(record.target) || this.resizer.contains(record.target)) || this.grip.contains(record.target) || this.resizer.contains(record.target); }
-    stopEvent(event) { return this.grip.contains(event.target) || this.resizer.contains(event.target); }
-  }
+  // ED-표크기끌기: a table's size (column widths, row heights), its corner handle and its drawing live in ed-table-size.js.
+  const touchPhone = phoneTouchMedia();
+  const tableSize = mountTableSize({pm, N, view: () => view, measure, touchPhone, say: text => say(text)});
+  const {textWidth, tableAt, setWidths, widthsOf, freezeColumns, addRow, resizePlugin, TableView, RowView} = tableSize;
 
   // ── keys ──
   const paragraphAttrs = node => node.type === N.paragraph ? {type: N.paragraph, attrs: {style: node.attrs.style, align: node.attrs.align, indent: node.attrs.indent}} : null;
@@ -986,7 +803,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (!pm.isInTable(state)) return false;
     if (pm.goToNextCell(1)(state, dispatch)) return true;
     if (!dispatch) return true;
-    pm.addRowAfter(state, tr => {
+    addRow(1)(state, tr => {
       const next = state.apply(tr);
       const rect = pm.selectedRect(next), cellPos = rect.tableStart + rect.map.map[(rect.bottom) * rect.map.width];
       tr.setSelection(pm.TextSelection.near(tr.doc.resolve(cellPos + 1))).scrollIntoView();
@@ -1231,7 +1048,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   let built = false;
   const view = new pm.EditorView(box, {
     state,
-    nodeViews: {columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), record_embed: (node, v, getPos) => embedView(node, getPos), calendar: (node, v, getPos) => calendarView(node, getPos), toggle: (node, v, getPos) => toggleView(node, v, getPos),
+    nodeViews: {table_row: node => new RowView(node), columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), record_embed: (node, v, getPos) => embedView(node, getPos), calendar: (node, v, getPos) => calendarView(node, getPos), toggle: (node, v, getPos) => toggleView(node, v, getPos),
       record_line: (node, v, getPos) => recordLineView(node, v, getPos), date_line: (node, v, getPos) => recordLineView(node, v, getPos), record_body: node => recordView(node)},
     attributes: {class: 'ed-doc ed-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'false',
       ...(placeholder ? {'data-placeholder': placeholder} : {})},
@@ -1824,7 +1641,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       view.dispatch(setWidths(st.tr, t, widthsOf(t).map(() => 0)));
       return;
     }
-    const cmds = {rowBefore: pm.addRowBefore, rowAfter: pm.addRowAfter, colBefore: pm.addColumnBefore, colAfter: pm.addColumnAfter,
+    const cmds = {rowBefore: addRow(-1), rowAfter: addRow(1), colBefore: pm.addColumnBefore, colAfter: pm.addColumnAfter,
       rowDel: pm.deleteRow, colDel: pm.deleteColumn, merge: pm.mergeCells, split: pm.splitCell, tableDel: pm.deleteTable};
     if (cmds[key] && !cmds[key](st, view.dispatch) && (key === 'merge' || key === 'split'))
       say(key === 'merge' ? '합칠 칸을 끌어서 둘 이상 선택해 주세요.' : '나눌 수 있는 합친 칸이 아니에요.');
@@ -4089,7 +3906,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       window.visualViewport?.removeEventListener('scroll', followPop);
       window.removeEventListener('mouseup', release, true);
       stopUploads(); stopLocalWatch(); for (const local of localPhotos.keys()) { try { URL.revokeObjectURL(local); } catch { /* nothing to release */ } } localPhotos.clear(); upRows.destroy(); for (const url of upPreview.values()) URL.revokeObjectURL(url); upPreview.clear();
-      endPosMode(); lineGone = true; touchPhone?.removeEventListener?.('change', syncTableGrips); lineGrip?.destroy(); blockPart?.destroy(); noteLinkPart?.destroy(); gtaskPart?.destroy();
+      endPosMode(); lineGone = true; tableSize.destroy(); lineGrip?.destroy(); blockPart?.destroy(); noteLinkPart?.destroy(); gtaskPart?.destroy();
       view.destroy();
       if (leadAt?.parent?.isConnected) leadAt.parent.insertBefore(lead, leadAt.next?.parentNode === leadAt.parent ? leadAt.next : null);
       root.remove();

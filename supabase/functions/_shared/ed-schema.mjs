@@ -113,7 +113,7 @@ export function fileHref(src) {
   return typeof src === 'string' && FILE_SRC.test(src) ? 'https://drive.google.com/file/d/' + src.slice(6) + '/view' : '';
 }
 // colWidth: one table column's width in px (dragging a column edge; the table's width is the sum of its columns).
-export const LIMITS = {depth:24, nodes:20000, text:200000, alt:200, href:2000, tableCols:20, indent:8, colWidth:2000};
+export const LIMITS = {depth:24, nodes:20000, text:200000, alt:200, href:2000, tableCols:20, indent:8, colWidth:2000, rowHeight:2000};
 
 const LINK_PROTOCOLS = {'http:':1, 'https:':1, 'mailto:':1};
 export function safeHref(value) {
@@ -414,6 +414,8 @@ function attrsOf(type, a) {
     if (intIn(a.size, 1, FILE_SIZE_MAX, 0)) file.size = a.size;
     return file;
   }
+  // 표 줄 높이(ED-표크기끌기): 끌어 정한 px. 없거나 이상한 값이면 버린다(= 글 높이, 예전 표와 같음).
+  if (type === 'table_row') { var rh = rowHeightOf(a.height); return rh ? {height:rh} : null; }
   if (type === 'table_cell' || type === 'table_header') {
     var cell = {colspan:intIn(a.colspan, 1, LIMITS.tableCols, 1), rowspan:intIn(a.rowspan, 1, 500, 1)};
     var cw = colWidthOf(a.colwidth, cell.colspan); if (cw) cell.colwidth = cw;
@@ -421,6 +423,10 @@ function attrsOf(type, a) {
   }
   return null;
 }
+
+// A table row's saved height (px), or null when it is not a whole number in 1..LIMITS.rowHeight. Readers and the editor put it on
+// the <tr> as `height`, which a table row takes as its least height: letters that need more room make the row taller, never cut.
+export function rowHeightOf(value) { return intIn(value, 1, LIMITS.rowHeight, 0) || null; }
 
 // A cell's column widths (px, one per spanned column; 0 = not set), or null when none is set or the shape is wrong.
 function colWidthOf(list, colspan) {

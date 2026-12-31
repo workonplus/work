@@ -267,7 +267,8 @@ function block(n) {
         table.appendChild(group);
       }
       for (var r = 0; r < (n.content || []).length; r++) {
-        var row = make('tr'), cells = n.content[r].content || [];
+        var row = make('tr'), cells = n.content[r].content || [], rowH = (n.content[r].attrs || {}).height;
+        if (rowH) row.style.height = rowH + 'px';
         for (var c = 0; c < cells.length; c++) {
           var cell = blocks(make(cells[c].type === 'table_header' ? 'th' : 'td'), cells[c].content);
           var ca = cells[c].attrs || {};
