@@ -3,6 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { openNoteRowMenu } from './helpers/note-row-menu.mjs';
 import { closeNote } from './helpers/note-close.mjs';
+import { laidOutBox } from './helpers/laid-out.mjs';
 
 // NOTE-즐겨찾기(요청 5544번): 노트 탭을 열면 여러 폴더에서 즐겨찾기한 노트가 맨 먼저 보인다(최근은 눌러서). 고정은 폴더 안 맨 위 그대로.
 // 저장은 노트 metadata.favorite_at 하나. 노트·폴더 이름은 지어낸 것.
@@ -85,7 +86,7 @@ for (const width of SIZES) test(`첫 화면 ${width}: 즐겨찾기가 먼저(새
 for (const width of SIZES) test(`켜고 끄기 ${width}: 바로 반영, 고정·폴더는 그대로, 줄 높이 그대로, 거절이면 제자리`, async ({ page }) => {
   const f = await fixture(page, width);
   await press(width, tab(page, width, 'recent'));
-  const line = page.locator(`${box(width)} [data-nx-note="n1"]`), high = (await line.boundingBox()).height;
+  const line = page.locator(`${box(width)} [data-nx-note="n1"]`), high = (await laidOutBox(line)).height;
   f.gate.slow = 700;
   await openNoteRowMenu(page, 'n1', { root: box(width), width });
   await expect(inMenu(page)).toHaveText('즐겨찾기');
@@ -94,7 +95,7 @@ for (const width of SIZES) test(`켜고 끄기 ${width}: 바로 반영, 고정·
   await inMenu(page).click();
   await expect(line.locator('[data-note-favorited]')).toBeVisible({ timeout: 500 });
   expect(f.writes).toEqual([]); // 서버보다 먼저
-  expect((await line.boundingBox()).height).toBe(high);
+  expect((await laidOutBox(line)).height).toBe(high);
   // 보내는 중에 고정까지 눌러도 둘 다 남는다.
   await openNoteRowMenu(page, 'n1', { root: box(width), width });
   await page.locator('#noteDocMenu [data-note-pin]').click();

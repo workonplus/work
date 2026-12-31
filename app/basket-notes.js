@@ -13,12 +13,11 @@ import { headCellHtml, nextSort, bindHeadSort, cleanSort, naturalCompare, arrowO
 import { NOTE_LIST_SORT_KEYS, NOTE_COLS } from './view-prefs.js';
 // FOLDER-나무새기준(S51-12): 폴더 나무 줄·상자는 파일·사진·자료실과 같은 공용 부품, 두 손가락은 줄 크기(folder-pinch.js).
 import { ftExplorePress, ftBindTreeArrows, ftKeepPlace } from './folder-tree-press.mjs';
-import { ftFolderRowHtml, ftMoreRowHtml, ftBoxHtml, ftFocusHtml, ftFocusCount, ftEmptyRowHtml, ftCaretHtml, ftTogHtml, FT_PREVIEW } from './folder-tree-ui.mjs';
+import { ftFolderRowHtml, ftMoreRowHtml, ftBoxHtml, ftFocusHtml, ftFocusCount, ftEmptyRowHtml, ftTogHtml, FT_PREVIEW } from './folder-tree-ui.mjs';
 import { riseFromRow, sinkToRow, topOf } from './folder-focus-motion.js';
-import { recentFolded, toggleRecentFolded } from './recent-fold.js';
 import { fillGestureArea, settleGestureAreas } from './gesture-fill.js';
 import { bindEdgeBack } from './edge-back-swipe.js';
-import { MORE_LABEL, chevHtml } from './fold-chevron.mjs';
+import { chevHtml } from './fold-chevron.mjs';
 import { bindFolderPinch } from './folder-pinch.js';
 import { formatSeoulTime, seoulDateKey } from './meeting-time.js';
 import { dateShortLabel } from './date-field.js';
@@ -30,7 +29,7 @@ import { dateShortLabel } from './date-field.js';
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
 import { createNoteBodies, readTitleBodies, TITLE_BODIES, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
-import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
+import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNoteFolderRef, setNoteParent, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
@@ -45,7 +44,7 @@ import { appMenuPoint } from './row-menu.js';
 import { folderIconHtml, colorChoiceHtml, colorFromButton } from './folder-look.js';
 import { colorOf, sortNotesManual, placeAt, stepPlan, noteOrderOf, isSamePlace, NOTE_SORT_NAMES, isNoteSort, folderDropPlan } from './folder-look-model.mjs';
 import { blankRootAt } from './drop-open-folder.mjs'; // STD-빈곳놓기(S71-45)
-import { noteFolderId, noteFolderIdLegacy, foldersFromNames, noteLineTitle, noteLineDate, treeRows, paneRows, paneHead, folderPath, canMoveFolder, noteFolderErrorText, OUTSIDE, OUTSIDE_NAME, RECENT, RECENT_NAME, recentRows, FAVORITE, FAVORITE_NAME, FAVORITE_PREVIEW, favoriteRows } from './note-tree.mjs';
+import { noteFolderId, noteFolderIdLegacy, foldersFromNames, noteLineTitle, noteLineDate, treeRows, paneRows, paneHead, folderPath, canMoveFolder, noteFolderErrorText, OUTSIDE, OUTSIDE_NAME, RECENT_NAME, recentRows, FAVORITE, FAVORITE_NAME, favoriteRows } from './note-tree.mjs';
 import { createNoteHome, createNoteMarks, favoriteMarkHtml, favoriteEmptyHtml, favoriteMenuItem } from './note-favorites.js'; // NOTE-즐겨찾기(요청 5544번): 첫 화면 즐겨찾기 | 최근, 고정·즐겨찾기 켜고 끄기
 import { groupReportRows, reportGroupCountText, reportAlsoText, reportNoteInfo, isReportRecord, REPORT_GROUPS, reportGroupWhy } from './report-group-model.mjs';
 import { readReportGroups, setReportGroup, askReportGroupAi } from './report-group-data.js';
@@ -251,14 +250,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 서버가 아직 이 칸을 모르면(DB 적용 전, 400) 이번 접속만 기억한다(openRefused — 알림 없음, 기기 저장 없음).
   let openSeeded = false, openSent = '', openRefused = false;
   window.addEventListener('kptu:view-prefs-rejected', e => { if ((e.detail?.paths || []).includes('note_open')) openRefused = true; });
-  // FOLDER-나무새기준(S51-12): 폰 나무에서 'n개 더 보기'를 누른 폴더(OUTSIDE 포함), '최근' 상자 [더보기], 그 폴더만 보기로 가기 전 화면 위치(돌아올 때 그대로).
+  // FOLDER-나무새기준(S51-12): 폰 나무에서 'n개 더 보기'를 누른 폴더(OUTSIDE 포함), 그 폴더만 보기로 가기 전 화면 위치(돌아올 때 그대로).
   // 모두 이번 접속 화면 메모리만(기기에 저장하지 않음).
-  let moreSet = new Set(), recentAll = false, treeScroll = null, favAll = false, favShut = false; // fav*: 폰 즐겨찾기 상자 [더보기]·접기(이번 접속만 — 새로 열면 늘 펼친 채)
+  let moreSet = new Set(), treeScroll = null;
   // NTK1 영역 폴더 안 종류 묶음: 보고 id → 종류 줄(app_meetings, 노트와 같이 읽음). 접은 묶음은 폴더마다 이번 접속 메모리(moreSet과 같은 규칙, 저장 없음).
   let reportMeetings = new Map(), reportReady = false;
   const rgClosed = new Map();
   const rgClosedOf = id => rgClosed.get(id) || new Set();
-  const RECENT_MORE = 15;
   // [태그] 보기에서 고른 태그(key), [메모] 보기에서 고른 출처 묶음('' = 전체). 화면 메모리만. 메모 목록은 memo-store.js.
   let tagSel = [], tagTouched = false, memoGroup = '', hlGroup = '';
   // NOTE-달력보기: [달력] 보기에서 보는 달·고른 날(''= 오늘 또는 이 달 마지막 노트 날). 화면 메모리만.
@@ -888,32 +886,15 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 정렬 값의 주인은 ⋯ 메뉴와 같은 하나(목록 = view_prefs.note_list_sort, 폴더 = note_sort). 이 줄은 값을 보여 주고 같은 setter로 고를 뿐 따로 저장하지 않는다.
   const PH_SORT_NAMES = {title:'제목 순', folder:'폴더 순', changed:'수정한 날 순', created:'노트 날짜 순', clip:'첨부 순', memo:'댓글 순', chars:'글자 수 순'};
   const phoneSortName = key => key === 'manual' ? NOTE_SORT_NAMES.manual : PH_SORT_NAMES[key] || PH_SORT_NAMES.changed;
-  // NOTE-최근5개 → 나무새기준 ① → NOTE-머리한줄: 폰 '최근' 상자(자료실 '최근 올린 파일'과 같은 상자, [더보기]면 15개). 상자 머리 줄은 없다 —
-  // 접기·펼치기 '최근 ⌄'는 노트 머리 줄 왼쪽(같은 data-nx-recent-fold, 서버 view_prefs.recent_folded, recent-fold.js). 상자가 있으면 true.
-  function paintPhoneRecent(recentBox, m) {
-    if (!m && home.now() === FAVORITE) return paintPhoneFavorites(recentBox);
-    const recent = !m && home.now() ? recentRows({folders, notes:listed(), folderOf, count:recentAll ? RECENT_MORE : undefined}) : [];
-    const shut = recentFolded('notes');
-    recentBox.hidden = !recent.length || shut; recentBox.setAttribute('aria-label', '최근 노트');
-    const moreBtn = notes.length > recent.length || recentAll ? `<div class="nx-recent-foot"><button type="button" class="ft-btn ft-box-more" data-nx-recent-more aria-expanded="${recentAll}">${recentAll ? '접기' : MORE_LABEL}</button></div>` : '';
-    recentBox.innerHTML = recent.length && !shut ? ftBoxHtml({body:recent.map(r => rowHtml(r)).join('') + moreBtn, label:'최근 노트'}) : '';
-    return recent.length > 0 || !m && !home.now() && home.tabs().length > 0; // 폴더가 없어도 즐겨찾기한 노트가 있으면 머리에 [즐겨찾기]
-  }
-  // NOTE-즐겨찾기: 같은 자리·같은 상자. 하나도 없으면(칸을 눌러 온 때) 넣는 법 한 줄.
-  function paintPhoneFavorites(box) {
-    const all = homeRowsAll(), rows = favAll ? all : all.slice(0, FAVORITE_PREVIEW);
-    box.hidden = favShut; box.setAttribute('aria-label', '즐겨찾기 노트');
-    const more = all.length > FAVORITE_PREVIEW ? `<div class="nx-recent-foot"><button type="button" class="ft-btn ft-box-more" data-nx-favorite-more aria-expanded="${favAll}">${favAll ? '접기' : MORE_LABEL}</button></div>` : '';
-    box.innerHTML = favShut ? '' : all.length ? ftBoxHtml({body:rows.map(r => rowHtml(r)).join('') + more, label:'즐겨찾기 노트'}) : ftBoxHtml({body:favoriteEmptyHtml(), label:'즐겨찾기 노트'});
-    return true;
-  }
+  // 폰 맨 위 상자(즐겨찾기 | 최근)는 note-favorites.js paintPhone. 찾는 중·거른 [목록](m)에는 두지 않는다. 상자가 있으면 true.
+  const paintPhoneRecent = (box, m) => { if (m) { box.hidden = true; box.replaceChildren(); return false; } return home.paintPhone(box, {favorites:homeRowsAll, recent:count => recentRows({folders, notes:listed(), folderOf, count}), total:notes.length, rowHtml}); };
   // NOTE-머리한줄(docs/design/approved/notes-head-one-line.md): 같은 머리 줄 하나에 왼쪽 '최근 ⌄'(최근 상자가 있을 때 — 접기·펼치기),
   // [목록]일 때만 '· 노트 N'·'수정한 날 순 ▾'·'칸', [폴더] 첫 화면이면 오른쪽 끝 '+ 새 폴더'(옛 폴더 목록 맨 아래 줄 — 그 줄은 없앴다).
   // renderList 한 번 안에서 목록과 함께 그린다(따로 늦게 덮어쓰지 않음). 보일 것이 하나도 없으면 줄째 없다.
   function paintPhoneHead({recent = false, newFolder = false} = {}) {
     const ph = host.querySelector('[data-nl-ph]'); if (!ph) return;
     const listView = view === 'list';
-    home.paintHead(ph, {shown:recent, shut:home.now() === FAVORITE ? favShut : recentFolded('notes')});
+    home.paintHead(ph, recent);
     const count = ph.querySelector('[data-nl-ph-count]');
     count.hidden = !listView;
     count.textContent = loaded ? `노트 ${listView && listCount !== null ? listCount : notes.length}` : '노트'; // 앞의 '·'는 '최근 ⌄'이 있을 때 CSS가 붙인다. [목록]은 거른 줄 수
@@ -4587,13 +4568,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       rgClosed.set(fid, set); renderList();
       host.querySelector(`[data-nx-rgroup="${CSS.escape(g)}"][data-nx-rgroup-in="${CSS.escape(fid)}"]`)?.focus({preventScroll:true});
     }
-    else if (b.hasAttribute('data-nx-recent-more')) { recentAll = !recentAll; renderList(); }
-    else if (b.hasAttribute('data-nx-favorite-more')) { favAll = !favAll; renderList(); }
+    else if (b.hasAttribute('data-nx-recent-more')) { home.toggleMore(); renderList(); }
     // 폰 머리 줄 [즐겨찾기 | 최근]: 다른 칸이면 그 칸으로(접혀 있었으면 펼침), 지금 칸이면 접기·펼치기.
     else if (b.dataset.nlPhHome) {
-      const id = b.dataset.nlPhHome, here = home.now() === id;
-      if (id === FAVORITE) favShut = here && !favShut; else if (here || recentFolded('notes')) toggleRecentFolded('notes');
-      if (here) renderList(); else goHome(id);
+      const id = b.dataset.nlPhHome; home.press(id); renderList();
+      window.KPTURouter?.setPlace?.('basket', {folder:placeNow()}); // 상자만 바뀐다(뒤로가기 걸음 아님)
       host.querySelector(`[data-nl-ph-home="${id}"]`)?.focus({preventScroll:true});
     }
     else if (b.hasAttribute('data-nx-new-top')) void newFolder(null);
@@ -4674,7 +4653,6 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 지금 자리를 주소에 적는 이름: 들어간 폴더, 첫 화면이면 처음 값과 다르게 고른 칸(recent·favorite), 아니면 null.
   const placeNow = () => at ?? home.place();
-  function goHome(id) { home.pick(id); renderList(); window.KPTURouter?.setPlace?.('basket', {folder:placeNow()}); } // 폰: 상자만 바뀐다(뒤로가기 걸음 아님)
   // ‹ › over an entered folder enters it again; a folder no longer there (deleted) shows the first screen (the list only).
   window.KPTURouter?.pick?.on?.('basket', ({folder = null} = {}) => {
     if (!wideList.matches || selected || !loaded || view !== 'folder') return true;
@@ -4809,13 +4787,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // NOTE-즐겨찾기: 탭을 새로 열면(fresh) 첫 화면부터 — 즐겨찾기가 있으면 즐겨찾기. 뒤로가기·새로고침은 주소에 적힌 자리(없으면 처음 값) 그대로.
       // 이미 읽어 둔 목록이 있으면 다시 읽기 전에 바로 그 모양으로 그린다(옛 칸을 보였다 바꾸지 않게).
       const was = placeNow() + ':' + home.now(), atHome = home.is(folder);
-      if (!folder || atHome) { if (fresh || atHome) { at = null; folderLayer = null; treeScroll = null; } home.enter(atHome ? folder : null, fresh); if (fresh) favAll = favShut = false; folder = null; }
+      if (!folder || atHome) { if (fresh || atHome) { at = null; folderLayer = null; treeScroll = null; } home.enter(atHome ? folder : null, fresh); folder = null; }
       if (loaded && !selected && was !== placeNow() + ':' + home.now()) renderTop();
       paintViewSwitch(); /* 여는 그 자리에서 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸·주소·왼쪽 메뉴 줄로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다. 다시 들어올 때도: 읽은 목록이 전과 같으면 다시 그리지 않으므로, 여기서 맞추지 않으면 왼쪽 메뉴가 '노트' 줄에 남았다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
     // SHARE-저장하나: 폰 공유로 넣은 노트의 폴더(없으면 '폴더 없음')를 새로 읽어 보인다. 쓰던 것이 있으면 부르는 쪽(share-land.js)이 오지 않는다.
     async landed(folder) { if (busy || (selected && !close({focus:false, fromBack:true}))) return; window.KPTURouter?.setPlace?.('basket', {doc:null}); pendingFolder = folder || OUTSIDE; await refresh({back:true}); },
     close,
-    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); recentAll = favAll = favShut = false; home.reset(); treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
+    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); home.reset(); treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
     isBusy: () => busy,
     holdsLeave: () => busy && !placing, // 다른 화면으로 가는 것을 막을 일(저장·옮기기 중). 이미 저장한 새 노트를 목록에 올리는 뒷일은 막지 않는다
     isUploading: () => fileQueue.any(), // 뒤에서 노트 첨부를 올리는 중(최신화 전에 막는 데 쓴다)
