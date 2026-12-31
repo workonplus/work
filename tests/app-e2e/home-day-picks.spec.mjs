@@ -171,7 +171,7 @@ test('[빼기]: 그 제안만 사라지고 서버 표에 남아 새로고침해�
   expect(f.errors).toEqual([]);
 });
 
-test('이 칸 끄기: 칸을 그리지 않고 기록 제안을 부탁하지 않는다(suggests:false), 내 프로필 홈 칸에서 다시 켠다', async ({ page }) => {
+test('이 칸 끄기: 칸을 그리지 않고 기록 제안을 부탁하지 않는다(suggests:false), 설정 홈 칸에서 다시 켠다', async ({ page }) => {
   const f = await boot(page, 390, 844);
   const suggests = fill(page).locator('[data-journal-suggests]');
   await expect(suggests.locator('[data-journal-suggest]')).toHaveCount(2);
@@ -191,9 +191,9 @@ test('이 칸 끄기: 칸을 그리지 않고 기록 제안을 부탁하지 않�
   expect(last.done).toEqual([]);
   await expect(fill(page).locator('[data-journal-reads]')).toBeVisible();
   await expect(suggests).toBeHidden();
-  // 내 프로필 '홈 칸'에서 다시 켠다.
-  await page.evaluate(() => window.KPTURouter.go('profile'));
-  await page.locator('#psRoot [data-ps-open="home"]').click(); // S71-36: 내 프로필 첫 화면 '홈 칸 ›' → 그 장
+  // 설정 '홈 칸'에서 다시 켠다.
+  await page.evaluate(() => window.KPTURouter.go('settings'));
+  await page.locator('#settingsView [data-st-root] [data-ps-open="home"]').click(); // S71-36: 설정 첫 화면 '홈 칸 ›' → 그 장
   const sw = page.locator('#psHomeOffPanel [data-home-off-switch="suggests"]');
   await expect(sw).toBeVisible({ timeout: 15000 });
   await expect(sw).not.toBeChecked();

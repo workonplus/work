@@ -4,7 +4,7 @@ import {createMemoSlots, memoSlotHtml} from './memo-thread.js'; // S69-95: 소�
 // 메뉴가 없고 목록도 없다. 찾기·메모·밑줄·날짜 기록·주요 인물·잊지 말기의 옛 줄을 누르면 source-open.js가 그 방·날로 연다(뒤로가기 한 번 = 누른 자리).
 // 이 모듈이 #telegramView의 유일한 renderer다: ← 방 이름 [텔레그램에서 열기], ‹ 날짜 ›(그 방의 요약이 있는 앞뒤 날), 그날 요약, 그날 소식(시각·원문 n·⋯).
 // 소식 줄은 눌러 원문을 펼치고 ⋯ 메뉴(고정·복사·요약 수정·조직 연결)만 있다. 새 요약은 더 생기지 않는다. 대화 사본을 앱에 두지 않으므로 요약이 없는 날은 볼 것이 없다.
-// 방의 뉴스방·AI 방과 보낸 사람 이름 목록은 내 프로필 › 텔레그램 방·이름(tg-room-settings.js)이 맡는다.
+// 방의 뉴스방·AI 방과 보낸 사람 이름 목록은 설정 › 텔레그램 방·이름(tg-room-settings.js)이 맡는다.
 // 읽기: DB 함수 app_feed_room_day_lines + 소유자 읽기 표(feed-data.js), 규칙은 tg-day-model.mjs.
 import './enter-save.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
@@ -210,7 +210,7 @@ function rawLineHtml(l, editing, moreKey) {
   return l.tag && editing === l.who ? row + sboxHtml() : row;
 }
 
-// ---------- 원문 줄의 [이름 붙이기] (TG-발언자이름). 사람 목록 관리는 내 프로필 › 텔레그램 방·이름(tg-room-settings.js).
+// ---------- 원문 줄의 [이름 붙이기] (TG-발언자이름). 사람 목록 관리는 설정 › 텔레그램 방·이름(tg-room-settings.js).
 function sboxHtml() {
   const e = state.sedit; if (!e) return '';
   const chips = names.chips(e.excludeId);

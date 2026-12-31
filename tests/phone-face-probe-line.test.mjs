@@ -94,7 +94,7 @@ test('사진·얼굴·숫자값·이름을 받는 칸이 없고 저장하지 않
   assert.match(src, /'photo_people'/);
   // ui-words: 버린 말을 쓰지 않는다
   for (const w of ['얼굴인식', 'AI 인식', '태그', '꼬리표']) assert.ok(!src.includes(w), w);
-  const ps = readFileSync(new URL('../app/profile-settings.js', import.meta.url), 'utf8');
-  assert.match(ps, /data-ps-phone-face/);
+  const ps = readFileSync(new URL('../app/settings-view.js', import.meta.url), 'utf8');
+  assert.match(ps, /<div data-ps-phone-face><\/div>/);
   assert.match(ps, /phone-face-probe-line\.js/);
 });

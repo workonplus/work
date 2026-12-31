@@ -1,4 +1,4 @@
-// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3절, N-D5): 내 프로필 '폰 알림' 칸.
+// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3절, N-D5): 설정 '폰 알림' 칸.
 // - 웹 브라우저(1280·412): 종류 칩 다섯 개(기본 전부 켬, S62-27에서 '원장 약속'·'다음 주 준비'를 뺐다)·조용한 시간 두 칸·[시험 알림]·등록된 폰 목록. 칩·시간은 바로 내 프로필 칸(notify_prefs)에 저장.
 //   이 폰 줄은 없다(앱에서만). [시험 알림]은 phone-push test, [끊기]는 phone-push unregister(device_id).
 // - 폰 앱(412, 앱 다리 흉내): 이 폰 꺼짐 → [시험 알림]이 먼저 push:enable로 켜고(토큰) register 뒤 test. [이 폰 끊기]는 unregister(token) 뒤 push:forget.
@@ -78,12 +78,12 @@ async function boot(page, {app = false, prefs = null, devices = [], features = [
     else if (path.startsWith('/functions/')) data = {connected: false, enabled: false, tasks: [], events: [], calendars: []};
     return route.fulfill({status, contentType: 'application/json', body: JSON.stringify(data)});
   });
-  // S71-36 PROFILE-설정화면: 내 프로필 '알림 설정' 장(?view=profile&pane=push)으로 바로.
-  await openSignedIn(page, appOrigin + '/app/?view=profile&pane=push', user.email);
+  // S71-36 PROFILE-설정화면: 설정 '알림 설정' 장(?view=settings&pane=push)으로 바로.
+  await openSignedIn(page, appOrigin + '/app/?view=settings&pane=push', user.email);
   // 앱 첫 준비 대기는 공용 도우미(home-entry.mjs·files-server.mjs)와 같은 기준(20초). 이 파일만 기본 5초여서 20번 반복 검사(2병렬)에서
   // 첫 화면 준비가 늦은 한 번이 '준비 안 됨'으로 떨어졌다(#4547 spec-repeat, 칩 개수와 무관한 앱 시작 단계).
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000});
-  await expect(page.locator('#profileView [data-ps-page="push"]')).toBeVisible({timeout: 15000});
+  await expect(page.locator('#settingsView [data-ps-page="push"]')).toBeVisible({timeout: 15000});
   await expect(page.locator('#psPushPanel [data-ps-push-kind]')).toHaveCount(chips, {timeout: 15000});
   return state;
 }
@@ -97,7 +97,7 @@ for (const width of [1280, 412]) test(`웹: 종류 칩 여섯 개(노트 알림 
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {devices: [OLD]});
   const p = panel(page);
-  await expect(page.locator('#profileView [data-ps-page="push"] .sl-page-title')).toHaveText('알림 설정');
+  await expect(page.locator('#settingsView [data-ps-page="push"] .sl-page-title')).toHaveText('알림 설정');
   await expect(p.locator('label:has([data-ps-push-kind]) .sl-label')).toHaveText(['할 일 기한', '회의 요약', '수집 멈춤', '아침 묶음', '저녁 묶음', '노트 알림']);
   for (const sw of await p.locator('[data-ps-push-kind]').all()) await expect(sw).toBeChecked();
   await expect(p.locator('[data-ps-push-quiet-sum]')).toHaveText('22:00–07:00');
@@ -173,7 +173,7 @@ test.describe('폰 앱', () => {
     await expect(p.locator('[data-ps-push-devices]')).toHaveText('없음');
     const un = state.push.filter(x => x.action === 'unregister');
     expect(un).toEqual([{action: 'unregister', body: {token: TOKEN}}]);
-    expect(await page.evaluate(() => window.__pushSent.at(-1))).toBe('push:forget');
+    expect(await page.evaluate(() => window.__pushSent.filter(m => m.startsWith('push:')).at(-1))).toBe('push:forget');
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await p.screenshot({path: 'test-results/phone-push-settings-app-412.png'});
     expect(state.errors).toEqual([]);
@@ -200,12 +200,11 @@ for (const width of [1280, 412, 360, 344]) test(`할 일 기한·아침 묶음 �
 
 // S62-27(PUSH-원장약속알림빼기·JOURNAL-다음주준비삭제): '원장 약속'·'다음 주 준비'는 누구에게도 없다 → 새 계정은 '할 일 기한·회의 요약' 둘.
 // 저장된 설정에 옛 키(next_week·commitment)가 남아 있어도 오류 없이 무시하고, 다음 저장에서 빠진다.
-for (const width of [1280, 880, 760, 412]) test(`새 계정: 폰 알림 칩 넷(할 일 기한·회의 요약·아침 묶음·노트 알림), 사용 현황 칸 없음, 옛 키는 무시 (${width}px)`, async ({page}) => {
+for (const width of [1280, 880, 760, 412]) test(`새 계정: 폰 알림 칩 넷(할 일 기한·회의 요약·아침 묶음·노트 알림), 옛 키는 무시 (${width}px)`, async ({page}) => {
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {features: [], chips: 4, prefs: {kinds: {next_week: false, commitment: false, task_due: true}}, aiMonth: {ok: true, exempt: false, used_krw: 420, cap_krw: 3000, capped: false}});
   await expect(panel(page).locator('label:has([data-ps-push-kind]) .sl-label')).toHaveText(['할 일 기한', '회의 요약', '아침 묶음', '노트 알림']);
-  await expect(page.locator('#psRoot [data-ps-open="status"]:not([disabled])')).toHaveCount(0);
-  await page.locator('#profileView').screenshot({path: `docs/design/screens/s62-27/profile-new-${width}.png`});
+  await page.locator('#settingsView').screenshot({path: `docs/design/screens/s62-27/profile-new-${width}.png`});
   // 칩을 눌러도 저장 모양은 그대로(숨긴 종류의 값은 건드리지 않음), 옛 키는 빠진다.
   await kindRow(panel(page), 'task_due').click();
   await expect.poll(() => state.patches.length).toBe(1);
@@ -217,7 +216,7 @@ for (const width of [1280, 880, 412]) test(`운영자 계정: 폰 알림 칩에 
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {features: ['calls', 'telegram', 'family', 'dev_inbox'], chips: 8});
   await expect(panel(page).locator('label:has([data-ps-push-kind]) .sl-label')).toHaveText(['할 일 기한', '회의 요약', '수집 멈춤', '아침 묶음', '저녁 묶음', '노트 알림', '잊지 말기', '새 가입']);
-  await page.locator('#profileView').screenshot({path: `docs/design/screens/s62-27/profile-operator-${width}.png`});
+  await page.locator('#settingsView').screenshot({path: `docs/design/screens/s62-27/profile-operator-${width}.png`});
   expect(state.errors).toEqual([]);
 });
 test('기능 답을 못 받으면 칩 여섯 개 그대로(운영자 화면이 빠지지 않게)', async ({page}) => {

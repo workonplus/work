@@ -35,14 +35,14 @@ test('view-prefs.js가 ed_grips_off를 아는 칸으로 두고 같은 검사를 
   assert.match(src, /'ed_grips_off'[,\]]/); // 칸 목록(KEYS)에 있다 — 뒤에 칸이 더 붙어도 그대로
   assert.match(src, /case 'ed_grips_off': return gripsOffOk\(value\);/);
 });
-test('프로필 장 \'edit\'이 장 목록·주소 목록·머리글·본문에 모두 있다', () => {
-  const ps = readFileSync(new URL('../app/profile-settings.js', import.meta.url), 'utf8');
+test('설정 장 \'edit\'이 장 목록·주소 목록·머리글·본문에 모두 있다', () => {
+  const ps = readFileSync(new URL('../app/settings-view.js', import.meta.url), 'utf8');
   const router = readFileSync(new URL('../app/app-router.js', import.meta.url), 'utf8');
-  assert.match(ps, /const PAGES=\['name','home','edit',/);
-  assert.match(ps, /edit:'글쓰기 손잡이'/);
+  assert.match(ps, /\{page:'home'\},\s*\{page:'edit'\}/);
+  assert.match(ps, /\['edit','글쓰기 손잡이',/);
   assert.match(ps, /psEdGripsPanel/);
   assert.match(ps, /mountEdGripsSettings/);
-  assert.match(router, /values:\['name','home','edit','push'/);
+  assert.match(router, /settings:\{param:'pane',values:\['home','edit','push'/);
 });
 test('손잡이 모양·여백 기준값은 theme-tokens.css 한 곳, 글 칸 여백은 ed-doc.css 한 곳', () => {
   const tokens = readFileSync(new URL('../app/theme-tokens.css', import.meta.url), 'utf8');

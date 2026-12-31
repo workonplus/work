@@ -177,7 +177,7 @@ test('운영자: 같은 자리의 단추가 그대로다(조직 자료 [+] 두 �
  await expect(page.locator('#ps3-documents [data-ps3-edit-doc]')).toHaveCount(1);
 });
 
-test('이용자: 업무 자료와 내 프로필을 열어도 서버가 닫는 동작(드라이브 자리 읽기·앱 폴더 세기)을 부르지 않는다',async({page})=>{
+test('이용자: 업무 자료와 내 프로필·설정을 열어도 서버가 닫는 동작(드라이브 자리 읽기·앱 폴더 세기)을 부르지 않는다',async({page})=>{
  const state=await fixture(page,1280);
  await clickView(page,'library');
  await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('library'));
@@ -185,7 +185,9 @@ test('이용자: 업무 자료와 내 프로필을 열어도 서버가 닫는 �
  await page.evaluate(()=>window.KPTURouter.go('profile',{source:'qa'}));
  await expect(page.locator('#profileView')).toBeVisible();
  await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible(); // 내 기록 백업 줄은 남는다
- await expect(page.locator('#psRoot [data-ps-open="drive"]')).toBeHidden(); // 앱 폴더 자리 줄은 묻지 않고 비운다
+ await page.evaluate(()=>window.KPTURouter.go('settings',{source:'qa'}));
+ await expect(page.locator('#settingsView [data-ps-open="push"]')).toBeVisible();
+ await expect(page.locator('#settingsView [data-ps-open="drive"]')).toBeHidden(); // 앱 폴더 자리 줄은 묻지 않고 비운다
  expect(closed(state.seen)).toEqual([]);
  expect(state.seen.ai).toEqual([]);
  expect(state.seen.errors).toEqual([]);

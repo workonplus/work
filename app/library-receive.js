@@ -54,3 +54,21 @@ export function outsideDocuments(docs,items){
   const filed=new Set((Array.isArray(items)?items:[]).map(x=>x?.document_id).filter(Boolean));
   return (Array.isArray(docs)?docs:[]).filter(d=>d?.id&&!filed.has(d.id));
 }
+
+// 받는 폴더 '바로 안'의 자료 단위. listDocs = 목록 계산 뒤 자료(사진 묶음은 한 줄). 사진 묶음은 안 사진이 모두 받는 폴더에 있을 때만 한 단위.
+// 단위: {key, ids(실제 자료 id들), title, category, project_id, photoset, doc}
+export function receiveUnits(listDocs,items,receiveId){
+  if(!receiveId)return [];
+  const where=new Map((Array.isArray(items)?items:[]).map(x=>[x?.document_id,x?.folder_id]));
+  const out=[];
+  for(const d of Array.isArray(listDocs)?listDocs:[]){
+    if(!d?.id)continue;
+    if(d.photoset){
+      const ids=(d.photos||[]).map(p=>p?.id).filter(Boolean);
+      if(ids.length&&ids.every(id=>where.get(id)===receiveId))out.push({key:d.id,ids,title:String(d.title||'사진'),category:d.category||null,project_id:d.project_id||null,photoset:true,doc:d});
+      continue;
+    }
+    if(where.get(d.id)===receiveId)out.push({key:d.id,ids:[d.id],title:String(d.title||d.file_name||'자료'),category:d.category||null,project_id:d.project_id||null,photoset:false,doc:d});
+  }
+  return out;
+}

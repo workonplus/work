@@ -73,11 +73,11 @@ for (const [view, query] of [['weekly', '?view=weekly'], ['weekly', '?mode=week'
   });
 }
 
-test('키 없는 계정: 내 프로필에 [주간 보고 폴더] 줄이 없다', async ({ page }) => {
+test('키 없는 계정: 설정에 [주간 보고 폴더] 줄이 없다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await openHome(page, { ...NEW, query: '?view=profile' });
-  await expect(page.locator('#psRoot [data-ps-open="push"]')).toBeVisible({ timeout: 20000 });
-  await expect(page.locator('#psRoot [data-ps-open="weekly"]:not([disabled])')).toHaveCount(0);
+  await openHome(page, { ...NEW, query: '?view=settings' });
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="weekly"]:not([disabled])')).toHaveCount(0);
 });
 
 test('키 있는 계정(운영자 흉내): [생활]·[주간 보고]는 지금 그대로 있고 열린다', async ({ page }) => {

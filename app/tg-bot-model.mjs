@@ -1,4 +1,4 @@
-// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, tg-bot-build.md 1절): 내 프로필 '텔레그램 봇 연결' 장의 글자·판단(화면 없이 시험).
+// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, tg-bot-build.md 1절): 설정 '텔레그램 봇 연결' 장의 글자·판단(화면 없이 시험).
 // 화면 주인은 tg-bot-settings.js 하나. 여기에는 서버 답 → 화면 상태, 거절 코드 → 일상어, 열어도 되는 주소 판정만 둔다.
 // 화면 판정은 편의일 뿐이다. 실제로 막는 것은 서버(tg-bot 함수의 허용 확인·DB 문지기)다.
 import {AREAS} from './mcp-read-model.mjs';

@@ -1,4 +1,4 @@
-// 요청 3838 LB5(사용자 결정 2026-12-09 16:11 "주간보고 폴더 설정 ㅇㅇ 둬"): 내 프로필 '주간 보고 폴더' 장.
+// 요청 3838 LB5(사용자 결정 2026-12-09 16:11 "주간보고 폴더 설정 ㅇㅇ 둬"): 설정 '주간 보고 폴더' 장.
 // 주간 보고 한글 파일을 넣을 '내 주간 보고' 저장 폴더를 처음부터 고르고·바꾸고·비우는 자리. 칸은 LB4·S69-67과 같은 서버 칸
 // (내 프로필 행 weekly_folder — weekly-save-folder.js readWeeklyFolders·saveWeeklyFolder 그대로, owner RLS). 새 칸·기기 저장 없음.
 // 폴더 고르기는 공용 업무 자료 폴더 고르기 창(library-folder-pick.js openLibraryFolderPicker, choose — 맨 위 '업무 자료'는 고를 수 없음).
@@ -32,7 +32,7 @@ export function weeklyFolderSummary(view) {
   return {text: folder ? String(folder.name || '') : view.id ? T.goneShort : T.none};
 }
 
-/** 내 프로필 '주간 보고 폴더' 장. load()는 던지지 않는다. */
+/** 설정 '주간 보고 폴더' 장. load()는 던지지 않는다. */
 export function mountWeeklyFolderSettings(host, {rt = globalThis.window?.KPTURuntime, onSummary} = {}) {
   let view = null, loaded = null, owner = 0, sayTimer = null;
   const render = () => {

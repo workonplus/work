@@ -17,7 +17,7 @@ export const FOLLOW_FAILED_NOTE = '드라이브에 못 옮겼어요';
 // LIBTWO ②(이슈 5477): 드라이브에서 한꺼번에 많이 지워져 업무 자료는 그대로 둔 때(서버가 셈). 이 한 줄과 [삭제](= 업무 자료에서도 휴지통으로)뿐 — 창·알림은 없다.
 export const heldNote = n => `드라이브에서 삭제한 ${n}개는 그대로 뒀어요`;
 // S69-41(사용자 11/24): [앱 폴더 모으기](S69-22)는 앱 전체 드라이브 폴더 기능이라
-// 내 프로필 '구글 드라이브' 칸(drive-folders-panel.js — S70-29에 버튼은 지우고 서버가 저절로)으로 옮겼다. 이 줄에는 저장 위치와 [열기 ↗]만 남는다.
+// 설정 '구글 드라이브' 칸(drive-folders-panel.js — S70-29에 버튼은 지우고 서버가 저절로)으로 옮겼다. 이 줄에는 저장 위치와 [열기 ↗]만 남는다.
 /** 서버 답 place → 그릴 값 {path:[이름…], url, pairs:{앱 폴더 id: 드라이브 폴더 id}} 또는 null(모양이 어긋나면 그리지 않음). */
 export function cleanPlace(place) {
   if (!place || typeof place !== 'object' || typeof place.url !== 'string' || !DRIVE_FOLDER_URL.test(place.url)) return null;

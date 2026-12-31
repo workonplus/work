@@ -39,7 +39,7 @@ const accounts=accountSlots.map(slot=>{
   if(nativePopover)panel.setAttribute('popover','manual');
   const profile=document.createElement('button');profile.type='button';profile.className='account-action';profile.dataset.profileOpen='';profile.textContent='내 프로필';
   // NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): [통화]·[텔레그램 소식]은 계정 메뉴(폰 [메뉴] 창 칩 줄·PC 계정 메뉴) 줄이 아니다.
-  // 내 프로필 화면 안 묶음 '소식'의 줄로만 있다(profile-settings.js, menu-model.mjs PROFILE_VIEWS).
+  // 내 프로필 화면 안 묶음 '기록'의 줄로만 있다(profile-settings.js, menu-model.mjs PROFILE_VIEWS).
   // UI-업데이트기록입구: [내 프로필] 바로 아래 [업데이트 기록] 줄, 오른쪽에 지금 판 이름을 작게(메뉴를 처음 열 때 기록 파일에서 채움).
   const updates=document.createElement('button');updates.type='button';updates.className='account-action account-updates';updates.dataset.updatesOpen='';
   updates.innerHTML='<span class="account-action-name">업데이트 기록</span>'; // 사용자 11/23: 이름 옆 '현재 판' 글자는 빼고 이름만
@@ -50,7 +50,7 @@ const accounts=accountSlots.map(slot=>{
   // 설정 화면(?view=settings, settings-view.js) 한 곳으로 옮겼다(두 곳에 두지 않음). 여는 길은 아래 KPTUAccountActions 하나를 설정 화면이 부른다.
   // 요청 4140: '앱 내려받기' 한 줄(브라우저일 때만). 폰 앱·설치한 창 안에서는 줄이 없다(앱이 스스로 업데이트한다).
   const appDl=appDownloadRow();
-  // 요청 4315(2026-12-13 사용자 결정): [잠금](?view=lock)은 계정 메뉴 줄이 아니다. 내 프로필 화면 '앱' 묶음의 줄이다(profile-settings.js).
+  // 요청 4315(2026-12-13 사용자 결정): [잠금](?view=lock)은 계정 메뉴 줄이 아니다. 설정 화면 '알림·잠금' 묶음의 줄이다(settings-view.js, 요청 5505번).
   // MENU-폰막대②(2026-12-11 사용자 가안): '설정' 줄(PC 오른쪽 위 [⚙ 설정] 단추를 없애고 계정 메뉴로) · '업데이트' 줄(설정 화면 '도움'의 '업데이트 소식'을 옮김, 이름 네 글자).
   // 폰 [메뉴] 창·PC 계정 메뉴가 같은 부품·같은 순서다(두 곳에 따로 만들지 않음).
   const settingsRow=document.createElement('button');settingsRow.type='button';settingsRow.className='account-action';settingsRow.dataset.settingsOpen='';settingsRow.textContent='설정';

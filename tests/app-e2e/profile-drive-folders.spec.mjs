@@ -1,22 +1,22 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import {test,expect} from '@playwright/test';
 
-// S69-41: [앱 폴더 모으기]를 자료실 위 줄에서 내 프로필 '구글 드라이브' 칸으로 옮김(app/drive-folders-panel.js).
+// S69-41: [앱 폴더 모으기]를 자료실 위 줄에서 설정 '구글 드라이브' 칸으로 옮김(app/drive-folders-panel.js).
 // S70-29(2026-11-25 사용자 '다 없애 1회용 기능'): [한곳으로 모으기] 버튼은 지웠다(서버가 맨 위 앱 폴더를 처음 만들 때 저절로).
 // 칸은 '앱이 쓰는 드라이브 폴더: 내 드라이브 › (앱 폴더 이름) [열기 ↗]' 한 줄만.
-// S71-36 PROFILE-설정화면: 내 프로필 첫 화면 '구글 드라이브 ›'(요약: 앱 폴더 이름) → 그 장 안 공용 설정 줄 '앱이 쓰는 폴더 · 내 드라이브 › 이름 · 열기 ↗'.
+// S71-36 PROFILE-설정화면: 설정 첫 화면 '구글 드라이브 ›'(요약: 앱 폴더 이름) → 그 장 안 공용 설정 줄 '앱이 쓰는 폴더 · 내 드라이브 › 이름 · 열기 ↗'.
 // 고정 페이지 profile-workplaces-fixture.html(가짜 서버 — 실제 Supabase·Drive 없음). 가짜 폴더 id·이름만.
 const url=`${appOrigin}/tests/app-e2e/profile-workplaces-fixture.html`;
 const ROOT_URL='https://drive.google.com/drive/folders/appRootFolder0001';
 async function openProfile(page,drive){
   await page.goto(url);
   await page.evaluate(d=>{window.__state.drive=d},drive);
-  await page.click('#userBadge');
-  await expect(page.locator('#profileView')).toBeVisible();
+  await page.evaluate(()=>import('/app/settings-view.js').then(()=>window.KPTURouter.go('settings'))); // 구글 드라이브 장은 설정 화면(요청 5505번)
+  await expect(page.locator('#settingsView')).toBeVisible();
 }
 async function enterDrive(page){
-  await page.locator('#psRoot [data-ps-open="drive"]').click();
-  await expect(page.locator('#profileView [data-ps-page="drive"]')).toBeVisible();
+  await page.locator('#settingsView [data-st-root] [data-ps-open="drive"]').click();
+  await expect(page.locator('#settingsView [data-ps-page="drive"]')).toBeVisible();
 }
 
 for(const [label,width] of [['폰 390',390],['PC 1280',1280]]){
@@ -27,11 +27,11 @@ for(const [label,width] of [['폰 390',390],['PC 1280',1280]]){
       run:[],after:null,
     });
     const panel=page.locator('#psDriveFoldersPanel');
-    // 자리: 첫 화면 '자료' 묶음 '내 기록 백업' 줄 바로 다음 줄, 요약은 앱 폴더 이름.
-    await expect(page.locator('#psRoot [data-ps-open="backup"] + [data-ps-open="drive"] .sl-sum')).toHaveText('웹2 폴더');
+    // 자리: 설정 첫 화면 '연결' 묶음 첫 줄, 요약은 앱 폴더 이름.
+    await expect(page.locator('#settingsView [data-st-root] .sl-group-title:text-is("연결") + .sl-group > [data-ps-open="drive"]:first-child .sl-sum')).toHaveText('웹2 폴더');
     await enterDrive(page);
     await expect(panel).toBeVisible();
-    await expect(page.locator('#profileView [data-ps-page="drive"] .sl-page-title')).toHaveText('구글 드라이브');
+    await expect(page.locator('#settingsView [data-ps-page="drive"] .sl-page-title')).toHaveText('구글 드라이브');
     const open=panel.locator('a[data-dfp-open]');
     await expect(open.locator('.sl-label')).toHaveText('앱이 쓰는 폴더');
     await expect(open.locator('.sl-desc')).toHaveText('내 드라이브 › 웹2');
@@ -62,7 +62,7 @@ test('같은 이름이 있어 둔 것은 작게 한 마디, 드라이브 연결�
   await expect(panel.locator('button')).toHaveCount(0);
   // 연결 없음(세기 실패) → 첫 화면 줄 없음
   await openProfile(page,null);
-  await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible();
-  await expect(page.locator('#psRoot [data-ps-open="drive"]:not([disabled])')).toHaveCount(0);
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible();
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="drive"]:not([disabled])')).toHaveCount(0);
   await expect(page.locator('#psDriveFoldersPanel')).toBeHidden();
 });

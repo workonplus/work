@@ -102,12 +102,12 @@ test('화면 파일 경계: 허용 표에 없으면 묻지 않음, 고치는 칸
   assert.doesNotMatch(src, /\.code\b|expires_in/);
 });
 
-test('내 프로필: 줄은 서버 답이 정하고(숨길 수 있는 장), 돌아온 값은 주소에서 지운다', () => {
-  const src = read('app/profile-settings.js');
+test('설정: 줄은 서버 답이 정하고(숨길 수 있는 장), 돌아온 값은 주소에서 지운다', () => {
+  const src = read('app/settings-view.js');
   assert.match(src, /const HIDEABLE=\[[^\]]*'tgbot'[^\]]*\];/);
-  assert.match(src, /show\('tgbot'\)&&nav\('tgbot',text\('tgbot'\)\)/);
+  assert.match(src, /\{page:'tgbot'\}/);
   assert.match(src, /u\.searchParams\.delete\('tgbot'\);history\.replaceState/);
-  assert.match(src, /tgbot:'텔레그램 봇 연결'/);
+  assert.match(src, /\['tgbot','텔레그램 봇 연결',/);
 });
 
 test('끊기 답 확인·함수가 아직 없을 때', () => {

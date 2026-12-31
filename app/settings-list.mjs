@@ -1,5 +1,5 @@
 // UI-설정줄(S71-36 PROFILE-설정화면, 사용자 11/26 시안 확정 "ㅇㅋ" — 안드로이드 설정 화면처럼 '한 줄 메뉴 → 들어가면 상세'):
-// 설정 화면의 줄 하나를 그리는 공용 부품. 내 프로필의 모든 화면이 이것 하나로 줄을 그리고, 앞으로 다른 설정 화면도 이것을 쓴다.
+// 설정 화면의 줄 하나를 그리는 공용 부품. 내 프로필·설정의 모든 화면이 이것 하나로 줄을 그린다.
 // 모양은 app/ui-standard.css 'UI-설정줄' 한 곳(.sl-*)이 정한다. 화면 CSS는 자리만 정한다.
 // 줄 = 이름(+ 아래 회색 설명 한 줄) + 오른쪽 작은 회색 요약 + 끝 하나(› · 스위치 · ↗ · 작은 동작). 위험 줄(계정 삭제·모든 연결 끊기)은 빨간 글자.
 // 이 파일은 글자만 만든다(화면·서버 호출 없음) — node --test로 확인한다(tests/settings-list.test.mjs).
@@ -66,7 +66,7 @@ export function groupHtml(rows, {title = '', attrs} = {}) {
 /** 묶음 아래 작은 회색 글 한 줄. */
 export const noteHtml = (text, attrs) => (text ? `<p class="sl-note"${attrsHtml(attrs)}>${esc(text)}</p>` : '');
 
-/** 들어간 화면 머리: ‹ 제목. ‹는 그 화면을 연 쪽(내 프로필)으로 돌아간다(누르는 일은 화면 주인이 정함). */
+/** 들어간 화면 머리: ‹ 제목. ‹는 그 화면을 연 쪽(내 프로필·설정)으로 돌아간다(누르는 일은 화면 주인이 정함). */
 export function pageHeadHtml(title, {backAttrs = {'data-sl-back': true}} = {}) {
   return `<div class="sl-page-head"><button type="button" class="icon-btn sl-back"${attrsHtml(backAttrs)} aria-label="뒤로">‹</button><h2 class="sl-page-title">${esc(title)}</h2></div>`;
 }

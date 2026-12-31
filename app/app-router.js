@@ -41,8 +41,12 @@
   // The router owns the address and the history entries of it; the screen (basket.js) owns what is drawn and is told through the view hook
   // (detail.sub) and, for a back/forward step inside the same screen, kptu:sub-changed.
   // NAV-새로고침제자리: [노트] is a side of the same screen too (?view=basket&pane=note), so a reload on the note side stays there.
-  // S71-36 PROFILE-설정화면: 내 프로필의 장(이름·홈 칸·알림 설정 …)도 한 겹 아래 쪽이다(?view=profile&pane=push). 뒤로가기 = 내 프로필.
-  const SUB_PARAMS={basket:{param:'pane',values:['todo','family','note']},profile:{param:'pane',values:['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','tgroom','weekly','account','status']}};
+  // S71-36 PROFILE-설정화면: 내 프로필·설정의 장(이름·내 기록 백업 … / 홈 칸·알림 설정 …)도 한 겹 아래 쪽이다(?view=settings&pane=push). 뒤로가기 = 그 첫 화면.
+  const SUB_PARAMS={basket:{param:'pane',values:['todo','family','note']},profile:{param:'pane',values:['name','backup','status','account']},settings:{param:'pane',values:['home','edit','push','phone','drive','mcp','tgbot','tgsend','tgroom','weekly']}};
+  // 요청 5505번(2026-12-31 사용자 결정): 내 프로필에서 설정으로 옮긴 장. 옛 주소(?view=profile&pane=push)·옛 부름(go('profile',{sub:'push'}))은 설정의 같은 장을 연다.
+  // 옛 이름을 새 자리로 바꾸는 표는 여기 하나다(placeOf — go·openFrom·legacyAddress·phone-reopen.js가 함께 쓴다).
+  const MOVED_SUB={profile:{view:'settings',subs:['home','edit','push','drive','mcp','tgsend','tgbot','tgroom','weekly']}};
+  const placeOf=(view,sub)=>MOVED_SUB[view]?.subs.includes(sub)?{view:MOVED_SUB[view].view,sub}:{view,sub};
   // NAV-새로고침제자리: the place inside a screen (an open note, the folder entered, the day picked) is written to the address as
   // the screen's own parameters, so a reload (pull-to-refresh) opens the same place. Each screen lists its keys here and writes them
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
@@ -612,7 +616,7 @@
   // (누른 자리·상세 칸·open()·back 그대로) 뒤로가기 한 번 = 누른 자리, [머물기]면 null(실패가 아니라 남기로 함 — 부르는 곳은 실패 안내를 하지 않는다).
   async function openFrom(view,open=null,{sub=null,back=null,ready=null,offer=true}={}){
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
-    view=viewName(view);
+    ({view,sub}=placeOf(viewName(view),sub));
     if(!view||!authenticatedShellReady())return false;
     const lazy=window.KPTUViewLoader;let token=askGo();
     if(lazy?.isLoaded&&!lazy.isLoaded(view)){window.KPTURuntime?.turns?.front(view);await lazy.load(view)}
@@ -836,7 +840,7 @@
   function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null,windows=null}={}){
     if(view==='projects')areas=true;
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
-    view=viewName(view);sub=subName(view,sub);
+    ({view,sub}=placeOf(viewName(view),sub));sub=subName(view,sub);
     if(!view||!authenticatedShellReady()||returningTo)return false;
     // SEC-기능PIN잠금 ②: 잠긴 기능은 화면 프로그램을 받기 전(아래 lazy 불러오기보다 앞)에 잠금 화면(?view=lock)으로 보낸다.
     // 메뉴·주소·뒤로가기·원문 열기·시작 화면이 모두 여기를 지난다. 판정·보내기는 feature-lock.js 한 곳.
@@ -932,6 +936,13 @@
   // 주소만 고쳐 쓰고(기록 칸을 늘리지 않음 — replaceState) 저장된 보기 값은 건드리지 않는다.
   function legacyAddress(){
     const params=new URLSearchParams(location.search),view=params.get(VIEW_PARAM);
+    // 요청 5505번: 설정으로 옮긴 장의 옛 주소. 텔레그램 봇 동의 뒤 돌아오는 주소(?view=profile&tgbot=linked — 서버가 정함)는 봇 연결 장이다(값은 settings-view.js가 읽고 지운다).
+    const old=params.get('pane')||(view==='profile'&&params.has('tgbot')?'tgbot':null),moved=placeOf(view,old);
+    if(moved.view!==view){
+      params.set(VIEW_PARAM,moved.view);params.set('pane',moved.sub);
+      history.replaceState(history.state,'',location.pathname+'?'+params+location.hash);
+      return;
+    }
     const nv=view==='reading'?{marks:'highlight',memos:'comment'}[params.get('tab')]
       :view==='basket'&&params.get('pane')==='note'&&params.get('folder')==='news-hl'?'highlight':null;
     if(!nv)return;
@@ -1045,7 +1056,7 @@
   // go() was asked meanwhile (then the late press must not take the screen back from it).
   const askGo=()=>++goSeq;
   const stillLatest=token=>token===goSeq;
-  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,staying:stayOnAsk,layer:{open:openLayer,settling:layerSettling,backs:()=>releasing-(closing?1:0)-(windowHeld?1:0)},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
+  const api={current:null,sub:null,panelOf,placeOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,staying:stayOnAsk,layer:{open:openLayer,settling:layerSettling,backs:()=>releasing-(closing?1:0)-(windowHeld?1:0)},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
   legacyAddress(); // 첫 화면 이름을 정하는 loader-v2.js·화면 모듈이 주소를 읽기 전에
   window.KPTURouter=api;
   // NAV-PC앞뒤통일: one notice after the history position or the screen changed, so the top line repaints ‹ › from canBack/canForward.

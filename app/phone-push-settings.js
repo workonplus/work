@@ -1,4 +1,4 @@
-// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3·4.4절, 사용자 결정 N-D5): 내 프로필의 '폰 알림' 칸과 폰 기기 등록.
+// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3·4.4절, 사용자 결정 N-D5): 설정의 '폰 알림' 칸과 폰 기기 등록.
 // 서버 함수 phone-push(사용자 입구: register·unregister·test)를 부르는 곳은 이 파일 하나다('Notification boundary check' 허용 위치).
 // - 종류별 켜기/끄기·조용한 시간: 내 프로필 행(app_profiles.notify_prefs, 기존 owner RLS PATCH)에 바로 저장한다. 기기에는 아무것도 남기지 않는다.
 // - 등록된 폰 목록: app_push_devices를 기존 RLS로 읽는다(토큰 칸은 읽을 수 없음, migration 20261101010000). [끊기]는 phone-push unregister.
@@ -115,7 +115,7 @@ export function startDeviceSync(win = window) {
   return true;
 }
 
-// ---- 내 프로필 '폰 알림' 칸 ------------------------------------------------------------------------------------------------
+// ---- 설정 '폰 알림' 칸 ------------------------------------------------------------------------------------------------
 
 // 구글 연결 끊김 알림은 못 보낸 종류(할 일 기한·아침 묶음)로 가지만 기록 열쇠가 gl:<날짜>다(phone-push upcoming.ts linkRef). 최근 알림에는 '구글 연결'로 보인다.
 export const linkNamed = items => items.map(i => (i.ref_key.startsWith('gl:') ? {...i, line: i.line.replace(/ · .*$/, ' · 구글 연결')} : i));

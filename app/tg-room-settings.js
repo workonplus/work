@@ -1,4 +1,4 @@
-// 내 프로필 › [텔레그램 방·이름] 장의 화면 주인 하나(요청 5420, 2026-12-31 사용자 결정 — 텔레그램 소식 메뉴를 없애며 옮긴 자리, docs/design/tg-ai-off.md 7절).
+// 설정 › [텔레그램 방·이름] 장의 화면 주인 하나(요청 5420, 2026-12-31 사용자 결정 — 텔레그램 소식 메뉴를 없애며 옮긴 자리, docs/design/tg-ai-off.md 7절).
 // - 방: 방마다 [뉴스방으로](기사 링크를 읽을 거리에 모음)·[AI 방으로](약속을 찾지 않음)와 빼기. 줄을 누르거나 ⋯·우클릭·꾹 누르기로 같은 메뉴.
 //   판정·거절은 서버(app_feed_room_news_set·app_feed_room_ai — 텔레그램 허용 작업공간 주인, 뉴스방은 그룹·채널만·가족 방 거절). 화면은 서버가 받아 준 뒤에만 표시를 바꾼다.
 // - 보낸 사람 이름: 접는 줄. 펼 때만 이름표를 읽는다. 이름 바꾸기 · 나로 표시(빼기) · 다른 사람과 합치기 · 삭제(이름표 규칙은 tg-sender-model.mjs, 저장은 tg-sender-data.js DB 함수).
@@ -168,6 +168,8 @@ export function mountTgRoomSettings(host, {rt = window.KPTURuntime, onSummary} =
     if (e.key === 'Escape' && e.target.closest?.('[data-tgr-form]') && !busy) { e.preventDefault(); cancel(); }
   });
   window.addEventListener('kptu:feature-lock-changed', () => { if (host.isConnected && rooms) render(); });
+  // 이름·합치기 칸을 연 채 다른 화면으로 가면 칸을 닫는다(겹은 라우터가 이미 잊었다 — 남기면 돌아왔을 때 뒤로가기로 닫히지 않는다). 잠금이 잠깐 가린 때(hold)는 그대로 둔다.
+  window.addEventListener('kptu:view-changed', e => { if (!edit || e.detail?.view === 'settings' || e.detail?.hold) return; edit = null; layer = null; render(); });
   window.addEventListener('kptu:session-changed', () => { turn++; rooms = null; owner = ''; edit = null; layer = null; names.reset(); host.replaceChildren(); });
   return {load};
 }

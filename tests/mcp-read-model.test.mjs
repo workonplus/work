@@ -104,7 +104,7 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   assert.match(consent, /const url = safeConsentRedirect\(raw, bots\);\n  if \(!url\) \{ refuse\('redirect'\); return; \}\n  location\.replace\(url\);/);
   assert.doesNotMatch(consent, /redirect_url(?![,)]\s*bots\)|, bots\))/);
   assert.doesNotMatch(consent, /location\.(assign|replace|href\s*=)\((?!url\)|window\.KPTUAuth\.loginUrl)/);
-  assert.match(read('app/profile-settings.js'), /import\('\.\/mcp-read-settings\.js'\)\.then\(m=>m\.mountMcpReadSettings/);
+  assert.match(read('app/settings-view.js'), /import\('\.\/mcp-read-settings\.js'\)\.then\(m=>m\.mountMcpReadSettings/);
 });
 
 test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정에만 그림), 가족 방만 기본 꺼짐, 칸이 없으면 기본값, 기록 도구 이름', () => {

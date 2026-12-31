@@ -66,12 +66,12 @@ function renderBot(bot, id, rt) {
   $('#mcCard').innerHTML = word`<h1>${esc(title)}</h1>
 <p class="mc-lead"><b>${esc(bot.name || '텔레그램 봇')}</b>이 내 ${APP_NAME} 기록에 <b>읽기와 내가 명령한 쓰기</b>를 해요.</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">할 수 있는 것</span><span class="mc-v">내가 봇 방에 쓴 명령으로 기록 읽기·만들기·수정, 삭제는 휴지통으로. 내 프로필에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방)</span></div>
+<div class="mc-row"><span class="mc-k">할 수 있는 것</span><span class="mc-v">내가 봇 방에 쓴 명령으로 기록 읽기·만들기·수정, 삭제는 휴지통으로. 설정에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방)</span></div>
 <div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">남에게 보내기, 공유, 영구 삭제, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 <div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">${esc(new URL(bot.redirectUri).host)}</span></div>
 </div>
 <p class="mc-note" data-mc-warn>텔레그램 계정이 곧 내 기록 열쇠가 돼요.<br>읽은 답과 받은 파일은 텔레그램 서버와 로그인한 모든 기기에 남아요.<br>텔레그램 2단계 인증과 앱 잠금을 켜 두세요.</p>
-<p class="mc-note">언제든 내 프로필 › 텔레그램 봇 연결에서 끊을 수 있어요.</p>
+<p class="mc-note">언제든 설정 › 텔레그램 봇 연결에서 끊을 수 있어요.</p>
 <div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, [bot]);
 }
@@ -84,27 +84,27 @@ async function renderOther(c, id, rt) {
   const lead = {
     no: '<b>읽기만</b> 해요. 쓰기·삭제·보내기는 할 수 없어요.',
     on: '<b>읽고, 내가 대화에서 시킨 것을 써요</b>. 삭제는 휴지통으로만 가요.',
-    off: '읽어요. 지금은 쓰기가 꺼져 있고, 내 프로필에서 이 연결의 <b>쓰기</b>를 켜면 내가 대화에서 시킨 것도 써요.',
-  }[write] || '읽어요. 내 프로필에서 이 연결의 <b>쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
+    off: '읽어요. 지금은 쓰기가 꺼져 있고, 설정에서 이 연결의 <b>쓰기</b>를 켜면 내가 대화에서 시킨 것도 써요.',
+  }[write] || '읽어요. 설정에서 이 연결의 <b>쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
   const can = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">쓸 수 있는 것</span><span class="mc-v">쓰기를 켠 동안 내가 대화에서 시킨 기록 만들기·수정, 삭제는 휴지통으로.${send ? ' 텔레그램 보내기는 미리 보기를 보고 내가 허락한 것만' : ''}</span></div>\n`;
   const cannot = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">영구 삭제, 연결·쓰기 설정 바꾸기, 다른 AI 연결 건드리기</span></div>\n`;
   // 이 PC 안으로 돌아가는 연결(Codex): 남이 보낸 링크로 연 것이면 허락하지 않게 먼저 말한다.
   const local = c.key === CODEX_KEY ? '\n<p class="mc-note" data-mc-local>허락하면 이 PC에서 도는 Codex 프로그램으로 돌아가요. 이 PC에서 방금 직접 시작한 연결일 때만 허락하세요.</p>' : '';
-  const off = c.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 내 프로필 › AI 연결에서 ${esc(c.name)} 연결을 켜야 읽기가 시작돼요.</p>`;
+  const off = c.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 설정 › AI 연결에서 ${esc(c.name)} 연결을 켜야 읽기가 시작돼요.</p>`;
   $('#mcCard').innerHTML = word`<h1>${esc(title)}</h1>
 <p class="mc-lead"><b>${esc(c.name)}</b>가 내 ${APP_NAME} 기록을 ${lead}</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 내 프로필에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">${esc(hostOf(c))}</span></div>
 </div>${local}${off}
 <p class="mc-note" data-mc-out>읽은 내용은 ${esc(c.name)}를 만든 회사로 나가요.</p>
-<p class="mc-note">언제든 내 프로필 › AI 연결에서 이 연결만 끄거나 끊을 수 있어요.</p>
+<p class="mc-note">언제든 설정 › AI 연결에서 이 연결만 끄거나 끊을 수 있어요.</p>
 <div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, [c]);
 }
 
-// Claude에게 열리는 쓰기(요청 4189번 곁가지): 서버 허용 표(mcp_write)와 내 프로필 [Claude 쓰기 켜기] 값 그대로 말한다. 판정은 DB 문지기(app_mcp_write_gate)가 한다.
+// Claude에게 열리는 쓰기(요청 4189번 곁가지): 서버 허용 표(mcp_write)와 설정 [Claude 쓰기 켜기] 값 그대로 말한다. 판정은 DB 문지기(app_mcp_write_gate)가 한다.
 // 'no' = 쓰기를 쓰지 않는 계정, 'on'·'off' = 스위치, null = 확인하지 못함(읽기만 한다고 단정하지 않는다).
 async function readWrite(rt) {
   const features = await myFeaturesOrNull(rt);
@@ -118,23 +118,23 @@ async function readWrite(rt) {
 }
 
 function render(details, settings, id, rt, {write, send}) {
-  const off = settings.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 내 프로필 › Claude 연결을 켜야 읽기가 시작돼요.</p>`;
+  const off = settings.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 설정 › AI 연결을 켜야 읽기가 시작돼요.</p>`;
   const who = word`<b>${esc(details.clientName || 'Claude')}</b>(claude.ai)가 내 ${APP_NAME} 기록을 `;
   const lead = {
     no: '<b>읽기만</b> 해요. 쓰기·삭제·보내기는 할 수 없어요.',
     on: '<b>읽고, 내가 대화에서 시킨 것을 써요</b>. 삭제는 휴지통으로만 가요.',
-    off: '읽어요. 지금은 쓰기가 꺼져 있고, 내 프로필에서 <b>Claude 쓰기</b>를 켜면 내가 대화에서 시킨 것도 써요.',
-  }[write] || '읽어요. 내 프로필에서 <b>Claude 쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
+    off: '읽어요. 지금은 쓰기가 꺼져 있고, 설정에서 <b>Claude 쓰기</b>를 켜면 내가 대화에서 시킨 것도 써요.',
+  }[write] || '읽어요. 설정에서 <b>Claude 쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
   const can = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">쓸 수 있는 것</span><span class="mc-v">Claude 쓰기를 켠 동안 내가 대화에서 시킨 기록 만들기·수정, 삭제는 휴지통으로.${send ? ' 텔레그램 보내기는 미리 보기를 보고 내가 허락한 것만' : ''}</span></div>\n`;
   const cannot = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">영구 삭제, 연결·쓰기 설정 바꾸기</span></div>\n`;
   $('#mcCard').innerHTML = word`<h1>Claude 연결</h1>
 <p class="mc-lead">${who}${lead}</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 내 프로필에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">claude.ai</span></div>
 </div>${off}
-<p class="mc-note">언제든 내 프로필 › Claude 연결에서 끄거나 모든 연결을 끊을 수 있어요.</p>
+<p class="mc-note">언제든 설정 › AI 연결에서 끄거나 모든 연결을 끊을 수 있어요.</p>
 <div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, []);
 }

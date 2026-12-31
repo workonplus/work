@@ -266,7 +266,7 @@ export async function clickSheetItem(page,name){
   await page.locator('#mobileMenu nav button:visible',{hasText:name}).click();
 }
 
-// NAV-프로필안수집: 내 프로필 화면 '소식' 묶음의 줄([통화 ›])로 그 화면을 여는 사람의 길. 이미 내 프로필 첫 화면이면 줄만 누른다.
+// NAV-프로필안수집: 내 프로필 화면 '기록' 묶음의 줄([통화 ›])로 그 화면을 여는 사람의 길. 이미 내 프로필 첫 화면이면 줄만 누른다.
 export async function openProfileRow(page,view){
   const row=page.locator(`#psRoot [data-ps-goto="${view}"]`);
   if(!await row.isVisible().catch(()=>false)){

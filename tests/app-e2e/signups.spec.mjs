@@ -104,12 +104,12 @@ for(const width of [412,1280])test(`운영자: 새 가입 알림 줄 → 누르�
   expect(calls.some(c=>c.action==='opened'&&c.body?.kind==='signup'&&c.body?.ref_key===REF)).toBe(true);
 });
 
-test('운영자: 내 프로필 폰 알림에 새 가입 칩(기본 켬)',async({page})=>{
+test('운영자: 설정 폰 알림에 새 가입 칩(기본 켬)',async({page})=>{
   test.setTimeout(60000);
   await page.setViewportSize({width:412,height:860});
-  await boot(page,{operator:true,view:'profile'});
+  await boot(page,{operator:true,view:'settings'});
   // S71-36 PROFILE-설정화면: '알림 설정' 장의 종류 줄(이름 + 회색 설명 + 스위치).
-  await page.locator('#psRoot [data-ps-open="push"]').click({timeout:15000});
+  await page.locator('#settingsView [data-st-root] [data-ps-open="push"]').click({timeout:15000});
   const chip=page.locator('#psPushPanel [data-ps-push-kind="signup"]');
   const row=page.locator('#psPushPanel label:has([data-ps-push-kind="signup"])');
   await expect(row.locator('.sl-label')).toHaveText('새 가입',{timeout:15000});

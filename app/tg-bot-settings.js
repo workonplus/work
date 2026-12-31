@@ -1,4 +1,4 @@
-// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, tg-bot-build.md 1절): 내 프로필 '텔레그램 봇 연결' 장의 화면 주인 하나.
+// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, tg-bot-build.md 1절): 설정 '텔레그램 봇 연결' 장의 화면 주인 하나.
 // - 이 장은 서버 허용 표에 tg_bot이 있고(app_my_features) tg-bot 함수가 상태를 답할 때만 있다. 아니면 첫 화면 줄도 없다(숨김이 아니라 그리지 않음).
 //   실제로 막는 것은 서버다: tg-bot 함수가 허용 표에 없는 작업공간·위임 열쇠를 거절하고, 읽기·쓰기는 DB 문지기가 연결 줄로 판정한다.
 // - 상태·연결·끊기는 tg-bot 함수(?action=status|oauth-start|pair-code|disconnect). 열쇠·텔레그램 사람 번호·방 번호는 서버에만 있고 화면에 오지 않는다.

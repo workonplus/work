@@ -1,5 +1,5 @@
 // APP-폰앱새로 ③ 폰 위젯 로그아웃 줄(설계 docs/design/phone-widget-auth.md 5절 폐기 1, 결정 W-D5).
-// 폰 앱(KPTUAndroid)에서만, 내 프로필 '계정' 장에 줄 묶음으로 보인다. 웹 브라우저에서는 아무것도 하지 않는다.
+// 폰 앱(KPTUAndroid)에서만, 설정 '폰·음성' 장에 줄 묶음으로 보인다. 웹 브라우저에서는 아무것도 하지 않는다.
 // 앱의 바 색 다리(KPTUAppShell, 허용 Origin의 최상위 화면에만 보임)로 'widget:status'를 묻고 'widget:logout'을 보낸다.
 // 위젯 토큰은 앱(Android Keystore)에만 있고 이 화면은 켜짐/꺼짐만 받는다. 이 화면의 로그인(웹 세션)은 건드리지 않는다.
 import {groupHtml, infoRow, actionRow} from './settings-list.mjs';
@@ -13,7 +13,7 @@ export function widgetStatus(data) {
   return null;
 }
 
-// S71-36: '계정' 장의 줄 묶음(공용 설정 줄): '폰 위젯 · 로그인됨/로그인 안 됨' 한 줄, 로그인돼 있을 때만 '위젯 로그아웃' 줄.
+// S71-36: '폰·음성' 장의 줄 묶음(공용 설정 줄): '폰 위젯 · 로그인됨/로그인 안 됨' 한 줄, 로그인돼 있을 때만 '위젯 로그아웃' 줄.
 export function mountWidgetLine(host, win = window) {
   if (!host || host.querySelector?.('[data-ps-widget-state]')) return null;
   if (!/KPTUAndroid/i.test(win.navigator?.userAgent || '')) return null;

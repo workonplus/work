@@ -31,7 +31,7 @@ test('Codex 줄: 등록된 주소와 글자 하나까지 같을 때만, 주인�
 test('꺼짐은 꺼졌다고 말한다: 주소가 틀리면 주소 까닭이 먼저', () => {
   assert.equal(check(details, {client: off[0]}), 'codex_off');
   assert.equal(check({...details, redirectUri: uri + '/'}, {client: off[0]}), 'other_redirect');
-  assert.equal(OTHER_REFUSE.codex_off, '내 프로필 › AI 연결에서 Codex 연결을 먼저 켜 주세요.');
+  assert.equal(OTHER_REFUSE.codex_off, '설정 › AI 연결에서 Codex 연결을 먼저 켜 주세요.');
   // 이미 허락한 연결이면 Auth가 주소만 준다.
   const answer = {redirect_url: uri + '?code=x&state=y'};
   assert.equal(codexRedirectRefusal(answer, on), '');

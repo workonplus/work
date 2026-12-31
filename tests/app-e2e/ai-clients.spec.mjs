@@ -1,4 +1,4 @@
-// MCP-다른AI(설계 docs/design/mcp-other-ai.md 3·4절, 요청 #5427): 내 프로필 'AI 연결' 장의 다른 AI 묶음(ChatGPT·Gemini)과 동의 화면.
+// MCP-다른AI(설계 docs/design/mcp-other-ai.md 3·4절, 요청 #5427): 설정 'AI 연결' 장의 다른 AI 묶음(ChatGPT·Gemini)과 동의 화면.
 // - 연결 표의 일반 줄(Claude 줄 말고)마다 묶음 하나. 받은 뒤 한 번에 그리고 줄 수가 바뀌지 않는다. 줄이 없으면 그 자리는 비어 있고 Claude 칸은 전과 같다.
 // - 켜기·읽을 영역·쓰기·이 연결 끊기는 그 줄 하나만 고친다(작업공간 + 클라이언트 id를 둘 다 건 주소). 다른 연결 줄·Claude 설정은 건드리지 않는다.
 // - 기록은 연결마다 따로 읽고, Claude 칸의 기록에서는 다른 AI 연결 줄을 뺀다. 되돌리기는 Claude 칸과 같은 서버 길.
@@ -84,11 +84,11 @@ async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details 
   return state;
 }
 async function openPage(page) {
-  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=profile'));
+  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=settings'));
   await signInWithSession(page, user.email);
-  await expect(page.locator('#profileView')).toBeVisible();
-  await page.locator('#psRoot [data-ps-open="mcp"]').click();
-  await expect(page.locator('#profileView [data-ps-page="mcp"]')).toBeVisible();
+  await expect(page.locator('#settingsView')).toBeVisible();
+  await page.locator('#settingsView [data-st-root] [data-ps-open="mcp"]').click();
+  await expect(page.locator('#settingsView [data-ps-page="mcp"]')).toBeVisible();
 }
 const panel = page => page.locator('#psAiClientsPanel');
 const group = (page, key) => panel(page).locator(`[data-ac-client="${key}"]`);
@@ -98,7 +98,7 @@ for (const width of [412, 1280]) test(`AI 연결 장: Claude 칸 아래에 ChatG
   await page.setViewportSize({width, height: 900});
   const state = await boot(page);
   await openPage(page);
-  await expect(page.locator('#profileView [data-ps-page="mcp"] .sl-page-title')).toHaveText('AI 연결');
+  await expect(page.locator('#settingsView [data-ps-page="mcp"] .sl-page-title')).toHaveText('AI 연결');
   // Claude 칸은 전과 같은 자리·같은 스위치.
   await expect(page.locator('#psMcpReadPanel [data-mr-enabled]')).toBeChecked();
   await expect(panel(page).locator('[data-ac-client]')).toHaveCount(2);
@@ -200,8 +200,8 @@ test('쓰기를 쓰지 않는 계정: 쓰기 스위치·최근 수정한 것이 
   expect(state.errors).toEqual([]);
 });
 
-const sum = page => page.locator('#psRoot [data-ps-open="mcp"] .sl-sum');
-const top = async page => { await page.locator('[data-ps-page="mcp"] [data-ps-back]').click(); await expect(page.locator('#psRoot')).toBeVisible(); };
+const sum = page => page.locator('#settingsView [data-st-root] [data-ps-open="mcp"] .sl-sum');
+const top = async page => { await page.locator('[data-ps-page="mcp"] [data-ps-back]').click(); await expect(page.locator('#settingsView [data-st-root]')).toBeVisible(); };
 
 for (const width of [412, 1280]) test(`다른 AI 묶음의 쓰기 상자와 최근 읽은 기록 상자 사이도 Claude 칸과 같은 간격 (${width}px)`, async ({page}) => {
   await page.setViewportSize({width, height: 900});
@@ -229,7 +229,7 @@ test('첫 화면 AI 연결 줄: 하나라도 켜져 있으면 켜짐과 그 이�
   await expect(group(page, 'gemini').locator('[data-ac-enabled]')).toBeChecked();
   await top(page);
   await expect(sum(page)).toHaveText('Gemini 켜짐');
-  await page.locator('#psRoot [data-ps-open="mcp"]').click();
+  await page.locator('#settingsView [data-st-root] [data-ps-open="mcp"]').click();
   await group(page, 'gemini').locator('[data-ac-enabled]').uncheck();
   await expect.poll(() => state.patches.length).toBe(1);
   await expect(group(page, 'chatgpt').locator('[data-ac-enabled]')).toBeEnabled();
@@ -412,7 +412,7 @@ test('동의 화면(Codex): [거절]하면 거절했다는 답만 들고 이 PC�
   expect(state.errors).toEqual([]);
 });
 
-const WRONG = '등록된 주소가 아니에요', OFF = '내 프로필 › AI 연결에서 Codex 연결을 먼저 켜 주세요.';
+const WRONG = '등록된 주소가 아니에요', OFF = '설정 › AI 연결에서 Codex 연결을 먼저 켜 주세요.';
 for (const [name, opts, text] of [
   ['꺼져 있음', {rows: [COD], details: COD_DETAILS}, OFF],
   ['전에 허락했지만 지금은 꺼져 있음', {rows: [COD], details: {redirect_url: COD_BACK + '?code=x&state=s'}}, OFF],
