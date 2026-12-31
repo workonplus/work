@@ -31,8 +31,8 @@ export const GROUPS = Object.freeze([
   {key: 'project', label: word('사업영역'), icon: 'project', chip: false},
   {key: 'organization', label: word('담당조직'), icon: 'organization', chip: false},
   // 늦게 와도 위 줄을 밀지 않게 맨 아래.
-  {key: TG_TEXT_KIND, label: '텔레그램', icon: 'telegram', chip: false},
-  {key: TELEGRAM_KIND, label: '텔레그램 요약', icon: 'telegram', chip: false}
+  {key: TELEGRAM_KIND, label: '텔레그램 요약', icon: 'telegram', chip: false},
+  {key: TG_TEXT_KIND, label: '텔레그램', icon: 'telegram', chip: false}
 ]);
 export const GROUP_KEYS = Object.freeze(GROUPS.map(g => g.key));
 export const groupOf = key => GROUPS.find(g => g.key === key) || null;

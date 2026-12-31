@@ -9,13 +9,13 @@ const ITEMS=[item(11),item(12,{room:'홍길동 1대1',room_key:'12345',text:'간
  item(13,{hit:'doc',file:'가상 계획.hwp',file_kind:'doc',text:'…3월 간담회 진행 순서…',marks:[[4,7]],at:'2026-12-10T05:05:00Z'}),item(14,{how:'also',text:'오늘 면담은 세 시로 옮겼습니다',marks:[[3,5]]}),item(15,{how:'typo',text:'간당회 순서지',marks:[[0,3]]})];
 const NOTE={kind:'note',source:'note',id:'10000000-0000-4000-8000-000000000001',title:'간담회 노트',matched_in:'title',snippet:null,occurred_at:'2026-10-01T00:00:00Z',day:null,state:null};
 const talk=(from,to)=>Array.from({length:to-from+1},(_,i)=>from+i).map(n=>({id:String(n+100),message:n,room:'홍길동 1대1',room_key:'12345',at:new Date(Date.parse('2026-12-20T05:00:00Z')+n*60000).toISOString(),who:n%2?'홍길동':'나',text:n===20?'간담회 끝나고 전화 주세요':`대화 ${n}`,...(n===21?{file:'',file_kind:'photo',file_id:'file_id_photo_1'}:{})}));
-async function fixture(page,{width,features=OPERATOR_MENU_FEATURES,lock=[],answer=null,query=''}={}){
+async function fixture(page,{width,features=OPERATOR_MENU_FEATURES,lock=[],answer=null,query='',summary=[]}={}){
  await page.setViewportSize({width,height:860});
  const calls=[],errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));
  await openHome(page,{features,query,beforeLoad:async()=>{
   await page.route(SB+'/functions/v1/ai-assist',r=>r.fulfill({json:{words:[],from:'',to:''}}));
   if(lock.length)await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_lock_read',r=>r.fulfill({json:{has_pin:true,features:lock,relock:'5m',left:5,blocked_until:null}}));
-  await page.route(SB+'/rest/v1/rpc/app_search_records',r=>{const b=r.request().postDataJSON();asked.push(`${b.p_kind||'all'}:${b.p_query}`);return r.fulfill({json:{words:b.p_query.split(' '),groups:(b.p_kind?[b.p_kind]:b.p_kinds).map(kind=>({kind,total:kind==='note'?1:0,capped:false,offset:0,items:kind==='note'?[NOTE]:[]}))}});});
+  await page.route(SB+'/rest/v1/rpc/app_search_records',r=>{const b=r.request().postDataJSON();asked.push(`${b.p_kind||'all'}:${b.p_query}`);return r.fulfill({json:{words:b.p_query.split(' '),groups:(b.p_kind?[b.p_kind]:b.p_kinds).map(kind=>{const items=kind==='note'?[NOTE]:kind==='telegram'?summary:[];return {kind,total:items.length,capped:false,offset:0,items}})}});});
   await page.route(u=>u.origin===FIND,async r=>{
    const q=r.request(),head={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
    if(q.method()==='OPTIONS')return r.fulfill({status:204,headers:head});
@@ -65,6 +65,18 @@ for(const width of [412,690,1280])test(`${width}: 텔레그램 묶음 — 모두
  await win.getByRole('button',{name:'뒤 대화 더 보기'}).scrollIntoViewIfNeeded();await press(win.getByRole('button',{name:'뒤 대화 더 보기'}),width);await expect(win.locator('.gs-talk-line')).toHaveCount(35);
  await page.goBack();
  await expect(win).toHaveCount(0);await expect(view).toBeVisible();await expect(all).toHaveCount(5);
+ expect(f.errors).toEqual([]);
+});
+
+const SUMMARY={kind:'telegram',source:'telegram',id:'20000000-0000-4000-8000-000000000001',title:'가상 방 · 간담회 준비',matched_in:'title',snippet:'간담회 자리',occurred_at:'2026-10-06T00:00:00Z',day:'2026-10-06',state:null};
+for(const width of [412,1280])test(`${width}: 글 찾기 서버가 늦어도 텔레그램 요약은 먼저 뜨고, 글은 그 아래에 붙어 요약 줄이 움직이지 않는다`,async({page})=>{
+ let go;const hold=new Promise(r=>{go=r});
+ const f=await fixture(page,{width,summary:[SUMMARY],answer:()=>hold}),box=await find(page,width,'간담회'),old=box.locator('[data-gs-group="telegram"]');
+ await expect(old.locator('.gs-row')).toHaveCount(1);await expect(old).not.toHaveClass(/is-old/);await expect(group(box)).toHaveCount(0);
+ await expect(box).not.toContainText('찾지 못했어요');
+ const y=(await laidOutBox(old)).y;go(null);
+ await expect(group(box).locator('.gs-row')).toHaveCount(3);
+ expect((await laidOutBox(old)).y).toBe(y);await expect(box.locator('[data-gs-group]').last()).toHaveAttribute('data-gs-group','tg_message');
  expect(f.errors).toEqual([]);
 });
 

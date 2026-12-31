@@ -146,7 +146,7 @@ async function run(query) {
 const WIDEN_WAIT_MS = 3000;
 let widening = null;
 const tgPart = () => import('./global-search-tg.js').catch(() => null);
-const TG_KINDS = [TG_TEXT_KIND, TELEGRAM_KIND];
+const TG_KINDS = [TELEGRAM_KIND, TG_TEXT_KIND]; // 보이는 차례와 같다: 늦게 오는 글이 맨 아래라 위 줄을 밀지 않는다
 const telegramOn = list => Array.isArray(list) && list.includes(TELEGRAM_KIND);
 const otherTotal = () => (state.groups || []).reduce((n, g) => n + (TG_KINDS.includes(g.key) ? 0 : g.total || 0), 0);
 async function askTelegram() {
@@ -156,12 +156,18 @@ async function askTelegram() {
   const tg = state.tg = {query, busy: !!known, group: state.tg?.group || null, text: state.tg?.text || null, failed: [], old: !!(state.tg?.group || state.tg?.text)};
   if (!known && !telegramOn(await settledFeatures())) return;
   const failed = [], findText = also => tgPart().then(m => m?.find(query, also) || {group: null, failed: true});
-  let [group, text] = await Promise.all([data.searchRecords(query, {per: PREVIEW, kind: TELEGRAM_KIND}).then(r => r.groups.get(TELEGRAM_KIND) || null, () => { failed.push('텔레그램 요약은'); return null; }), findText([])]);
+  const asked = findText([]), live = () => mine === seq && state.tg === tg && state.phase === 'ready';
+  const group = await data.searchRecords(query, {per: PREVIEW, kind: TELEGRAM_KIND}).then(r => r.groups.get(TELEGRAM_KIND) || null, () => { failed.push('텔레그램 요약은'); return null; });
   if (widening) await Promise.race([widening, new Promise(r => setTimeout(r, WIDEN_WAIT_MS))]);
+  // 요약은 글 찾기(다른 서버, 한도 6초)를 기다리지 않고 먼저 보인다.
+  if (live()) { Object.assign(tg, {group, fresh: true}); showTelegram(); }
+  let text = await asked;
   if (mine === seq && state.tg === tg && state.also.length && text.group) { const wide = await findText(state.also); if (!wide.failed) text = wide; } // 앱이 받아 둔 비슷한 말로도
   if (text.failed) failed.unshift('텔레그램 글은');
   Object.assign(tg, {busy: false, group, text: text.group, failed, old: false});
-  if (mine !== seq || state.tg !== tg || state.phase !== 'ready') return;
+  if (live()) showTelegram();
+}
+function showTelegram() {
   rebuild();
   if (panelOpen) paintTelegram(panelBody, 'panel');
   if (view && router()?.current === 'search') paintTelegram(viewBody, 'view');
@@ -317,7 +323,7 @@ function paintTelegram(host, where) {
     const old = list.querySelector(`[data-gs-group="${key}"]`), g = state.groups.find(x => x.key === key);
     if (!g?.total) old?.remove();
     else if (old) old.replaceWith(groupNode(g, where));
-    else if (key === TG_TEXT_KIND && list.querySelector('[data-gs-group="telegram"]')) list.querySelector('[data-gs-group="telegram"]').before(groupNode(g, where));
+    else if (key === TELEGRAM_KIND && list.querySelector(`[data-gs-group="${TG_TEXT_KIND}"]`)) list.querySelector(`[data-gs-group="${TG_TEXT_KIND}"]`).before(groupNode(g, where));
     else list.append(groupNode(g, where));
   }
   host.querySelector('.gs-status')?.replaceChildren(...(list.children.length ? [] : [emptyEl()]));
@@ -366,7 +372,7 @@ function groupNode(g, where) {
     sec.append(more);
   }
   // 새 낱말의 답을 기다리는 앞 낱말의 줄: 자리와 건수만 지키고 누를 수 없다(다른 묶음은 이미 새 결과라 틀린 줄을 열 수 있다).
-  if (TG_KINDS.includes(g.key) && !g.kindMode && state.phase === 'ready' && state.tg?.old) {
+  if (TG_KINDS.includes(g.key) && !g.kindMode && state.phase === 'ready' && state.tg?.old && !(state.tg.fresh && g.key === TELEGRAM_KIND)) {
     sec.classList.add('is-old'); sec.setAttribute('aria-busy', 'true');
     for (const row of sec.querySelectorAll('[role="option"]')) { row.removeAttribute('role'); delete row.dataset.lockHere; }
   }

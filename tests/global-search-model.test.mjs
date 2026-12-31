@@ -300,10 +300,10 @@ test('사람 찾기: 주요 인물·주소록을 합치고, 이름이 똑같은 
   assert.deepEqual(matchPeople(list, '회의'), []); assert.deepEqual(matchPeople(list, '누'), []);
 });
 
-test('텔레그램 지난 요약: 맨 아래 묶음, 기본 물음에는 섞지 않고, 줄은 그 방·그날을 연다(요청 5420)', () => {
+test('텔레그램 지난 요약: 맨 아래에서 둘째 묶음, 기본 물음에는 섞지 않고, 줄은 그 방·그날을 연다(요청 5420)', () => {
   assert.ok(!SEARCH_KINDS.includes(TELEGRAM_KIND), '다른 결과를 묻는 요청은 그대로');
   assert.equal(serverKindOf(TELEGRAM_KIND), 'telegram');
-  assert.deepEqual([GROUPS.at(-1).key, GROUPS.at(-1).label, GROUPS.at(-1).chip], ['telegram', '텔레그램 요약', false]);
+  assert.deepEqual([GROUPS.at(-2).key, GROUPS.at(-2).label, GROUPS.at(-2).chip], ['telegram', '텔레그램 요약', false]); // 맨 아래는 늦게 오는 '텔레그램'(글, 요청 5557)
   const raw = {kind: 'telegram', source: 'telegram', id: 't1', title: '가상 방 · 소식', matched_in: 'body', snippet: '가상 요약', occurred_at: '2026-10-06T00:00:00Z', day: '2026-10-06', summary: '긴 요약', room_key: '-100:7'};
   const got = cleanServer({groups: [{kind: 'telegram', total: 1, items: [raw]}, {kind: 'call', total: 1, items: [{id: 'c'}]}]});
   assert.deepEqual([...got.keys()], ['telegram'], '통화는 지금처럼 버린다');
@@ -311,7 +311,7 @@ test('텔레그램 지난 요약: 맨 아래 묶음, 기본 물음에는 섞지 
   assert.equal(item.summary, undefined);
   assert.deepEqual(openTarget(item), {view: 'telegram', room: '-100:7', day: '2026-10-06', item: 't1'});
   assert.equal(openTarget({...item, room_key: null}), null);
-  assert.equal(buildGroups(got, {}).at(-1).total, 1);
+  assert.equal(buildGroups(got, {}).find(g => g.key === 'telegram').total, 1);
   assert.equal(mergeServerGroups([got]).size, 0, '비슷한 말 넓히기(낱말마다 50줄)에는 섞지 않는다');
 });
 
