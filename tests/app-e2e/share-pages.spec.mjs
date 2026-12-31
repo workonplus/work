@@ -139,20 +139,22 @@ test('Web1 reader keeps the title and other blocks when one block cannot be draw
   expect(errors).toEqual([]);
 });
 
-test('읽기 화면은 PC에서 왼쪽 정렬·화면 폭을 쓰고 글 줄만 읽기 폭(720px)으로 제한한다', async ({page}) => {
+// 요청 5537번: 받은 사람 화면은 가운데, 글 줄은 블로그와 같은 720px(전에는 왼쪽 정렬·화면 폭 전체).
+test('읽기 화면은 PC에서 가운데 놓이고 제목·상자·바닥글이 같은 줄에 맞는다', async ({page}) => {
   for (const width of [1280, 2500]) {
     await page.setViewportSize({width, height:900});
     await openReader(page, {reply:route => route.fulfill({status:200, contentType:'application/json', body:JSON.stringify({ok:true, page:samplePage})})});
     await expect(page.locator('h1.sr-title')).toBeVisible();
     const main = await page.locator('#srMain').boundingBox();
-    expect(main.x).toBeLessThan(2);
-    expect(main.width).toBeGreaterThan(width - 4);
+    const seen = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(Math.abs(main.x - (seen - main.x - main.width))).toBeLessThanOrEqual(1);
     const title = await page.locator('h1.sr-title').boundingBox();
-    expect(title.x).toBeLessThan(40);
     const summary = await page.locator('.sr-summary').boundingBox();
-    expect(summary.x).toBeLessThan(40);
-    expect(summary.width).toBeLessThanOrEqual(720);
-    expect(summary.width).toBeGreaterThan(600);
+    const stages = await page.locator('.sr-stages').boundingBox();
+    expect(Math.abs(summary.width - 752)).toBeLessThanOrEqual(2);
+    for (const b of [title, stages]) { expect(Math.abs(b.x - summary.x)).toBeLessThanOrEqual(1); expect(Math.abs(b.width - summary.width)).toBeLessThanOrEqual(1); }
+    const foot = await page.locator('.sr-foot').evaluate(f => f.getBoundingClientRect().left + parseFloat(getComputedStyle(f).paddingLeft));
+    expect(Math.abs(foot - summary.x)).toBeLessThanOrEqual(1);
   }
 });
 

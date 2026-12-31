@@ -114,6 +114,26 @@ export function renderBlock(block, media) {
   if (!canDraw(block)) return null;
   try { return RENDER[block.type](block, media); } catch (e) { return renderBlockError(block); }
 }
+// 요청 5537번: 받은 사람 화면은 제목을 위에 따로 그리므로, 글 첫 줄이 제목과 똑같으면 한 번만 보이게 그 줄을 뺀 사본을 그린다(원본·서버 자료는 그대로).
+// 맨 앞 빈 줄도 같이 뺀다. 첫 줄에 글자 말고 다른 것(링크·날짜·사진)이 있으면 그대로 둔다. 뺀 뒤 남는 것이 없으면 글 칸을 그리지 않는다.
+const flat = text => str(text).replace(/\s+/g, ' ').trim();
+const kids = node => (node && Array.isArray(node.content) ? node.content : []);
+const isBlankLine = node => !!node && node.type === 'paragraph' && kids(node).every(n => n && (n.type === 'hard_break' || (n.type === 'text' && !flat(n.text))));
+const isTitleLine = (node, title) => !!node && (node.type === 'paragraph' || node.type === 'heading') && kids(node).length > 0
+  && kids(node).every(n => n && n.type === 'text' && !(Array.isArray(n.marks) && n.marks.some(m => m && m.type === 'link')))
+  && flat(kids(node).map(n => str(n.text)).join('')) === title;
+export function trimTop(title, blocks) {
+  const first = Array.isArray(blocks) ? blocks[0] : null;
+  const held = first && first.type === 'doc' && first.doc && typeof first.doc === 'object' ? first.doc : null;
+  const inner = held && held.doc && typeof held.doc === 'object' ? held.doc : held;
+  const lines = kids(inner), name = flat(title);
+  let i = 0, met = false;
+  while (i < lines.length && (isBlankLine(lines[i]) || (!met && name && isTitleLine(lines[i], name)))) { if (!isBlankLine(lines[i])) met = true; i++; }
+  if (!i || (i === lines.length && !met)) return blocks;
+  if (i === lines.length) return blocks.slice(1);
+  const doc = Object.assign({}, inner, {content: lines.slice(i)});
+  return [Object.assign({}, first, {doc: inner === held ? doc : Object.assign({}, held, {doc})})].concat(blocks.slice(1));
+}
 export function renderPage(page, media) {
   const nodes = [el('h1', 'sr-title', str(page && page.title))];
   for (const block of page && Array.isArray(page.blocks) ? page.blocks : []) {
