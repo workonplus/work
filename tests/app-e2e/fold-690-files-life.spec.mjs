@@ -19,6 +19,8 @@ const settle = page => page.evaluate(() => new Promise(r => requestAnimationFram
 const docY = page => page.evaluate(() => Math.round(scrollY));
 // 하단바와 그 위 전환 줄 중 더 위에 있는 것의 위 끝 — 이 아래는 가려진다.
 const dockTop = page => page.evaluate(() => Math.min(...[...document.querySelectorAll('.mobile-tabs,.menu-sub-tabs-dock')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().top)));
+// 화면 크기를 바꾼 소식은 다음 그림에서 칸에 닿으므로 자리가 잡힐 때까지 본다.
+const aboveDock = (page, loc) => expect.poll(async () => { const b = await loc.boundingBox(); return b.y + b.height - await dockTop(page); }, '칸 아래 끝이 전환 줄 위').toBeLessThanOrEqual(0);
 const top = loc => loc.evaluate(e => Math.round(e.scrollTop));
 const push = async (page, x, y, dy = 260) => { await fingerScroll(page, { x, y, dy }); await settle(page); };
 const middle = async loc => { const b = await loc.boundingBox(); return b.x + b.width / 2; };
@@ -77,8 +79,7 @@ const fxTree = page => page.locator('#filesRoot [data-fx-tree]');
 
 test('드라이브 한 칸 690: 나무 칸은 전환 줄 위에서 끝나 맨 아래 줄까지 보인다', async ({ page }) => {
   const { errors } = await files(page, 690);
-  const box = await fxTree(page).boundingBox();
-  expect(box.y + box.height).toBeLessThanOrEqual(await dockTop(page));
+  await aboveDock(page, fxTree(page));
   await push(page, await middle(fxTree(page)), 560);
   expect(await top(fxTree(page))).toBeGreaterThan(150);
   expect(await docY(page)).toBe(0);
@@ -89,8 +90,7 @@ test('드라이브 두 칸 690: 짧은 칸의 빈 곳을 밀어도 옆 칸·화�
   const { errors } = await files(page, 690, { two: true });
   const [L, R] = [0, 1].map(i => page.locator(`#filesRoot [data-fx-pane-i="${i}"]`));
   await expect(R).toBeVisible();
-  const dock = await dockTop(page);
-  for (const pane of [L, R]) { const b = await pane.boundingBox(); expect(b.y + b.height).toBeLessThanOrEqual(dock); }
+  for (const pane of [L, R]) await aboveDock(page, pane);
   await push(page, await middle(R), 600);
   expect(await docY(page), '짧은 오른쪽 칸 빈 곳').toBe(0);
   expect(await top(L)).toBe(0);

@@ -4986,7 +4986,7 @@ root?.addEventListener('click', event => {
     const key = b.dataset.fxRow, p = P();
     if (event.ctrlKey || event.metaKey) { event.preventDefault(); togglePick(key); return; }
     if (event.shiftKey) { event.preventDefault(); rangePick(key); return; }
-    if (p.picked.size && tapOpens()) { togglePick(key); return; }
+    if (p.picked.size && (tapOpens() || event.pointerType === 'touch')) { togglePick(key); return; } // 손가락 판정은 기기 값(S펜 기기는 '손가락이 주 입력' 아님으로 답하기도 함)만 믿지 않고 이번 누름이 손가락인지도 본다
     if (p.picked.size) unpick();
     p.anchor = key;
     activate(key); return;

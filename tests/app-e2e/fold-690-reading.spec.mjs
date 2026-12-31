@@ -140,7 +140,7 @@ test('③ 노트: 접고 펴기를 되풀이해도 읽던 문단 그대로', asy
 test('⑥ 노트: 줄을 꾹 눌러 왼쪽 폴더로 끄는 동안 줄 밀기 칸이 열리지 않고, 밀기는 전처럼 열린다', async ({page}) => {
   const server = await openNotes(page, FOLD), row = page.locator('.nx-pane [data-note-row]').nth(4);
   const cells = page.locator('.nx-pane [data-row-swipe-act]');
-  await touchDrag(page, row, page.locator('[data-nx-tree] [data-nx-folder]').nth(6), {before: async () => { expect(await cells.count(), '끄는 동안 밀기 칸').toBe(0); }});
+  await touchDrag(page, row, page.locator('[data-nx-tree] [data-nx-folder]').nth(6), {armed: () => expect(page.locator('.re-grabbed')).toHaveCount(1), before: async () => { expect(await cells.count(), '끄는 동안 밀기 칸').toBe(0); }});
   await expect.poll(() => server.saves.length).toBe(1);
   await page.clock.setFixedTime(new Date('2026-10-06T01:00:30Z')); // 끌고 난 바로 뒤 누름 막기(0.6초)가 지난 때
   const b = await page.locator('.nx-pane [data-note-row]').nth(1).boundingBox();
