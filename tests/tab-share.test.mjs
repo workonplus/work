@@ -1,7 +1,6 @@
-// 탭끼리 나눠 쓰기(요청 4954번, app/tab-share.mjs): 같은 사람의 다른 탭이 든 것만 받고, 없거나 잠들었으면 기다리지 않는다. 네트워크·저장소 없음.
+// 탭끼리 나눠 쓰기(요청 4954번, app/tab-share.mjs): 같은 사람의 다른 탭이 든 것만 받고, 없거나 잠들었으면 기다리지 않는다. 네트워크 없음. 기기에 저장하지 않는 것은 browser-storage-audit이 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {makeShare} from '../app/tab-share.mjs';
 
 function room() {
@@ -35,8 +34,4 @@ test('잠든 탭은 한 번만 기다리고, 닫힌 탭에는 묻지 않으며, 
   at = performance.now(); assert.equal(await b.ask('f', {}), null); assert.ok(performance.now() - at < 40, '잠든 탭에는 다시 묻지 않는다');
   a.channel.asleep = false; a.hi(); await new Promise(r => setTimeout(r, 5)); assert.equal(b.peers.size, 1);
   a.bye(); await new Promise(r => setTimeout(r, 5)); assert.equal(b.peers.size, 0);
-});
-test('기기에 남기지 않는다', () => {
-  const src = readFileSync(new URL('../app/tab-share.mjs', import.meta.url), 'utf8').replace(/\/\/[^\n]*/g, '');
-  assert.ok(!/localStorage|sessionStorage|indexedDB|caches/.test(src));
 });
