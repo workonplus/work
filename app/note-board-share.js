@@ -5,6 +5,7 @@
 import {openBottomSheet} from './bottom-sheet.js';
 import {shareUrl} from './share-pages-model.mjs';
 import {copyText} from './copy-text.js';
+import {warmShareRead} from './share-warm.js';
 import {createSharePhotos, shareIdOf} from './share-photos.js';
 import {slotBox, slotImg} from './img-slot.js';
 
@@ -74,7 +75,7 @@ export async function openBoardShare({rt = window.KPTURuntime, boardId, name = '
   const fillShots = root => root.querySelectorAll('[data-nbs-shot]').forEach(place => { const img = document.createElement('img'); img.alt = ''; img.draggable = false; slotImg(slotBox(place), img, shots.get(place.dataset.nbsShot)); });
   const redraw = () => { body().innerHTML = html(); fillShots(body()); };
   const busy = on => { state.busy = on; sheet.panel.querySelectorAll('button').forEach(b => { b.disabled = on; }); };
-  const say = async token => { try { await copyText(shareUrl(token)); toast('링크를 복사했어요'); } catch { toast('링크를 복사하지 못했어요. 다시 눌러 주세요.'); } };
+  const say = async token => { warmShareRead({rt, fetcher}); try { await copyText(shareUrl(token)); toast('링크를 복사했어요'); } catch { toast('링크를 복사하지 못했어요. 다시 눌러 주세요.'); } };
 
   async function share() {
     let photos = {};

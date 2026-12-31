@@ -6,10 +6,11 @@ import {LESSONS} from '../app/study/history-items.mjs';
 import {STORIES, RELICS} from '../app/study/history-stories.mjs';
 
 // 풀이가 필요 없는 일상말(이야기에는 말끝이 달라져 나온다).
-const PLAIN = new Set(['설립', '왜를', '옮김', '이김', '정함', '파견', '세움', '개편', '맞섬', '왔다가', '뽑음', '쫓겨남']);
+const PLAIN = new Set(['설립', '왜를', '옮김', '이김', '정함', '파견', '세움', '개편', '맞섬', '왔다가', '뽑음', '쫓겨남',
+  '얻음', '만듦', '꾀함', '이끎', '죽은', '삼은', '땅(태조)', '땅으로', '끝의', '은으로', '돈(숙종)', '없앰', '설계', '그린', '하나', '원인', '다툼', '이끈', '일어난', '때의', '유통', '줄임', '나름', '대는', '시작', '걷음', '찍은', '맺음', '섬을', '보낸', '사절', '맞서', '씀(1904.2)', '둠(1904.8)', '막음', '끊기', '이끔', '이끌고', '손잡음', '일어남', '함(1946)', '감(1948.4)', '뽑음(1948)', '계기가', '됨(1950.9)', '맞선']);
 const tight = t => t.replace(/[\s『』「」]/g, '');
 test('단서에 나오는 말은 그날 이야기 안에서 모두 풀어 준다', () => {
-  assert.ok(STORIES.length >= 8 && STORIES.length <= LESSONS.length);
+  assert.equal(STORIES.length, LESSONS.length);
   STORIES.forEach((parts, i) => {
     const text = tight(parts.flatMap(([h, ps]) => [h, ...ps]).join(' ')), miss = [];
     for (const [clue, answer] of LESSONS[i].k) for (const w of [...clue.split(/[,·]/), answer]) {

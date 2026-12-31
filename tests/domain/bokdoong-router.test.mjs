@@ -580,7 +580,7 @@ test('a title is flattened to one line and cut to 80 characters before it goes i
 
 test('a slow lookup is cut off at the time limit and the shared card is served', async () => {
   const { SHARE_TITLE_TIMEOUT_MS } = await import('../../cloudflare/bokdoong-router.mjs');
-  assert.ok(SHARE_TITLE_TIMEOUT_MS > 0 && SHARE_TITLE_TIMEOUT_MS <= 2000);
+  assert.ok(SHARE_TITLE_TIMEOUT_MS > 2134 && SHARE_TITLE_TIMEOUT_MS <= 5000, 'longer than the measured first call, still short for a collector');
   let aborted = false;
   const started = Date.now();
   const { response, text } = await shareRequest(`https://share.workonplus.com/work/share/?t=${SHARE_TOKEN}`, {
@@ -594,6 +594,31 @@ test('a slow lookup is cut off at the time limit and the shared card is served',
   assert.equal(text, SHARE_HTML);
   assert.ok(elapsed >= SHARE_TITLE_TIMEOUT_MS - 50 && elapsed < SHARE_TITLE_TIMEOUT_MS + 1000, `elapsed ${elapsed}`);
   assert.ok(aborted, 'the lookup request is aborted');
+});
+
+// 공유 링크 첫 카드: 쉬던 함수가 깨어나며 첫 답이 2,134ms 걸린 날(잰 값)에도 제목이 카드에 들어가야 한다.
+test('the first lookup after the function slept (2134 ms measured) still puts the title on every kind of card', async () => {
+  const read = () => new Promise(resolve => setTimeout(() => resolve(Response.json({ ok: true, page: { title: '늦게 깬 제목' } })), 2134));
+  for (const url of [`https://share.bokdoong.com/work/share/?t=${SHARE_TOKEN}`, 'https://bokdoong.com/s/abc-abcdefgh']) {
+    const { text, reads } = await shareRequest(url, { read });
+    assert.equal(ogTitle(text), '늦게 깬 제목', url);
+    assert.equal(reads.length, 1, 'one lookup, no retry');
+  }
+  const blog = await shareRequest(`https://blog.bokdoong.com/post/${'a'.repeat(10)}`, { read });
+  assert.ok(blog.text.includes('<title>늦게 깬 제목</title>'));
+  assert.equal(blog.reads.length, 1);
+});
+
+test('closed and unknown links are answered at once with the same card, not at the time limit', async () => {
+  const seen = [];
+  for (const token of ['1'.repeat(64), '2'.repeat(64)]) {
+    const started = Date.now();
+    const { response, text, reads } = await shareRequest(`https://share.bokdoong.com/work/share/?t=${token}`, { read: () => Response.json({ error: 'not_found' }, { status: 404 }) });
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(reads.length, 1);
+    seen.push([response.status, text, [...response.headers].sort().join()]);
+  }
+  assert.deepEqual(seen[0], seen[1]);
 });
 
 test('people opening a share link get the static page without any lookup, and the token never reaches Pages', async () => {

@@ -159,13 +159,13 @@ for(const width of [1280,412]){
 
   test(`찾기 ${width}: 이어 치는 동안 글자마다 서버에 묻지 않고, 목록도 멈춘 뒤 한 번만 그린다`,async({page})=>{
     const errors=await open(page,width,{rows:NOTES(),found:[search('note',N(1),'바다마을 노트')],more:async get=>{for(const t of ['app_org_key_people','app_suborganizations'])await get('/rest/v1/'+t,()=>[])}});
-    const asked=[];page.on('request',r=>{const u=new URL(r.url());if(u.origin===SB)asked.push(u.pathname)});
+    const asked=[];page.on('request',r=>{const u=new URL(r.url());if(u.origin===SB)asked.push(u.pathname+(u.pathname.endsWith('/app_search_records')&&r.postDataJSON()?.p_kind==='telegram'?'#telegram':''))});
     const count=t=>asked.filter(p=>p.endsWith(t)).length,box=await all(page,'');
     // 글자 사이를 두지 않고 이어 친다(시험 기계가 느려도 '빨리 치기'가 되게 화면 안에서 한 번에).
     const type=input=>input.evaluate((el,words)=>{for(const w of words){el.value=w;el.dispatchEvent(new Event('input',{bubbles:true}))}},['바다','바다마','바다마을']);
     await type(page.locator(width>760?'#gsTopInput':'#gsHeadInput'));
     await expect(box.locator('[data-gs-group="note"] .gs-row')).toHaveCount(1);
-    expect(count('app_search_records')).toBe(1);expect(count('app_org_key_people')).toBe(1);
+    expect(count('app_search_records')).toBe(1);await expect.poll(()=>count('#telegram')).toBe(1);expect(count('app_org_key_people')).toBe(1);
     await page.keyboard.press('Escape');
     await chooseBasketKind(page,'note');await noteViewOpen(page,'folder');
     const rows=page.locator('#noteRows [data-note-row]');await expect(page.locator('#noteRows > *').first()).toBeVisible();

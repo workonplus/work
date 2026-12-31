@@ -6,7 +6,7 @@
 //   toTelegram(doc) — the same, lists "• ", a blank line after a heading (md-telegram.mjs look).
 //   toHangul(doc)   — {text, html} for 한글: text/plain (tables tab-separated) + text/html (heading·bold·underline·table·center).
 // Typed marks such as "1." or "-" are never read as format: they are letters in a paragraph.
-import {cleanDoc, bulletGlyph, orderedLabel, fileSizeText, EMBED_TEXT, EMBED_KINDS} from './ed-schema.mjs';
+import {cleanDoc, CELL_SHADES, bulletGlyph, orderedLabel, fileSizeText, EMBED_TEXT, EMBED_KINDS} from './ed-schema.mjs';
 import {LINK_KINDS} from './link-kinds.mjs';
 import {calendarText} from './note-calendar-text.mjs';
 
@@ -111,6 +111,9 @@ const ESC = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'};
 const esc = text => String(text).replace(/[&<>"']/g, c => ESC[c]);
 const P = 'margin:0';
 const CELL = 'border:1px solid #000;padding:2pt 4pt';
+// 칸 음영의 밝은 화면 색: 붙이는 곳(한글·엑셀)은 우리 이름을 모른다. 가장 진한 회색 위는 흰 글자.
+export const SHADE_HEX = {yellow:'#faf1c8', apricot:'#fce5d2', pink:'#f9dfe4', purple:'#e9e1f4', blue:'#dce5f6', sky:'#d9eef5', mint:'#d6f0e5', green:'#e5f0d2', gray1:'#f0f0ee', gray2:'#dededb', gray3:'#c6c6c2', gray4:'#aaaaa5', gray5:'#585853'};
+export const shadeCss = name => CELL_SHADES.includes(name) ? `;background-color:${SHADE_HEX[name]}${name === 'gray5' ? ';color:#ffffff' : ''}` : '';
 const HEAD_SIZE = {1:'16pt', 2:'14pt', 3:'12pt'};
 // EDIT-번호모양보존: HTML folds the spaces at the start of a line, so typed indentation ("  1) 하나") would be lost on paste into 한글.
 const keepIndent = html => html.replace(/(^|<br>)( +)/g, (m, lead, spaces) => lead + '&nbsp;'.repeat(spaces.length));
@@ -165,7 +168,7 @@ function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}, titleOf =
       case 'table': return `<table style="border-collapse:collapse">${(node.content || []).map(row => `<tr>${(row.content || []).map(cell => {
         const tag = cell.type === 'table_header' ? 'th' : 'td';
         const inner = (cell.content || []).map(c => c.type === 'paragraph' || c.type === 'heading' ? inlineHtml(c) : esc(textOf(c))).join('<br>');
-        return `<${tag} style="${CELL}">${inner || '<br>'}</${tag}>`;
+        return `<${tag} style="${CELL}${shadeCss(cell.attrs?.shade)}">${inner || '<br>'}</${tag}>`;
       }).join('')}</tr>`).join('')}</table>`;
       default: return '';
     }

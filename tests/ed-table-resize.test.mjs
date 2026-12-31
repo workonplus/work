@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scaleWidths, cleanDoc, widthsOfRow, tableLayout, LIMITS} from '../app/ed-schema.mjs';
+import {scaleHeights, dragAxes, DRAG_SLOP} from '../app/ed-table-size.js';
 // ED-표크기끌기: 표 크기 = 칸 폭(colwidth) 합. 모서리 끌기는 모든 칸에 같은 배율을 곱한다.
 const sum = l => l.reduce((a, b) => a + b, 0);
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -49,4 +50,30 @@ test('saved colwidth round trip: scaled widths survive cleanDoc and give the sam
   const back = scaleWidths(r.widths, 600, {min: 32, max: 1000});
   const again = scaleWidths(back.widths, 450, {min: 32, max: 1000});
   again.widths.forEach((w, i) => near(w, r.widths[i], 2));
+});
+
+// 줄 높이(요청 5533번): 위아래로 끌면 모든 줄이 같은 비율로, 글이 들어가는 높이보다 작아지지 않는다.
+test('row heights scale by one factor and stop at what the letters need', () => {
+  assert.deepEqual(scaleHeights([40, 80, 60], [38.5, 38.5, 38.5], 270), [60, 120, 90]);
+  // One row reaches its letters first: it is let go (0) and the others share the rest.
+  const r = scaleHeights([40, 200, 100], [38.5, 38.5, 38.5], 200);
+  assert.equal(r[0], 0);
+  near(38.5 + r[1] + r[2], 200, 1); near(r[1] / r[2], 2, 0.05);
+  assert.deepEqual(scaleHeights([38.5, 38.5], [38.5, 38.5], 10), [0, 0]);
+  assert.deepEqual(scaleHeights([80, 80], [38.5, 38.5], NaN), [0, 0]);
+  assert.ok(scaleHeights([1500, 1500], [40, 40], 99999).every(h => h <= LIMITS.rowHeight));
+});
+test('a small drift across the drag does not count, the longer way always does', () => {
+  assert.deepEqual(dragAxes(90, DRAG_SLOP), {x: true, y: false});
+  assert.deepEqual(dragAxes(-DRAG_SLOP, 90), {x: false, y: true});
+  assert.deepEqual(dragAxes(40, -40), {x: true, y: true});
+  assert.deepEqual(dragAxes(2, 0), {x: true, y: false});
+  assert.deepEqual(dragAxes(0, 0), {x: false, y: false});
+});
+test('a saved row height survives cleanDoc, odd values are dropped, and old tables stay as they were', () => {
+  const doc = attrs => ({v: 'ed1', doc: {type: 'doc', content: [{type: 'table', content: [{type: 'table_row', ...(attrs ? {attrs} : {}), content: [{type: 'table_cell', attrs: {colspan: 1, rowspan: 1}, content: [{type: 'paragraph', attrs: {style: 'body2'}}]}]}]}]}});
+  const row = value => cleanDoc(value).doc.content[0].content[0];
+  assert.deepEqual(row(doc({height: 80, x: 1})).attrs, {height: 80});
+  for (const height of [0, -3, 1.5, LIMITS.rowHeight + 1, '80', null, NaN, 'url(x)']) assert.equal('attrs' in row(doc({height})), false, String(height));
+  assert.deepEqual(cleanDoc(doc()), doc());
 });
