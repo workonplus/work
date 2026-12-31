@@ -35,7 +35,7 @@ test('plan: expanded rules accept the file; every grant is to authenticated only
 test('edge tools = db tools: names and argument keys match; log check and gate list the same names', () => {
   const cases = [...code.matchAll(/when '(web2_[a-z_]+)' then array\[([^\]]*)\]/g)].map((m) => [m[1], m[2].match(/'([a-z_]+)'/g).map((s) => s.slice(1, -1)).sort()]);
   assert.deepEqual(cases.map((c) => c[0]).sort(), names);
-  for (const [tool, keys] of cases) if (tool !== GONE) assert.deepEqual(keys, Object.keys(WRITE_TOOLS.find((t) => t.dbName === tool).inputSchema.properties).filter((k) => k !== 'ledger_id').sort(), tool); // ledger_id는 MCX 열기에서 더함
+  for (const [tool, keys] of cases) if (tool !== GONE) assert.deepEqual(keys, Object.keys(WRITE_TOOLS.find((t) => t.dbName === tool).inputSchema.properties).filter((k) => k !== 'ledger_id' && k !== 'remove_blocks').sort(), tool); // ledger_id는 MCX 열기에서 더함. remove_blocks는 입구만 쓰고 DB에 넘기지 않음(mcp-note-format.test.mjs)
   const inList = (text) => [...text.matchAll(/'(web2_[a-z_]+)'/g)].map((m) => m[1]);
   const logCheck = /app_mcp_write_log_tool_check check \(tool in \(([^)]*)\)\)/.exec(code)[1];
   assert.deepEqual(inList(logCheck).sort(), names);

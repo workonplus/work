@@ -1,8 +1,8 @@
-// AI 연결로 식사·식물 사진 기록 올리기(설계 docs/design/mcp-claude-write.md 16절, 요청 #5407·#5408).
+// AI 연결로 식사·식물·입은 옷 사진 기록 올리기(설계 docs/design/mcp-claude-write.md 16·19절, 요청 #5407·#5408).
 // mcp-attach.ts가 ① 위임 열쇠만 ② Auth userinfo 확인까지 끝낸 뒤에만 부른다(이 파일은 스스로 요청을 받지 않는다). 업무 자료 올리기(mcp-library.ts)와 같은 순서:
 //   (가) 입력 확인: 비었거나 틀린 칸이 있으면 저장하지 않고 무엇이 모자란지 모두 답한다(need). 날짜·끼니·음식을 짐작해 채우지 않는다.
 //   ③ 같은 열쇠로 DB 쓰기 입구 app_mcp_write — 문지기·대상(식사 습관·식물)·두 번 올림·상한 + 기록 1행. 하나로 정해지지 않으면 후보만. 거절이면 서버 키·Drive 요청 0건.
-//   ④ 서버 키로 owner 확인 → 그 작업공간 Drive 연결 → 앱과 같은 폴더(식사 = 일기 사진 자리, 식물 = '노트 첨부')에 올리기.
+//   ④ 서버 키로 owner 확인 → 그 작업공간 Drive 연결 → 앱과 같은 폴더(식사 = 일기 사진 자리, 식물·입은 옷 = '노트 첨부')에 올리기.
 //   사진은 두 길: photos(base64 글자) 또는 photo_ids(PC 봇이 mcp-photo.ts로 먼저 보낸 파일의 번호, 17절). 번호 길은 ③ 앞에서 같은 열쇠로 사진 상태·지문을 묻고,
 //     ③을 지난 기록 행으로만 서버 키로 사진을 받아 온다. 그 뒤는 똑같다(같은 폴더·이름·모양, 저장은 app_mcp_life_commit_uploads가 같은 저장 함수를 부름).
 //   ⑤ 서버 키로 app_mcp_life_commit(같은 기록 행으로만 사진 붙이기 + 기록 한 줄). 확실히 거절되면 올린 사진을 지운다.
@@ -13,7 +13,7 @@ import { FOOD_NAME_MAX, foodName, MEAL_ITEMS_MAX, ONE } from "../_shared/tg-bot/
 import { attachmentFolder } from "./attach-common.ts";
 import type { LibraryContext } from "./mcp-library.ts";
 
-export const LIFE_TOOLS = new Set(["web2_meal_add", "web2_plant_record_add"]);
+export const LIFE_TOOLS = new Set(["web2_meal_add", "web2_plant_record_add", "web2_outfit_add"]);
 export const PHOTO_EDGE = 1280;
 export const PHOTOS_MAX = 4;
 const MEMO_MAX = 1000;
@@ -24,6 +24,7 @@ const MACROS = [["kcal", 5000], ["carb_g", 1000], ["protein_g", 1000], ["fat_g",
 const KEYS: Record<string, string[]> = {
   web2_meal_add: ["day", "slot", "items", "photos", "photo_ids", "estimated", "habit", "add_to_full_day"],
   web2_plant_record_add: ["plant", "photos", "photo_ids", "memo", "day"],
+  web2_outfit_add: ["photos", "photo_ids", "day"],
 };
 
 const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -136,10 +137,10 @@ export function nearSame(rows: any, items: { name?: unknown }[]) {
 // deno-lint-ignore no-explicit-any
 export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any): Promise<Response> {
   const { refuse, admin, drive } = ctx;
-  const meal = tool === "web2_meal_add";
+  const meal = tool === "web2_meal_add", outfit = tool === "web2_outfit_add", kind = meal ? "meal" : outfit ? "outfit" : "plant_record";
   if (Object.keys(args).some((k) => !KEYS[tool].includes(k))) return refuse(400, "BAD_INPUT");
   const reply = (result: Record<string, unknown>) => ctx.json({ ok: true, result });
-  const notSaved = (reason: string, more: Record<string, unknown> = {}) => reply({ ok: false, saved: false, kind: meal ? "meal" : "plant_record", reason, ...more });
+  const notSaved = (reason: string, more: Record<string, unknown> = {}) => reply({ ok: false, saved: false, kind, reason, ...more });
 
   // (가) 입력 확인.
   const now = Date.now(), today = seoulDay(now), need: Need[] = [];
@@ -198,7 +199,7 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
   // 먼저 보낸 사진 파일: 다른 칸이 다 맞을 때만 상태·지문·크기를 묻는다(내용은 아직 받지 않는다).
   let spent = false;
   if (ids.length && !need.length) {
-    const seen = await write("web2_photo_upload", { use: meal ? "meal" : "plant", ids });
+    const seen = await write("web2_photo_upload", { use: meal ? "meal" : outfit ? "outfit" : "plant", ids });
     if (seen.code) return refuse(seen.status!, seen.code);
     // deno-lint-ignore no-explicit-any
     const rows: any[] = Array.isArray(seen.check?.photos) ? seen.check.photos : [];
@@ -214,7 +215,9 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
       if (photos.reduce((sum, p) => sum + p.size, 0) > ctx.limits.direct) return refuse(413, "TOO_LARGE");
     }
   }
-  if (!meal) {
+  // 입은 옷: 사진은 꼭 있어야 하고, 날짜가 없으면 DB가 오늘(서울)로 정한다(사진에 적힌 날로 짐작하지 않음).
+  if (outfit && !photos.length && !ids.length && !need.some((n) => ["photos", "photo_ids"].includes(n.field))) need.push({ field: "photos", why: "입은 옷 사진이 없습니다." });
+  if (!meal && !outfit) {
     if (!photos.length && !ids.length && !memo && !need.some((n) => ["photos", "photo_ids", "memo"].includes(n.field))) need.push({ field: "photos", why: "사진이나 글 중 하나는 있어야 합니다." });
     if (!day && !need.length) {
       // 앱과 같이 사진에 적힌 찍은 날. 서로 다르면 어느 날에 넣을지 짐작하지 않는다.
@@ -230,14 +233,14 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
   const estimated = args.estimated !== false;
   const size = photos.reduce((sum, p) => sum + p.size, 0);
   const source = "sha256:" + await sha256(new TextEncoder().encode(JSON.stringify([tool, args.day || null, slot, items, meal && estimated, habit, plant, memo, photos.map((p) => p.sum)])));
-  const target = meal ? { day, slot, ...(habit ? { habit } : {}), ...(args.add_to_full_day === true ? { add_to_full_day: true } : {}) } : { ...(day ? { day } : {}), ...(plant ? { plant } : {}) };
+  const target = meal ? { day, slot, ...(habit ? { habit } : {}), ...(args.add_to_full_day === true ? { add_to_full_day: true } : {}) } : { ...(day ? { day } : {}), ...(plant ? { plant } : {}), ...(outfit ? { sums: photos.map((p) => p.sum) } : {}) };
   const ask = () => write(tool, { source, photos: photos.length, size_bytes: size, ...target });
   // deno-lint-ignore no-explicit-any
   const saved = (row: any, again: boolean, already: Record<string, unknown>[] = []) =>
     reply({
-      ok: true, saved: true, again, kind: meal ? "meal" : "plant_record", id: row.id, version: row.version, day: row.day, photos: row.photos,
+      ok: true, saved: true, again, kind, id: row.id, version: row.version, day: row.day, photos: row.photos,
       ...(meal ? { slot: row.slot, slot_name: SLOTS[row.slot] || null, items: row.items, total: row.total, estimated: row.estimated, habit: row.habit, ...(already.length ? { already } : {}) }
-        : { plant: row.plant, action: again ? "none" : row.action }),
+        : { ...(outfit ? {} : { plant: row.plant }), action: again ? "none" : row.action }),
     });
   const { check, code: refused, status } = await ask();
   if (refused) return refuse(status!, refused);
@@ -279,7 +282,7 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
       const folder = await attachmentFolder(drive, member.workspace_id, driveToken, meal ? "diary" : "note");
       stage = "drive_upload";
       for (const [i, p] of photos.entries()) {
-        const name = `${meal ? `식사_${check.day}_${SLOTS[slot]}` : `식물_${check.day}`}_${i + 1}.jpg`;
+        const name = `${meal ? `식사_${check.day}_${SLOTS[slot]}` : `${outfit ? "입은옷" : "식물"}_${check.day}`}_${i + 1}.jpg`;
         const id = await drive.upload(new File([p.bytes!], name, { type: "image/jpeg" }), folder, driveToken);
         if (made.includes(id)) throw new UploadError(503, "drive_upload_failed", stage);
         made.push(id);
