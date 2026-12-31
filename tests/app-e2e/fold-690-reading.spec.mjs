@@ -132,9 +132,9 @@ test('⑧ 노트: 글을 고르는 동안 오른쪽 끝(글 폭 손잡이 자리
   await expect(page.locator('[data-basket-read-text]')).toContainText('예시 문단 60번');
   for (const full of [false, true]) {
     if (full) { await page.locator('[data-note-full]').first().tap(); await settle(page); }
-    const grip = page.locator('[data-line-grip]:visible').first(), g = await grip.boundingBox(), x = g.x + g.width / 2;
-    const hits = () => page.evaluate(x => { const zone = document.querySelector('[data-basket-read-text]'), out = []; for (let y = 180; y < 640; y += 23) { const c = document.caretRangeFromPoint(x, y); out.push(!!c && zone.contains(c.startContainer)); } return out; }, x);
-    expect(await hits(), '고르기 전에는 손잡이가 잡힘').toContain(false);
+    // 손잡이 자리는 물을 때마다 다시 잰다(전체 화면으로 바뀐 뒤 다음 그림에서 옮겨 앉는다).
+    const hits = () => page.evaluate(() => { const g = [...document.querySelectorAll('[data-line-grip]')].find(e => e.getClientRects().length).getBoundingClientRect(), x = g.x + g.width / 2, zone = document.querySelector('[data-basket-read-text]'), out = []; for (let y = 180; y < 640; y += 23) { const c = document.caretRangeFromPoint(x, y); out.push(!!c && zone.contains(c.startContainer)); } return out; });
+    await expect.poll(async () => (await hits()).includes(false), '고르기 전에는 손잡이가 잡힘').toBe(true);
     await page.evaluate(() => { const t = [...document.querySelectorAll('[data-basket-read-text] p')].find(p => p.getBoundingClientRect().top > 260).firstChild; document.getSelection().setBaseAndExtent(t, 2, t, 8); });
     await expect.poll(async () => (await hits()).every(Boolean), '고르는 끝이 늘 글 안').toBe(true);
     await page.evaluate(() => document.getSelection().removeAllRanges());
