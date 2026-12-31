@@ -105,6 +105,25 @@ test('드라이브: 노조+ 백업/날짜 폴더, csv·읽기용 문서, 같은 
   assert.equal(days.filter(f => !f.trashed).length, 1); assert.equal(days.filter(f => f.trashed).length, 1);
 });
 
+test('요청 4954: 실패한 자동 백업은 3일 쉬고, 쉬는 동안 기록을 읽지 않는다. 손으로 누른 백업은 바로 하고, 드라이브 문제는 기록을 읽기 전에 멈춘다', async () => {
+  const w = world(), readsOf = () => w.calls.filter(c => c.url.startsWith(`${SB}/rest/v1/app_`) && c.method === 'GET').length;
+  const fetchDrive = w.drive.fetch; let broken = true;
+  w.drive.fetch = (url, init) => broken && /\/upload\//.test(String(url)) ? Promise.resolve(new Response('{}', { status: 500 })) : fetchDrive(url, init);
+  assert.equal((await w.ask('run&auto=1', { kinds: ['notes'] })).status, 502);
+  const first = readsOf(); assert.ok(first > 0);
+  const st = await (await w.ask('status')).json(); assert.equal(st.tried_at, '2026-11-18T01:00:00.000Z'); assert.equal(st.last_at, null);
+  const again = await w.ask('run&auto=1', { kinds: ['notes'] });
+  assert.equal(again.status, 409); assert.equal((await again.json()).error, 'BACKUP_RESTING'); assert.equal(readsOf(), first, '쉬는 동안 기록을 읽지 않는다');
+  broken = false;
+  assert.equal((await w.ask('run', { kinds: ['notes'] })).status, 200, '손으로 누르면 바로');
+  assert.equal((await w.ask('run&auto=1', { kinds: ['notes'] })).status, 200, '성공 뒤에는 쉬지 않는다');
+  const root = w.drive.files.find(f => f.appProperties?.kptu_backup === 'root'); w.drive.perms[root.id] = [{ type: 'anyone' }];
+  const before = readsOf(); assert.equal((await w.ask('run', { kinds: ['notes'] })).status, 409); assert.equal(readsOf(), before, '공유가 켜져 있으면 읽지도 않는다');
+  const day = 86400000, at = Date.parse('2026-11-18T01:00:00Z'), iso = t => new Date(t).toISOString();
+  assert.equal(M.autoResting(iso(at), null, at + 3 * day - 1), true); assert.equal(M.autoResting(iso(at), null, at + 3 * day), false);
+  assert.equal(M.autoResting(iso(at), iso(at), at + 1), false); assert.equal(M.autoResting(null, null, at), false);
+});
+
 test('최근 4주만 남기고 오래된 날짜 폴더는 휴지통(영구 삭제 없음)', async () => {
   const w = world({ oldDays: ['2026-10-14', '2026-10-21', '2026-10-28', '2026-11-04', '2026-11-11'] });
   await w.ask('run', { kinds: ['notes'] });

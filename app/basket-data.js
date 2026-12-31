@@ -346,6 +346,17 @@ export async function readNoteLinks(ids, rt = window.KPTURuntime) {
   const groups = []; for (let at = 0; at < ids.length; at += PAGE_SIZE) groups.push(ids.slice(at, at + PAGE_SIZE));
   return (await eachLane(groups, group => linksOf(group, rt))).flat();
 }
+// 노트 화면이 들어올 때마다 읽는 연결 줄(요청 4954): 딸린 판(연결·사업·조직·회의·자료)이 지난번과 같으면 가진 줄을 쓰고 새 노트 것만 묻는다(업데이트의 updateLinks와 같은 규칙).
+// 판을 먼저 받고 그 뒤에 줄을 읽는다(거꾸로면 그 사이 바뀐 것을 놓친 줄이 새 판의 줄인 척한다). 판을 못 물으면 전처럼 매번 읽는다. 탭 메모리만 쓰고, 주인이 바뀌면 버린다.
+let keptLinks = null;
+export async function readNoteLinksAgain(ids, rt = window.KPTURuntime) {
+  const ws = workspace(rt), owner = `${rt.context.read()?.user?.id || ''}:${ws}`, had = keptLinks?.owner === owner ? keptLinks : null;
+  const key = await readStamps(LINK_LISTS, {rt}).then(got => got && stampKey(LINK_LISTS, got), () => null);
+  const base = key && had?.key === key ? had : null, now = new Set(ids), add = base ? ids.filter(id => !base.ids.has(id)) : ids;
+  const links = [...(base ? base.links.filter(link => now.has(link.note_id)) : []), ...(add.length ? await readNoteLinks(add, rt) : [])];
+  keptLinks = key ? {owner, key, ids: now, links} : null;
+  return structuredClone(links);
+}
 // LIFE-L2(요청 4634): 폴더 나무 하나의 노트만(생활 › 옷장). 같은 owner-RLS 읽기. names = 폴더 id 없이 이름만 적힌 옛 노트를 위한 맨 위 폴더 이름
 // (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다). 늘 새로 묻는다(먼저 떠난 읽기의 옛 답에 붙지 않게).
 export async function readFolderNotes(folderIds, {names = []} = {}, rt = window.KPTURuntime) {

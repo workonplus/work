@@ -21,7 +21,7 @@ import { FOLDER_NAMES, appNameFor, folderNameFor, keepOldFromMyFeatures, knownFo
 // DRVFIX(12/15): 맨 위 폴더는 저장한 id(app_drive_settings.backup_folder_id)로 찾는다. 없으면 표식(어느 창구든)·같은 이름 하나를 채택해 저장,
 // 못 찾거나 둘이면 새로 만들지 않고 실패(화면이 알림 줄). 처음 쓰는 사람만 새로 만든다. 백업 실행은 작업공간마다 한 번에 하나(DB 잠금).
 import { AppFolderError, anyMarkClause, createParentFor, isDriveId, markBody, mergedProps, renameIfOld, resolveAppFolder, topParents } from "../_shared/app-folders.mjs";
-import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, availableCategories, cleanRow, foldersToTrash, kstDate, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
+import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, autoResting, availableCategories, cleanRow, foldersToTrash, kstDate, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
 
 // 파일을 하나씩 올리면 42개에 93초가 걸렸다(2026-12-16). 표가 늘어 서버 시간 한도(150초)를 넘지 않게 몇 개씩 함께 한다. 결과 차례는 받은 차례.
 const LANES = 4;
@@ -67,6 +67,7 @@ const FOLDER_FAIL: Record<string, [number, string]> = {
   APP_FOLDER_CREATE_FAILED: [502, "DRIVE_FOLDER_CREATE_FAILED"],
 };
 const FOLDER_PROBLEMS = new Set(["BACKUP_FOLDER_GONE", "BACKUP_FOLDER_AMBIGUOUS"]);
+const TRIED_AT = "kptu_backup_tried_at"; // 맨 위 백업 폴더 표식: 마지막으로 백업을 시작한 때(성공하면 kptu_backup_last_at이 이것과 같거나 뒤)
 const RUN_LOCK = "record_backup", RUN_LOCK_SECONDS = 300;
 type Table = { name: string; label: string; by: string; alias?: string; parent?: string; fk?: string; filter?: Record<string, string> };
 type Category = { key: string; label: string; note?: string; defaultOn?: boolean; feature?: string; tables: Table[] };
@@ -265,7 +266,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
       for (const table of c.tables) count += await countTable(table, w);
       kinds.push({ key: c.key, label: c.label, note: c.note || null, count, default: c.defaultOn !== false });
     }
-    let last_at = null, last_count = null, folder_url = null, folder_name = null, folder_error: string | null = null;
+    let last_at = null, tried_at = null, last_count = null, folder_url = null, folder_name = null, folder_error: string | null = null;
     if (t) {
       // DRVFIX: 폴더를 못 찾았거나(저장한 폴더가 없어짐) 같은 이름이 둘이면 상태는 그대로 주고 folder_error로 알린다(화면이 알림 줄, 자동 백업 안 함).
       let root: Row | null = null;
@@ -275,9 +276,10 @@ export function createRecordBackupHandler(deps: BackupDeps) {
       if (root) folder_url = folderUrl(String(root.id));
       if (root && typeof root.name === "string") folder_name = root.name;
       if (typeof props.kptu_backup_last_at === "string" && !Number.isNaN(Date.parse(props.kptu_backup_last_at))) last_at = props.kptu_backup_last_at;
+      if (typeof props[TRIED_AT] === "string" && !Number.isNaN(Date.parse(props[TRIED_AT]))) tried_at = props[TRIED_AT];
       if (/^\d{1,9}$/.test(props.kptu_backup_last_count || "")) last_count = Number(props.kptu_backup_last_count);
     }
-    return json({ ok: true, connected: !!t, last_at, last_count, folder_url, folder_name, folder_error, keep_weeks: KEEP_WEEKS, kinds });
+    return json({ ok: true, connected: !!t, last_at, tried_at, last_count, folder_url, folder_name, folder_error, keep_weeks: KEEP_WEEKS, kinds });
   }
 
   async function run(req: Request) {
@@ -298,21 +300,11 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     let ticket: string | null;
     try { ticket = await folderStore.lock(w.workspaceId, RUN_LOCK, RUN_LOCK_SECONDS); } catch { throw new Fail(502, "BACKUP_LOCK_FAILED"); }
     if (!ticket) throw new Fail(409, "BACKUP_BUSY");
-    try { return await runLocked(w, t, allowed, kinds, features); }
+    try { return await runLocked(w, t, allowed, kinds, features, new URL(req.url).searchParams.get("auto") === "1"); }
     finally { await folderStore.unlock(w.workspaceId, RUN_LOCK, ticket).catch(() => false); }
   }
 
-  async function runLocked(w: { userId: string; workspaceId: string; auth: string }, t: string, allowed: Category[], kinds: string[], features: string[] | null) {
-    // 먼저 전부 읽는다: 읽기가 실패하면 드라이브에 반쪽 백업을 만들지 않는다.
-    const picked = allowed.filter(c => kinds.includes(c.key));
-    const read: { category: Category; tables: { table: Table; rows: Row[] }[] }[] = [];
-    let count = 0;
-    const got = await pool(picked.flatMap((category) => category.tables.map((table) => ({ category, table }))), async (x) => ({ ...x, rows: await readTable(x.table, w) }));
-    for (const category of picked) {
-      const tables = [];
-      for (const x of got) if (x.category === category && x.rows !== null) { tables.push({ table: x.table, rows: x.rows }); count += x.rows.length; }
-      read.push({ category, tables });
-    }
+  async function runLocked(w: { userId: string; workspaceId: string; auth: string }, t: string, allowed: Category[], kinds: string[], features: string[] | null, auto: boolean) {
     const at = now(), date = kstDate(at);
     // S68-21: 이번 실행에서 한 번만 확인한다 — 새로 만드는 맨 위 폴더 이름과 새로 만드는 읽기용 문서 첫 줄의 앱 이름이 같은 답을 쓴다.
     const keepOld = keepOldFromMyFeatures(features), appName = appNameFor(keepOld);
@@ -324,6 +316,21 @@ export function createRecordBackupHandler(deps: BackupDeps) {
       kind: "record_backup", file: { id: String(root.id), name: root.name, parents: root.parents },
     });
     if (renamed === "renamed") root.name = FOLDER_NAMES.record_backup.now;
+    // 요청 4954: 드라이브 쪽 문제(폴더 없음·둘·공유 켜짐)는 위에서 먼저 걸러, 기록을 다 읽은 뒤에야 실패하는 일이 없게 한다.
+    // 자동 백업은 앞선 시도가 실패로 끝났으면 AUTO_RETRY_DAYS 동안 기록을 읽지 않고 그만둔다(전에는 앱을 켤 때마다 전부 다시 읽었다).
+    const props = (root.appProperties || {}) as Record<string, string>;
+    if (auto && autoResting(props[TRIED_AT], props.kptu_backup_last_at, at)) throw new Fail(409, "BACKUP_RESTING");
+    await setStatus(t, String(root.id), { [TRIED_AT]: new Date(at).toISOString() });
+    // 쓰기 전에 전부 읽는다: 읽기가 실패하면 드라이브에 반쪽 백업을 만들지 않는다.
+    const picked = allowed.filter(c => kinds.includes(c.key));
+    const read: { category: Category; tables: { table: Table; rows: Row[] }[] }[] = [];
+    let count = 0;
+    const got = await pool(picked.flatMap((category) => category.tables.map((table) => ({ category, table }))), async (x) => ({ ...x, rows: await readTable(x.table, w) }));
+    for (const category of picked) {
+      const tables = [];
+      for (const x of got) if (x.category === category && x.rows !== null) { tables.push({ table: x.table, rows: x.rows }); count += x.rows.length; }
+      read.push({ category, tables });
+    }
     for (const old of await list(t, mine("day", String(root.id)))) {
       if ((old.appProperties as Record<string, string>)?.kptu_backup_date === date) await trashDay(t, String(old.id));
     }

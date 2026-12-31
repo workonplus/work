@@ -19,7 +19,7 @@ import {followPane} from './follow-pane.js';
 import {createFeedHold} from './feed-hold.js';
 import {groupByDay, hhmm, dayLabel, readPoints, speakerLines, missingTable, splitPersonal, moveToPersonalWarning, moveErrorText, moveDoneText, callWho, callTopic, callTag, counterpartBasisText, REFILL_PENDING, REFILL_DONE, REFILL_SKIPPED, refillFailedText,
   applyCallEdit, cleanEditVals, isEdited, splitPerson, joinPerson, cleanTitleInput, cleanPointLines, samePoints, undoPatch, patchKeys, editErrorText, EDIT_DONE, EDIT_NOOP, EDIT_LEDGER_NOTE, EDIT_NAME_MAX, EDIT_ROLE_MAX, EDIT_TITLE_MAX, EDIT_POINT_MAX, EDIT_POINTS_MAX} from './feed-model.mjs';
-import {readFeed, readDays, readRaw, readOrganizations, setPinned, setHidden, scopeOf, readPersonal, readPersonalRaw, setPersonalHidden, moveCall, readLedgerSeen, refillCall, readCallEdits, editCall} from './feed-data.js';
+import {readFeed, readDays, readRaw, readOrganizations, setPinned, setHidden, scopeOf, readPersonal, readPersonalRaw, setPersonalHidden, AHEAD_DAYS, moveCall, readLedgerSeen, refillCall, readCallEdits, editCall} from './feed-data.js';
 // FEED-최신화즉시수집(S52-46): 머리 줄 작은 [최신화](S53-11: 개인 통화함 머리 줄에도 — 같은 통화 수집기·같은 부품) — 누르면 서버가 수집기를 한 번 깨우고, 이 화면의 load()로 1~3분 새 줄을 다시 읽는다(feed-pull.js).
 import {createFeedPull} from './feed-pull.js';
 import {callCopyText} from './summary-copy-model.mjs';
@@ -39,7 +39,7 @@ const phone = window.matchMedia('(max-width:760px)');
 const MORE = '<span class="more-dots" aria-hidden="true">⋯</span>';
 
 let state = fresh(), run = 0, layer = null, boxLayer = null, undo = null, loadP = null, followed = null;
-function fresh() { return {edits:new Map(), editMissing:false, editFail:false, edit:null, who:null, sum:null, owner:'', loaded:false, loading:false, missing:false, error:'', rows:[], prows:[], pmissing:false, pfail:false, days:[], orgs:[], mine:new Set(), box:'work', selected:null, raw:new Map(), rawOpen:false, link:null, confirm:null, status:'', busy:false}; }
+function fresh() { return {edits:new Map(), editMissing:false, editFail:false, edit:null, who:null, sum:null, owner:'', loaded:false, short:false, loading:false, missing:false, error:'', rows:[], prows:[], pmissing:false, pfail:false, days:[], orgs:[], mine:new Set(), box:'work', selected:null, raw:new Map(), rawOpen:false, link:null, confirm:null, status:'', busy:false}; }
 
 function install() {
   if ($('#callsView')) return;
@@ -82,29 +82,32 @@ registerScreenFind('calls', {
 // ---------- data
 // DEBT-RENDER ①: 읽는 중인 첫 읽기는 다시 보내지 않는다(inFlight). 첫 읽기는 모듈을 불러올 때 시작하고 그 약속이 첫 그림 약속이다(맨 아래).
 let inFlight = null;
-function load() { const p = loadP = loadNow(); inFlight = p; p.finally(() => { if (inFlight === p) inFlight = null; }); return p; }
-async function loadNow() {
+// short(요청 4954번): 미리 열 때는 최근 AHEAD_DAYS일의 업무 통화와 '확인할 통화'만 읽어 그려 둔다. 화면에 들어오면 그것으로 바로 보이고, 전체(120일·개인 통화함)를 그때 읽는다.
+function load(short = false) { const p = loadP = loadNow(short); inFlight = p; p.finally(() => { if (inFlight === p) inFlight = null; }); return p; }
+async function loadNow(short) {
   const owner = scopeOf(rt), me = ++run; state.loading = true; if (!state.loaded) paint();
+  const wasShort = state.loaded && state.short && state.owner === owner;
   try {
     const [rows, days, orgs, personal, edited] = await freshRead(() => Promise.all([
-      readFeed('call', rt), readDays('call', rt).catch(() => []), readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
-      readPersonal(rt).then(prows => ({prows, pmissing:false, pfail:false}), error => ({prows:[], pmissing:missingTable(error), pfail:!missingTable(error)})),
+      readFeed('call', rt, undefined, short ? {days:AHEAD_DAYS} : {}), readDays('call', rt).catch(() => []), readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
+      readPersonal(rt, undefined, short ? {kinds:'unsure'} : {}).then(prows => ({prows, pmissing:false, pfail:false}), error => ({prows:[], pmissing:missingTable(error), pfail:!missingTable(error)})),
       // 고친 값 표가 아직 없으면(DB 적용 전) 고치기만 꺼 둔다. 그 밖의 읽기 실패도 고치기를 끄고, AI 값이 보일 수 있다고 목록 위에 한 줄 알린다.
       readCallEdits(rt).then(edits => ({edits, editMissing:false, editFail:false}), error => ({edits:new Map(), editMissing:true, editFail:!missingTable(error)})),
     ]), {on:/\/app_(feed_items|call_\w+)$/});
     if (me !== run || owner !== scopeOf(rt)) return;
     const firstLoad = !state.loaded || state.owner !== owner;
     const withEdits = r => applyCallEdit(r, edited.edits.get(r.id));
-    Object.assign(state, {owner, loaded:true, loading:false, missing:false, error:'', rows:rows.map(withEdits), days, orgs:orgs.orgs, mine:orgs.mine}, personal, {prows:personal.prows.map(withEdits)}, edited);
+    Object.assign(state, {owner, loaded:true, short, loading:false, missing:false, error:'', rows:rows.map(withEdits), days, orgs:orgs.orgs, mine:orgs.mine}, personal, {prows:personal.prows.map(withEdits)}, edited);
     if (state.selected && !rowOf(state.selected)) closeDetail({quiet:true});
     // UI-선택표시톤다운 ④: PC는 오른쪽 칸을 비워 두지 않고 처음 열 때부터 맨 위 통화의 핵심내용을 보인다(고른 줄 표시와 같다). 다시 불러오기에서는 지금 고른 상태를 그대로 둔다.
-    if (firstLoad && pc.matches && !state.selected) pickTop();
+    if ((firstLoad || wasShort) && pc.matches && !state.selected) pickTop();
     window.KPTULedgerAuto?.callsOpened?.(rows);
   } catch (error) {
     if (me !== run || owner !== scopeOf(rt)) return;
-    Object.assign(state, {owner, loaded:true, loading:false, rows:[], prows:[], missing:missingTable(error), error:missingTable(error) ? '' : '통화 목록을 불러오지 못했어요.'});
+    Object.assign(state, {owner, loaded:true, short:false, loading:false, rows:[], prows:[], missing:missingTable(error), error:missingTable(error) ? '' : '통화 목록을 불러오지 못했어요.'});
   }
-  paint();
+  // 들어온 뒤 전체가 온 것: 그사이 상세에서 적기 시작했으면 목록만 늘린다.
+  if (wasShort && (state.link || state.who || state.sum || state.edit)) paintList(); else paint();
 }
 async function loadRaw(id) {
   if (state.raw.has(id)) return;
@@ -165,7 +168,7 @@ function focusEdit() {
 // 맨 위 오른쪽 작은 '개인 통화함 n ›'. 개인 표가 없으면(DB 미적용) 보이지 않는다.
 function boxChip() {
   if (state.pmissing) return '';
-  return `<button type="button" class="ds-chip feed-chip" data-cf-box="personal">개인 통화함${state.pfail ? '' : ` ${personalRows().length}`} <span aria-hidden="true">›</span></button>`;
+  return `<button type="button" class="ds-chip feed-chip" data-cf-box="personal">개인 통화함${state.pfail || state.short ? '' : ` ${personalRows().length}`} <span aria-hidden="true">›</span></button>`;
 }
 const titleInputHtml = (cls = 'feed-title-input') => `<textarea rows="1" class="${cls}" data-cf-title-input data-autogrow data-enter-field="off" maxlength="${EDIT_TITLE_MAX}" autocomplete="off" aria-label="통화 제목 바꾸기">${esc(state.edit?.value ?? '')}</textarea>`;
 // 업무 · 개인: 작은 글자 버튼 둘(CALL-손고치기 3). 누르는 범위 44px은 .feed-text-btn의 ::after.
@@ -187,9 +190,10 @@ function paintListNow() {
   const box = $('#cfList');
   const personalBox = state.box === 'personal';
   const head = personalBox
-    ? `<div class="feed-head"><button type="button" class="back-text" data-cf-box="work">‹ 업무 통화</button><span class="feed-head-title">개인 통화함</span><span class="feed-head-sub" data-cf-pcount>${state.pfail ? '' : `${personalRows().length}건`}</span>${state.loaded && !state.missing && !state.error ? pull.button() : ''}</div>${state.loaded && !state.missing && !state.error ? pull.line() : ''}`
+    ? `<div class="feed-head"><button type="button" class="back-text" data-cf-box="work">‹ 업무 통화</button><span class="feed-head-title">개인 통화함</span><span class="feed-head-sub" data-cf-pcount>${state.pfail || state.short ? '' : `${personalRows().length}건`}</span>${state.loaded && !state.missing && !state.error ? pull.button() : ''}</div>${state.loaded && !state.missing && !state.error ? pull.line() : ''}`
     : `<div class="feed-head"><span class="feed-head-sub"></span>${state.loaded && !state.missing && !state.error ? pull.button() + boxChip() : ''}</div>${state.loaded && !state.missing && !state.error ? pull.line() : ''}`;
-  if (!state.loaded) { box.innerHTML = head + waitHtml({rows:6, h:34}); return; }
+  // 덜 받은 채 '없음'이라 하지 않는다: 개인 통화함·찾기·최근 통화 없음은 전체가 온 뒤에.
+  if (!state.loaded || state.short && (personalBox || findQ || !state.rows.length)) { box.innerHTML = head + waitHtml({rows:6, h:34}); return; }
   if (state.missing) { box.innerHTML = head + '<p class="feed-empty" data-cf-empty="ready">준비 중이에요. 통화 수집이 연결되면 여기에 보여요.</p>'; return; }
   if (state.error) { box.innerHTML = head + `<p class="feed-empty" role="status">${esc(state.error)} <button type="button" class="feed-text-btn" data-cf-retry>다시 시도</button></p>`; return; }
   const status = `<p class="feed-status" data-cf-status role="status">${statusHtml()}</p>`;
@@ -201,7 +205,7 @@ function paintListNow() {
   }
   const ask = found(unsureRows());
   const askHtml = ask.length ? `<div class="feed-ask-head" data-cf-ask-head>확인할 통화 ${ask.length} <span class="feed-faint">· 정하기 전에는 업무 기록에 쓰이지 않아요</span></div><div class="feed-rows feed-ask-rows">${ask.map(r => rowHtml(r, {ask:true})).join('')}</div>` : '';
-  box.innerHTML = head + editFail + askHtml + `<div class="feed-rows">${listHtml(state.rows, emptyHtml('없음', {attrs: 'data-cf-empty="none"'}))}</div>${status}`;
+  box.innerHTML = head + editFail + askHtml + `<div class="feed-rows">${listHtml(state.rows, emptyHtml('없음', {attrs: 'data-cf-empty="none"'}))}</div>${state.short ? waitHtml({rows:2, h:34}) : ''}${status}`;
 }
 const statusHtml = () => esc(state.status) + (undo ? `${undo.type === 'edit' ? ' ·' : ''} <button type="button" class="feed-text-btn" data-cf-undo>되돌리기</button>` : '');
 // 전문 칸(펼치기). 전문이 늦게 도착하면 이 칸만 새로 그린다(loadRaw → paintRaw): 상세 전체를 다시 그리면 열린 ⋯ 메뉴의 버튼이
@@ -637,12 +641,16 @@ function bind() {
 }
 bind();
 
+const hasRows = () => state.loaded && state.owner === scopeOf(rt);
+// 미리 연 몫만 있으면 전체를 읽는다(이미 읽는 중이면 그대로).
+function rest() { if (hasRows() && state.short && !inFlight && window.KPTURouter?.current === 'calls') void load(); }
+async function ready() { if (state.loading && loadP) await loadP; if (!hasRows() || state.short) await load(); }
 window.addEventListener('kptu:before-view-change', e => {
   if (window.KPTURouter?.current !== 'calls' || e.detail?.view === 'calls' || e.detail?.hold) return;
   if (boxesDirty()) e.detail.ask(LEAVE_TEXT);
 });
 window.addEventListener('kptu:view-changed', e => {
-  if (e.detail?.view === 'calls') { if (!state.loaded || state.owner !== scopeOf(rt)) { if (!inFlight) void load(); } else paint(); return; }
+  if (e.detail?.view === 'calls') { if (!hasRows()) { if (!inFlight) void load(); else void inFlight.then(rest); } else { paint(); rest(); } return; }
   layer = null; boxLayer = null; state.link = null; state.who = null; state.sum = null; state.edit = null; state.confirm = null; state.box = 'work'; menu.close?.(null, true);
   window.dispatchEvent(new CustomEvent('kptu:where-item', {detail:{view:'calls', name:null}}));
 });
@@ -659,14 +667,14 @@ pc.addEventListener?.('change', () => { if (view() && !view().classList.contains
 paint();
 // 원장 근거 ‹원문›이 부른다: 목록을 읽은 뒤 그 통화를 연다. 지워졌거나 목록에 없으면 열지 않는다.
 async function openCall(id) {
-  if (!state.loaded || state.owner !== scopeOf(rt)) await load(); else if (state.loading && loadP) await loadP;
+  await ready();
   // 원장 근거는 업무 통화만 가리킨다. 개인 통화함으로 옮긴 통화는 열지 않는다.
   const r = rowOf(id); if (!r || isPersonal(r)) return;
   state.box = 'work'; select(id);
 }
 // ORG-주요인물: 담당조직 [주요 인물] 탭의 통화 줄이 부른다. 업무·개인 통화함 어느 쪽이든 그 통화함으로 바꿔 연다.
 async function showCall(id) {
-  if (!state.loaded || state.owner !== scopeOf(rt)) await load(); else if (state.loading && loadP) await loadP;
+  await ready();
   const r = rowOf(id); if (!r) return false;
   const box = isPersonal(r) ? 'personal' : 'work';
   if (state.box !== box) setBox(box);
@@ -675,4 +683,4 @@ async function showCall(id) {
 }
 window.KPTUCallFeed = {reload:() => load(), open:openCall, show:showCall};
 // RULE-한번에그리기(AGENTS.md 4절, DEBT-RENDER ①): 첫 목록을 받아 그린 뒤 화면이 보인다 — view-loader.js screen()이 이 약속을 기다린다.
-window.__KPTU_CALLS_READY__ = load();
+window.__KPTU_CALLS_READY__ = load(rt.turns?.openingNow?.() === 'calls' && window.KPTURouter?.current !== 'calls');

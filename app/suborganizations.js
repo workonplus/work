@@ -254,12 +254,15 @@ async function readSummaries(){
   const newer=row=>{const at=Date.parse(row.occurred_at);if(ids.includes(row.organization_id)&&Number.isFinite(at)&&(!latest.has(row.organization_id)||at>Date.parse(latest.get(row.organization_id))))latest.set(row.organization_id,row.occurred_at);};
   const legacy=async()=>{
    for(let i=0;i<ids.length;i+=100){
-    const batch=ids.slice(i,i+100),found=new Set(),pageSize=1000;
-    for(let offset=0;current();offset+=pageSize){
-     const rows=await api(`/rest/v1/app_suborganization_updates?organization_id=in.(${batch.map(encodeURIComponent).join(',')})&select=organization_id,occurred_at&order=occurred_at.desc,id.asc&limit=${pageSize}&offset=${offset}`);
+    // 조직마다 가장 최근 한 줄만 필요하다: 최근 60줄을 먼저 보고, 거기 없던 조직만 남겨 다시 묻는다(요청 4954: 들어올 때마다 1,000줄씩 받던 것). 찾은 조직은 빠지므로 묻는 곳이 늘 준다.
+    let left=ids.slice(i,i+100),size=60;
+    while(left.length&&current()){
+     const rows=await api(`/rest/v1/app_suborganization_updates?organization_id=in.(${left.map(encodeURIComponent).join(',')})&select=organization_id,occurred_at&order=occurred_at.desc,id.asc&limit=${size}&offset=0`);
      if(!Array.isArray(rows))throw Error('최근 기록을 확인하지 못했어요.');
-     for(const row of rows)if(batch.includes(row.organization_id)&&Number.isFinite(Date.parse(row.occurred_at))){newer(row);found.add(row.organization_id);}
-     if(rows.length<pageSize||found.size===batch.length)break;
+     const found=new Set();
+     for(const row of rows)if(left.includes(row.organization_id)){found.add(row.organization_id);newer(row);}
+     if(rows.length<size||!found.size)break;
+     left=left.filter(id=>!found.has(id));size=200;
     }
    }
   };

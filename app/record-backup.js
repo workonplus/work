@@ -42,6 +42,12 @@ export const errorText = (code, folder) => code === 'DRIVE_PUBLIC_SHARING_FOUND'
   ? `'${folderName(folder)}' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.`
   : ERRORS[code] || '백업하지 못했어요. 잠시 뒤 다시 해 주세요.';
 export const backupPrefs = v => ({auto: v?.auto === true, intro: v?.intro === true});
+// 요청 4954: 실패한 자동 백업은 서버 모델과 같은 날수만큼 쉰다(한 번에 모든 기록을 읽어 양이 크다). 서버도 같은 것을 다시 본다(BACKUP_RESTING).
+export const AUTO_RETRY_DAYS = 3;
+export function autoResting(triedAt, lastAt, now) {
+  const tried = Date.parse(triedAt || ''), last = Date.parse(lastAt || '');
+  return Number.isFinite(tried) && !(last >= tried) && now - tried < AUTO_RETRY_DAYS * 86400000;
+}
 export function autoDue(auto, lastAt, now) {
   if (auto !== true) return false;
   const at = Date.parse(lastAt || '');
@@ -73,16 +79,16 @@ export const doneText = r => `내 드라이브 › ${folderName(r.root_name)} �
 const when = at => formatSeoulTime(at, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 
 // 상태 읽기는 GET(화면을 열 때 쓰기 요청을 보내지 않음), 백업만 POST.
-const call = (rt, action, body) => action === 'run'
-  ? rt.api(`${ENDPOINT}?action=run`, {method: 'POST', body, singleFlight: false, refreshSession: false, timeoutMs: 150000})
+const call = (rt, action, body, auto = false) => action === 'run'
+  ? rt.api(`${ENDPOINT}?action=run${auto ? '&auto=1' : ''}`, {method: 'POST', body, singleFlight: false, refreshSession: false, timeoutMs: 150000})
   : rt.api(`${ENDPOINT}?action=${action}`, {singleFlight: false, refreshSession: false, timeoutMs: 60000});
 const prefs = () => backupPrefs(viewPrefs.get('record_backup'));
 const savePrefs = next => viewPrefs.set('record_backup', next, {rejectable: true});
 
 let running = null; // 한 탭에서 백업은 한 번에 하나(칸·자동·안내가 함께 씀)
-function runBackup(rt, kinds) {
+function runBackup(rt, kinds, auto = false) {
   if (running) return running;
-  running = call(rt, 'run', {kinds}).finally(() => { running = null; });
+  running = call(rt, 'run', {kinds}, auto).finally(() => { running = null; });
   return running;
 }
 
@@ -213,9 +219,10 @@ export function startRecordBackup({rt = window.KPTURuntime, now = () => Date.now
       last = s.last_at;
       if (FOLDER_PROBLEMS.includes(s.folder_error)) { folderLine(s.folder_error); return; } // 폴더 문제면 자동 백업을 하지 않고 알린다
       if (!autoDue(prefs().auto, s.last_at, now())) return;
+      if (autoResting(s.tried_at, s.last_at, now())) { stoppedLine(rt, 'BACKUP_RESTING', last, now()); return; }
       const kinds = defaultKinds(s.kinds);
       if (!kinds.length) return;
-      doneLine(await runBackup(rt, kinds));
+      doneLine(await runBackup(rt, kinds, true));
     } catch (err) {
       if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message); // 폴더 문제는 알린다
       else stoppedLine(rt, err?.message, last, now()); // 연결 끊김·14일 넘게 안 된 것만 알린다. 그 밖은 조용히: 다음에 앱을 열 때 다시
