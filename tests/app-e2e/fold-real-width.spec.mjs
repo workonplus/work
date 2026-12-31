@@ -110,6 +110,24 @@ test('조직 관리: 접었다 펴면(690→412→690) 헛 뒤로가기가 남�
   expect(errors).toEqual([]);
 });
 
+test('조직 상세 위에 창을 띄운 채 접으면 그 창이 그대로 위에 있고, 뒤로는 위 창부터 하나씩 닫힌다', async ({ page }) => {
+  await team(page);
+  // 위 창은 공용 .modal 모양만 있으면 된다(교섭 건 창과 같은 길) — 시험만 쓰는 빈 창을 띄운다.
+  await page.evaluate(() => { const m = document.createElement('div'); m.className = 'modal hidden'; m.id = 'fakeOver'; m.innerHTML = '<div class="modal-card small-card">가상 위 창</div>'; document.body.append(m); });
+  await settle(page);
+  await page.evaluate(() => document.getElementById('fakeOver').classList.remove('hidden'));
+  await expect.poll(() => page.evaluate(() => history.state?.kptuOverlay ?? null)).toBe('fakeOver');
+  await size(page, 412, 850);
+  await expect(page.locator('#wdModal')).toHaveAttribute('role', 'dialog');
+  const front = () => page.evaluate(() => document.elementFromPoint(206, 800)?.closest('.modal')?.id ?? null);
+  await expect.poll(front).toBe('fakeOver');
+  await page.goBack();
+  await expect(page.locator('#fakeOver')).toBeHidden(); await expect(page.locator('#wdModal')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state?.kptuOverlay ?? null)).toBe('wdModal');
+  await page.goBack();
+  await expect(page.locator('#wdModal')).toBeHidden(); expect(await current(page)).toBe('team');
+});
+
 test('조직 관리 [전체 표]: 목록을 다시 그리거나 접었다 펴도 조직 창이 저절로 뜨지 않는다', async ({ page }) => {
   await team(page);
   await page.getByText('전체 표', { exact: true }).first().tap();

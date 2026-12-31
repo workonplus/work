@@ -672,7 +672,7 @@ function wdPlace(want=false){
   if(!dock&&!wdDocked())return false;
   if(!dock&&!want&&WD_PC?.matches&&wdBehindTable())return false;
   if(dock){pane.append(m);m.classList.add('wd-docked');m.setAttribute('role','region');m.removeAttribute('aria-modal');m.dataset.wdDocked='1';pane.classList.toggle('has-org',open)}
-  else{document.body.append(m);m.classList.remove('wd-docked');m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');delete m.dataset.wdDocked;pane?.classList.remove('has-org')}
+  else{const over=[...document.querySelectorAll('body>.modal:not(.hidden)')].find(x=>x!==m)||null;document.body.insertBefore(m,over);/* 위에 떠 있던 창(교섭 건 등)은 그대로 위에 */if(over&&open)m.dataset.kptuHistoryUnder='1';else delete m.dataset.kptuHistoryUnder;m.classList.remove('wd-docked');m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');delete m.dataset.wdDocked;pane?.classList.remove('has-org')}
   wdDialog(m,open&&!dock,{restoreFocus:false});wdRenderDocs();wdPaintSelection();return dock
 }
 // UI-상세기록맨위(S64-19, 사용자 11/17 '기록이 맨 위로 오게'): 창(폰)과 PC 칸 모두 입력칸 → 기록 → 할 일 → 자료 → 사업 보고.

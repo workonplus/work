@@ -29,7 +29,7 @@
       modal.dataset.kptuHistoryOpen='1';
       // 닫을 때 부른 뒤로가기가 아직 오지 않았는데 창이 (다시) 열렸다: 지금 칸을 쌓으면 그 뒤로가기가 새 칸 아래로 내려가 막 연 창을 닫는다.
       // 칸은 그 뒤로가기가 온 뒤에 쌓는다(아래 popstate 듣기의 pushWaiting). 그 전에 다시 닫히면 쌓지 않는다.
-      if(asked){waiting.add(modal);delete modal.dataset.kptuHistoryIndex;return}
+      if(asked||under(modal)){waiting.add(modal);delete modal.dataset.kptuHistoryIndex;return}
       pushEntry(modal);
       return;
     }
@@ -43,6 +43,14 @@
       }
       if(history.state?.kptuOverlay===modal.id){askBack(modal.id);history.back()}
     }
+  }
+  // 폴드 펼침(이슈 5553): 칸에 있던 상세가 접힐 때 창으로 나오는데 그 위에 다른 창(교섭 건 등)이 이미 떠 있으면, 주인이 그 창 아래에 끼워 넣고
+  // data-kptu-history-under를 적는다. 기록 칸은 위 창이 닫힌 뒤에 쌓는다 — 지금 쌓으면 뒤로가기 첫 번이 아래 창 몫이 되어 아무 일도 없다.
+  function under(modal){
+    if(modal.dataset.kptuHistoryUnder!=='1')return false;
+    const all=[...document.querySelectorAll('.modal')];
+    if(all.slice(all.indexOf(modal)+1).some(m=>m.dataset.kptuHistoryOpen==='1'&&tracks(m)&&isVisible(m)))return true;
+    delete modal.dataset.kptuHistoryUnder;return false;
   }
   function pushEntry(modal){
     // NAV-원문열기나머지(S56-14): a window opened first on a screen reached from a line on another screen (KPTURouter.openFrom)
@@ -58,7 +66,7 @@
   function pushWaiting(){
     if(asked||!waiting.size)return;
     const list=[...waiting];waiting.clear();
-    for(const modal of list)if(modal.isConnected&&tracks(modal)&&isVisible(modal)&&modal.dataset.kptuHistoryOpen==='1')pushEntry(modal);
+    for(const modal of list)if(modal.isConnected&&tracks(modal)&&isVisible(modal)&&modal.dataset.kptuHistoryOpen==='1'){if(under(modal))waiting.add(modal);else pushEntry(modal)}
   }
   // 닫힌 창의 뒤로가기가 아직 오지 않았는가: 이미 불렀거나(asked), 숨긴 직후라 위 sync가 곧 부를 때.
   // 그 사이의 화면 이동은 app-router.js가 이 값을 보고 주소 적기를 뒤로가기가 온 뒤로 미룬다(늦은 뒤로가기가 이동을 되돌리지 않게).
