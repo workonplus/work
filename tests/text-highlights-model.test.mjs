@@ -329,3 +329,36 @@ test('요청 5543번: 공유 표시는 공개 글자에서 다시 만든 자리 
   const twice = '가상 글 하나. 가상 글 둘.';
   assert.equal(publicSpot(twice, {quote: '가상 글', quote_prefix: '하나. ', quote_suffix: ' 둘.'}).quote_suffix, '둘.');
 });
+
+// 요청 5559번 진짜 밑줄: 형광 줄(mark_kind 'highlight')의 모양 칸 mark_style(DB 20270206000000) — 비움 = 칠하기, 'underline' = 글자 아래 선.
+import {FILL, UNDERLINE, STYLE_NAMES, styleOf, markStyle, isUnderline, otherStyle, lastStyle, markLayers} from '../app/text-highlights-model.mjs';
+test('밑줄 모양: 모르는 값·옛 밑줄 줄은 칠하기로 보고, 밑줄만 새 칸을 서버에 보낸다', () => {
+  assert.deepEqual([undefined, null, '', 'wavy', 'UNDERLINE', UNDERLINE].map(styleOf), [FILL, FILL, FILL, FILL, FILL, UNDERLINE]);
+  assert.equal(markStyle({mark_kind: 'highlight', mark_style: UNDERLINE}), UNDERLINE);
+  assert.equal(isUnderline({mark_kind: null, mark_style: UNDERLINE}), false); // 옛 '밑줄 저장' 줄의 모양은 바뀌지 않는다
+  assert.equal(isUnderline(null), false);
+  assert.deepEqual([otherStyle(FILL), otherStyle(UNDERLINE)], [UNDERLINE, FILL]);
+  assert.deepEqual({...STYLE_NAMES}, {fill: '형광펜', underline: '밑줄'});
+  const src = {type: 'note', id: ID, title: '가상 노트'}, body = mark => highlightBody(WS, src, '가상 문장', {}, '댓글은 빠짐', mark);
+  assert.deepEqual((({mark_kind, mark_color, mark_style, memo}) => ({mark_kind, mark_color, mark_style, memo}))(body({kind: 'highlight', color: 'pink', style: UNDERLINE})), {mark_kind: 'highlight', mark_color: 'pink', mark_style: UNDERLINE, memo: null});
+  for (const style of [undefined, '', FILL, 'wavy']) assert.equal('mark_style' in body({kind: 'highlight', color: 'pink', style}), false, String(style)); // DB 적용 전에도 칠하기는 그대로
+  assert.equal('mark_style' in body(null), false);
+});
+test('밑줄: 마지막에 쓴 모양 = 가장 최근에 긋거나 바꾼 형광 줄의 모양', () => {
+  const rows = [{mark_kind: null, updated_at: '2027-01-03T00:00:00Z'}, {mark_kind: 'highlight', mark_color: 'blue', mark_style: UNDERLINE, created_at: '2027-01-01T00:00:00Z', updated_at: '2027-01-02T00:00:00Z'}, {mark_kind: 'highlight', mark_color: 'green', created_at: '2027-01-01T12:00:00Z'}];
+  assert.deepEqual([lastStyle(rows), lastColor(rows)], [UNDERLINE, 'blue']);
+  assert.equal(lastStyle(rows.slice(2)), FILL);
+  assert.equal(lastStyle([]), FILL);
+  assert.equal(lastStyle(null), FILL);
+});
+test('밑줄: 같은 글자에 칠하기와 밑줄은 함께 그리고, 같은 모양끼리는 먼저 것만. 하나를 지워도 다른 하나가 덮는 댓글은 남는다', () => {
+  const full = '가상 첫 문장이다. 가상 둘째 문장이다.', mark = (id, quote, mark_style = null, kind = 'highlight') => ({id, quote, mark_kind: kind, mark_color: 'yellow', mark_style});
+  const pen = mark('p', '가상 첫 문장'), line = mark('u', '첫 문장이다. 가상', UNDERLINE), line2 = mark('u2', '문장이다', UNDERLINE), old = mark('o', '가상 둘째', null, null);
+  const ids = markLayers(full, [line, pen, line2, old]).map(l => l.map(r => r.id));
+  assert.deepEqual(ids, [['p', 'o'], ['u']]);
+  assert.deepEqual(markLayers(full, null), [[], []]);
+  const memo = {id: 'm', quote: '첫 문장', body: '댓글'};
+  assert.deepEqual(memosUnderMark(full, [memo], pen, [line]), []);
+  assert.deepEqual(memosUnderMark(full, [memo], line, [pen]), []);
+  assert.deepEqual(memosUnderMark(full, [memo], line, []).map(m => m.id), ['m']);
+});

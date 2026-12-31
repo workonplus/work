@@ -77,7 +77,7 @@ const DELETES = [
   ['운동 기록', 'repeat-exercise.js', '휴지통으로 옮겼어요', 1],
   ['식사 기록', 'repeat-meal.js', '휴지통으로 옮겼어요', 2],
   ['밑줄', 'text-highlights.js', '밑줄을 삭제했어요', 1],
-  ['형광펜', 'text-highlights.js', '형광펜 삭제', 1],
+  ['형광펜·밑줄', 'text-highlights.js', '${name} 삭제', 1],
   ['텔레그램 주소록', 'tg-contacts.js', '휴지통으로 옮겼어요', 1],
   ['주간보고 표', 'weekly-detail-tables.js', '표를 삭제했어요', 1],
   ['주간보고 늘 빼기', 'weekly-detail-tables.js', '늘 빼기에서 삭제했어요', 1],
