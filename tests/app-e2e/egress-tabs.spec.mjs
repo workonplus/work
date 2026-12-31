@@ -4,7 +4,7 @@ import { heavyServer, QUICK, groupsOf, sum } from './helpers/egress-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
-// 나가는 데이터(요청 4954, docs/design/egress-budget.md 1-2절): 탭끼리 나눠 쓰기·통화 미리 열기. 상한 시험(egress-budget.spec.mjs)과 따로 둔다 — 한 파일이면 스무 번 되풀이가 30분을 넘는다.
+// 나가는 데이터(요청 4954, docs/design/egress-budget.md 1-3절): 탭끼리 나눠 쓰기·통화 미리 열기. 상한 시험(egress-budget.spec.mjs)과 따로 둔다 — 한 파일이면 스무 번 되풀이가 30분을 넘는다.
 // 앱이 미리 여는 것까지 다 조용해질 때까지: 큰 화면은 15초 이어서 보고 있은 뒤에야 열려 그보다 길게 둔다(egress-budget.spec.mjs settle과 같음).
 const settle = (server, quiet = 1500) => expect.poll(() => server.pending === 0 && Date.now() - server.last > quiet, {timeout: 40000, intervals: [100]}).toBe(true);
 const shownThenQuiet = async (page, server, view) => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 14000}), view).not.toBeNull(); await settle(server, 400); };

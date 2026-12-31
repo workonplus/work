@@ -131,7 +131,7 @@ export async function sendToNote(list) {
 // [노트로 이어 쓰기](요청 4325, 설계 3-1): 밑줄 글·메모를 새 노트 맨 위에 옮기고, 밑줄마다 그 노트에 잇고(origin 'continue'), 그 노트를 연다.
 // 밑줄 하나도 여럿도 이 길 하나. 저장 전 고른 글(id 없음)은 이을 것이 없어 노트만 만든다. 연결만 실패하면 사실대로 알리고 노트는 남긴다.
 export async function noteWithNotice(list) {
-  const items = Array.isArray(list) ? list : [];
+  const items = Array.isArray(list) ? list : [], from = placeNow();
   let note;
   try { note = await sendToNote(items); }
   catch (e) { notify(e?.message && !e?.status ? e.message : '노트를 만들지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return false; }
@@ -144,13 +144,15 @@ export async function noteWithNotice(list) {
     : failed ? `노트를 만들었어요 · 밑줄 ${failed}개는 잇지 못했어요` : '노트를 만들었어요 · 밑줄과 이어 두었어요';
   // [되돌리기] = 만든 노트를 휴지통으로(주인 DELETE → 서버가 휴지통 표시, 노트 [삭제]와 같은 길). 연결 줄은 휴지통 노트를 숨긴다.
   const undo = async () => { await rt().api(`/rest/v1/app_notes?id=eq.${q(note.id)}&workspace_id=eq.${q(workspaceOf())}`, {method: 'DELETE', singleFlight: false}); window.KPTUNoteLinks?.drop?.(note.id); tiesChanged(); };
-  openNewNote(note);
+  openNewNote(note, {stay: placeNow() !== from});
   notify(text, {error: !!failed, record: false, undo});
   return true;
 }
 // 새 노트 열기: 노트 화면이 이미 읽었으면 목록에 넣고 연다(뒤로 한 번 = 누르던 자리), 아니면 화면을 옮겨 연다.
-export function openNewNote(note) {
-  if (window.KPTUNoteLinks?.show?.(note)) return;
+// stay = 저장하는 사이 사람이 뒤로 가거나 다른 화면으로 옮겼다(2026-12-31 사용자 결정: 보던 화면 그대로) — 노트는 목록에만 넣고 열지 않는다.
+const placeNow = () => `${window.KPTURouter?.current || ''} ${window.location.href}`;
+export function openNewNote(note, {stay = false} = {}) {
+  if (window.KPTUNoteLinks?.show?.(note, {stay}) || stay) return;
   void Promise.resolve().then(() => window.KPTULinkOpen?.({type: 'note', ref: note.id}, {})).catch(() => {});
 }
 export async function editMemo(h, anchor) {
