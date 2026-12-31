@@ -1,12 +1,12 @@
 // STUDY-TAB 한국사: 처음 배우는 사람이 읽는 긴 이야기(STORIES: 일차 차례대로, 마디 = [제목, 문단들, 사진 이름들])와 유물·유적 사진(RELICS).
 // 하루치의 단서(history-items.mjs의 k)에 나오는 말은 이야기 안에서 뜻과 까닭을 모두 푼다(tests/study-stories.test.mjs가 본다).
 // 사진 이름은 진도가 가리키므로(p<이름>) 바꾸지 않는다. 출처·이용 조건은 화면에도 보인다(by).
-// 사진 출처: [만든 이·기관, Commons 파일 이름, 이용 조건, 고친 것(없으면 '자르고 줄임'), 기관 누리집]. 화면(사진 아래)과 docs/design/study-tab.md 6절에 같은 내용이 있다.
+// 사진 출처: [만든 이·기관, Commons 파일 이름, 이용 조건, 고친 것(없으면 '자르고 줄임'), 기관 누리집]. 화면(사진 아래)과 docs/design/study-tab.md 6절에 같은 내용이 있다. 사람은 '찍은 이', 기관은 '제공'을 앞에 붙인다(이름만 쓰면 '고려'가 시대 이름으로 읽힌다).
 const CC = 'https://creativecommons.org/', LICENSE = {
   CC0: `${CC}publicdomain/zero/1.0/deed.ko`, 'CC BY 2.0': `${CC}licenses/by/2.0/deed.ko`, 'CC BY 4.0': `${CC}licenses/by/4.0/deed.ko`, 'CC BY-SA 3.0': `${CC}licenses/by-sa/3.0/deed.ko`, 'CC BY-SA 4.0': `${CC}licenses/by-sa/4.0/deed.ko`,
   '공공누리 1유형': 'https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01', '저작권 끝남': '',
 };
-const credit = ([who, file, terms, edit = '자르고 줄임', site = '']) => Object.freeze({who, site, page: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replaceAll(' ', '_'))}`, terms, termsUrl: LICENSE[terms], edit: terms.includes('-SA') ? `${edit}, 이 사진도 같은 조건` : edit});
+const credit = ([who, file, terms, edit = '자르고 줄임', site = '']) => Object.freeze({role: site ? '제공' : terms === '저작권 끝남' ? '' : '찍은 이', who, site, page: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replaceAll(' ', '_'))}`, terms, termsUrl: LICENSE[terms], edit: terms.includes('-SA') ? `${edit}, 이 사진도 같은 조건` : edit});
 const nmk = file => ['국립중앙박물관', file, '공공누리 1유형', undefined, 'https://www.museum.go.kr'];
 const pic = (name, t, look, by, ask, answer, others) => [name, Object.freeze({src: new URL(`./relics/${name}.jpg`, import.meta.url).href, t, look, by: credit(by), ask, answer, others})];
 const ERA = '이 유물은 어느 시대 것일까요?', AGES = ['구석기', '신석기', '청동기', '철기'];

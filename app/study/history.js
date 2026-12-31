@@ -6,6 +6,7 @@ import {LESSONS, QUESTIONS, YEARS, NOTES} from './history-items.mjs';
 import {STORIES, RELICS} from './history-stories.mjs';
 import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, due, nextLesson, learned, least, mockSet, shuffle, paceLine, examLine, dayNo} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
+import {slotImg} from '../img-slot.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), year = n => YEARS[n - 1];
 const STEPS = [['rev', '복습'], ['read', '이야기'], ['card', '확인'], ['q', '문제'], ['ord', '순서']];
@@ -17,8 +18,13 @@ const storyText = i => (STORIES[i] ? STORIES[i].flatMap(([h, ps]) => [h, ...ps])
 // 사진 칸은 크기를 미리 잡아 늦게 와도 글이 밀리지 않는다. 문제에서는 이름을 보이지 않는다(답이라서).
 const out = (text, href) => (href ? el('a', {href, target: '_blank', rel: 'noopener noreferrer', textContent: text}) : text);
 // 이용 조건이 바라는 표시: 만든 이·기관, 원본, 조건, 고친 것. 한 줄 회색 글로 문제에서도 보인다.
-const relicBy = b => el('span', {class: 'st-relic-by'}, '사진: ', out(b.who, b.site), ' · ', out('원본', b.page), ' · ', out(b.terms, b.termsUrl), ` · ${b.edit}`);
-const photo = (r, asked) => el('figure', {class: 'st-relic'}, el('img', {src: r.src, alt: asked ? '문제 사진' : r.t}), !asked && el('figcaption', {}, el('b', {textContent: r.t}), el('span', {textContent: r.look})), relicBy(r.by));
+const relicBy = b => el('span', {class: 'st-relic-by'}, b.role && `${b.role} `, out(b.who, b.site), ' · ', out('원본', b.page), ' · ', out(b.terms, b.termsUrl), ` · ${b.edit}`);
+// 사진은 공용 그림 칸(img-slot.js): 못 받으면 칸 가운데 ↻로 그 사진만 다시 받는다. onShown은 사진이 다 보일 때.
+function relicPic(r, alt, onShown) {
+  const pic = el('div', {class: 'st-relic-pic'}), img = el('img', {alt}), load = () => slotImg(pic, img, r.src, {retry: load, onShown});
+  load(); return pic;
+}
+const photo = (r, asked, onShown) => el('figure', {class: 'st-relic'}, relicPic(r, asked ? '문제 사진' : r.t, onShown), !asked && el('figcaption', {}, el('b', {textContent: r.t}), el('span', {textContent: r.look})), relicBy(r.by));
 const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([h, ps, pics = []]) => [el('h4', {textContent: h}), ps.map(t => el('p', {textContent: t})), pics.map(n => photo(RELICS[n]))]) : LESSONS[i].s.map(t => el('p', {textContent: t})));
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
@@ -32,8 +38,8 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], ask: q[2], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
     }
     if (id[0] === 'p') {
-      const r = relic(id), why = `${r.t}: ${r.look}`;
-      return {body: [photo(r, true), el('p', {class: 'st-q', textContent: r.ask})], ask: r.ask, options: shuffle([r.answer, ...r.others]).map(t => [t, t === r.answer]), answer: r.answer, why, label: r.t, about: `${r.ask}\n정답: ${r.answer}\n${why}`};
+      const r = relic(id), why = `${r.t}: ${r.look}`; let shown; const wait = new Promise(done => { shown = done; });
+      return {wait, body: [photo(r, true, shown), el('p', {class: 'st-q', textContent: r.ask})], ask: r.ask, options: shuffle([r.answer, ...r.others]).map(t => [t, t === r.answer]), answer: r.answer, why, label: r.t, about: `${r.ask}\n정답: ${r.answer}\n${why}`};
     }
     const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
     return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], ask: pair[0], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};

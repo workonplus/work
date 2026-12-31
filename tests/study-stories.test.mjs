@@ -30,7 +30,8 @@ test('유물 사진: 파일·출처·보기가 갖춰져 있고, 모두 이야�
     const b = r.by, row = doc.split('\n').find(l => l.startsWith(`| ${name} |`)) || ''; assert.ok(r.t && r.look && b.who && b.edit, name);
     assert.match(b.page, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^ ]+\.jpg$/, name); assert.ok(b.termsUrl.startsWith('https://') || b.terms === '저작권 끝남', name);
     if (b.terms.startsWith('공공누리')) assert.ok(b.site.startsWith('https://') && /(박물관|청)$/.test(b.who), name);
-    for (const x of [b.who, b.page, b.terms, b.termsUrl, b.edit]) assert.ok(row.includes(x), `${name} 문서: ${x}`);
+    assert.ok(b.role || b.terms === '저작권 끝남', name);
+    for (const x of [b.site ? `${b.role} [${b.who}](${b.site})` : `| ${b.role ? `${b.role} ` : ''}${b.who}`, b.page, b.terms, b.termsUrl, b.edit]) assert.ok(row.includes(x), `${name} 문서: ${x}`);
     assert.equal(new Set([r.answer, ...r.others]).size, 4, name); assert.ok(!r.ask.includes(r.answer), name);
   }
 });
