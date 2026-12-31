@@ -19,7 +19,7 @@ import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
 import {shotTitle,shotDay,isShot} from '../../app/wardrobe-shot-model.mjs';
 import {CLAUDE,PHOTO,BOT,UNKNOWN,SESSION,SESSION_B,F,TREE,prereq,seed,last,cut,CATALOG} from './mcp-life-db-base.mjs';
-const version='20270201001000',name='mcp_outfit_add',stem=version+'_'+name,T='web2_outfit_add';
+const version='20270201001000',name='mcp_outfit_add',stem=version+'_'+name,FORMAT='20270201000000',formatStem=FORMAT+'_mcp_note_format',T='web2_outfit_add';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8'),mig=f=>read(`supabase/migrations/${f}`);
 const root=fileURLToPath(new URL('../../',import.meta.url));
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
@@ -30,8 +30,10 @@ const TRASHF='20261026100000_trash_notes_db.sql';
 const before=`
   alter table public.app_mcp_write_log drop constraint app_mcp_write_log_tool_check;
   ${cut('20270117000000_mcp_report_add.sql','alter table public.app_mcp_write_log add constraint app_mcp_write_log_tool_check',';')}
-  ${last('public.app_mcp_write','(text, jsonb)',version)} ${last('private.app_mcp_write_gate','(text)',version)}
+  ${last('public.app_mcp_write','(text, jsonb)',FORMAT)} ${last('private.app_mcp_write_gate','(text)',version)}
   ${cut(TRASHF,'create function private.app_trash_note_before_delete()','for each row execute function private.app_trash_note_before_delete();')}
+  create table public.app_suborganization_updates(id uuid primary key default gen_random_uuid(), organization_id uuid not null references public.app_suborganizations(id), raw_text text not null, doc jsonb, updated_at timestamptz);
+  alter table public.app_suborganization_updates enable row level security; grant select, insert, update on public.app_suborganization_updates to authenticated;
   insert into supabase_migrations.schema_migrations(version,name) values ('20270117000000','mcp_report_add');`;
 const closets=`insert into public.app_note_folders(id, workspace_id, parent_id, name, sort_order, table_view) values ('${CLOSET}','${WS_A}',null,'가상 옷장',9,'{"life":"wardrobe"}'),('${TOPS}','${WS_A}','${CLOSET}','상의',2048,null),('${LOOKS}','${WS_A}','${CLOSET}','코디',4096,null),
   ('${THEIRCLOSET}','${WS_B}',null,'남의 옷장',1,'{"life":"wardrobe"}'),('${THEIRLOOKS}','${WS_B}','${THEIRCLOSET}','코디',1,null);`;
@@ -45,7 +47,7 @@ test('mcp outfit add db: the app note shape, one photo one record, undo to trash
   for(const sql of [fixture,prereq,cron,await mig('20270115000000_mcp_life_add.sql'),before,await mig('20270121000000_mcp_photo_upload.sql'),await mig('20270129100000_mcp_life_no_photo.sql'),await mig('20270131006000_mcp_meal_edit.sql'),seed,closets])await pool.query(sql);
   const readOnly=async sql=>{const c=await pool.connect();try{await c.query('begin read only');await c.query('set local role supabase_read_only_user');const r=await c.query(sql);await c.query('commit');return r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
   const query=async(sql,options={})=>{if(options.readOnly)return readOnly(sql);const c=await pool.connect();try{const r=await c.query(sql);return Array.isArray(r)?[]:r.rows;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}};
-  const run=(mode,id)=>runMigrationPlan(prepareMigration({mode,version,runId:id,root}),query,{saveSnapshot:async()=>{}});
+  const run=(mode,id,v=version)=>runMigrationPlan(prepareMigration({mode,version:v,runId:id,root}),query,{saveSnapshot:async()=>{}});
   const catalog=async()=>(await pool.query(CATALOG)).rows;
   async function as(role,claims,sql,params=[],locks=''){const c=await pool.connect();try{await c.query('begin');
    await c.query("select set_config('request.jwt.claim.sub',$1,true), set_config('request.jwt.claims',$2,true), set_config('test.note_locks',$3,true)",[claims?.sub||'',claims?JSON.stringify(claims):'',locks]);
@@ -66,6 +68,12 @@ test('mcp outfit add db: the app note shape, one photo one record, undo to trash
   const refuse=(p,msg)=>assert.rejects(p,e=>{assert.equal(e.message,msg);return true;});
   const note=id=>one('select * from public.app_notes where id=$1',[id]),shots=async()=>Number((await one("select count(*) c from public.app_notes where metadata #> '{wardrobe,shot}'='true' and deleted_at is null")).c);
   const today=(await one("select (now() at time zone 'Asia/Seoul')::date::text d")).d;
+  // 운영과 같은 차례: 노트 서식(20270201000000, 같은 쓰기 입구를 다시 만듦)을 실제로 적용한 위에 이 migration을 얹는다.
+  const first=await catalog();
+  await t.test('note format goes in first, with its own checks',async()=>{
+   const ap=await run('apply','9900',FORMAT);assert.equal(ap.ok,true,ap.summary);assert.notDeepEqual(await catalog(),first);
+   assert.deepEqual((await readOnly(await read(`docs/${formatStem}.postcheck.sql`))).filter(r=>r.value!=='예'&&r.item!=='function grants'),[]);
+  });
   const start=await catalog();
 
   await t.test('pairs pass; dry-run changes nothing; apply once',async()=>{
@@ -163,6 +171,9 @@ test('mcp outfit add db: the app note shape, one photo one record, undo to trash
    const rows=()=>all('select id,title,metadata,attachments,deleted_at from public.app_notes order by id'),was=await rows();
    await query(await read(`docs/${stem}.rollback.sql`));assert.deepEqual(await catalog(),start);assert.deepEqual(await rows(),was);await refuse(call(T,args([picture()])),'NOT_ALLOWED');
    await assert.rejects(query(await read(`docs/${stem}.rollback.sql`)),/ROLLBACK_BLOCKED/);assert.equal((await run('apply','9910')).ok,true);
+   // 노트 서식의 사후 확인은 이 migration 뒤에도 맞고, 둘을 뒤 차례부터 되돌리면 맨 처음과 같다.
+   assert.deepEqual((await readOnly(await read(`docs/${formatStem}.postcheck.sql`))).filter(r=>r.value!=='예'&&r.item!=='function grants'),[]);
+   await query(await read(`docs/${stem}.rollback.sql`));await query(await read(`docs/${formatStem}.rollback.sql`));assert.deepEqual(await catalog(),first);
   });
  }finally{await closePool(pool);await cluster.stop();}
 });
