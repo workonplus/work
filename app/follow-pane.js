@@ -22,6 +22,9 @@ export function dockBottom() {
   const quick = [...document.querySelectorAll('#appView .home-quick[data-home-quick]')].some(el => el.getClientRects().length > 0);
   return v('--kptu-mobile-tab-height') + v('--kptu-switch-dock') + (quick ? v('--kptu-quick-dock') : 0);
 }
+// 폴드펼침 칸스크롤(2026-12-31 사용자 요청, 이슈 5553번): 지금 앱 틀이 폰 틀(~760px)인지는 이 부품이 스스로 안다. 원인(사실): 부르는 화면이 narrow를
+// 주지 않으면(노트·사진 폴더 나무) 펼친 폴드(673~707px)에서는 desktop-ui.css의 어느 규칙도 맞지 않아 칸이 붙지도 따로 스크롤하지도 않았다.
+const phoneFrame = () => window.innerWidth <= 760;
 const panes = new Map(); // el -> {top(부른 쪽이 준 위 자리), bottom, node(보는 틀), lastTop(지난번 잰 위쪽 위치)}
 // UI-PC스크롤묶음 ①(2026-11-10): PC 맨 위 줄(.app-topline)은 화면 맨 위에 붙어 있다. 부른 쪽이 주는 top은 '그 줄 아래에서' 몇 px인지이고,
 // 칸이 실제로 붙는 자리는 그 줄이 차지하는 높이(맨 위 띠 + 줄 + 아래 간격)를 더한 값이다. 폰·폴드 접힘(~760px)은 줄이 없어 0.
@@ -91,6 +94,7 @@ function refresh() {
     if (at.owner && mateGone(el, at)) { release(el); continue; }
     // 옆 칸이 늦게 그려지거나 두 칸 ↔ 한 칸이 바뀐 때: 붙인 칸이 보이면 옆 칸을 다시 찾는다(같으면 그대로).
     if (!at.owner && el.classList.contains('kptu-follow-pane') && el.getClientRects().length) pairUp(el, at);
+    if (at.auto && !!at.bottom !== phoneFrame()) { frame(el, at); pairUp(el, at); } // 접었다 펴기·돌리기로 앱 틀이 바뀐 때
     if (every) { paint(el, at); continue; }
     // 크기 변화만으로 깨어난 때: 숨은 화면의 칸·자리가 그대로인 칸은 건드리지 않는다.
     const shown = el.getClientRects().length > 0;
@@ -247,16 +251,23 @@ function pairUp(el, at) {
   }
 }
 
-/** 칸 하나를 화면(위에서 top px)에 붙인다. 같은 칸을 다시 부르면 reset일 때 칸 안 스크롤을 맨 위로.
- *  under(요소를 돌려주는 함수, 선택): 칸 위끝을 그 요소(왼쪽 목록 머리 줄)의 아래 끝에 맞춘다(UI-두칸높이 윗선 맞춤, PC만). */
-export function followPane(el, { top = GAP, reset = true, narrow = false, bottom = null, under = null } = {}) {
-  if (!el) return;
-  el.classList.add('kptu-follow-pane');
-  el.classList.toggle('kptu-follow-narrow', !!narrow);
-  const at = panes.get(el) || { node: null, lastTop: null };
-  at.top = top; at.bottom = narrow ? (bottom || dockBottom) : null; at.under = narrow ? null : under;
+// 폰 틀이면 narrow 모양(아래에 떠 있는 줄만큼 짧은 칸), PC 틀이면 그대로.
+function frame(el, at) {
+  const narrow = at.auto ? phoneFrame() : at.narrow;
+  el.classList.toggle('kptu-follow-narrow', narrow);
+  at.bottom = narrow ? (at.below || dockBottom) : null;
+  at.under = narrow ? null : at.wantUnder;
   el.toggleAttribute('data-follow-under', !!at.under);
   if (!at.under) el.style.removeProperty('--follow-offset');
+}
+/** 칸 하나를 화면(위에서 top px)에 붙인다. narrow를 주지 않으면 지금 앱 틀(폰 틀 ~760px)을 보고 스스로 정한다. 같은 칸을 다시 부르면 reset일 때 칸 안 스크롤을 맨 위로.
+ *  under(요소를 돌려주는 함수, 선택): 칸 위끝을 그 요소(왼쪽 목록 머리 줄)의 아래 끝에 맞춘다(UI-두칸높이 윗선 맞춤, PC만). */
+export function followPane(el, { top = GAP, reset = true, narrow = null, bottom = null, under = null } = {}) {
+  if (!el) return;
+  el.classList.add('kptu-follow-pane');
+  const at = panes.get(el) || { node: null, lastTop: null };
+  at.top = top; at.auto = narrow === null; at.narrow = !!narrow; at.below = bottom; at.wantUnder = under;
+  frame(el, at);
   guard(el);
   panes.set(el, at); listen(); watch(el, at); paint(el, at);
   pairUp(el, at);

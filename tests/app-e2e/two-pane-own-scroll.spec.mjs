@@ -38,11 +38,11 @@ const settle = page => page.evaluate(() => new Promise(r => requestAnimationFram
 const rightState = page => pane(page).evaluate(el => ({ top: Math.round(el.getBoundingClientRect().top), own: el.scrollTop, doc: Math.round(scrollY) }));
 const center = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 300) }; };
 
-for (const width of [884, 1280]) {
-  const input = width === 884 ? '손가락' : '마우스 휠';
+for (const width of [690, 884, 1280]) { // 690 = 실제 펼친 폴드(폰 틀)
+  const input = width < 1000 ? '손가락' : '마우스 휠';
   const push = async (page, loc, dy) => {
     const { x, y } = await center(loc);
-    if (width === 884) { for (let i = 0; i < Math.ceil(dy / 250); i++) await fingerScroll(page, { x, y: Math.max(y, 320), dy: 250 }); }
+    if (width < 1000) { for (let i = 0; i < Math.ceil(dy / 250); i++) await fingerScroll(page, { x, y: Math.max(y, 320), dy: 250 }); }
     else { await page.mouse.move(x, y); for (let i = 0; i < 4; i++) await page.mouse.wheel(0, dy / 4); }
     await page.waitForTimeout(400); await settle(page);
   };
@@ -84,6 +84,18 @@ for (const width of [884, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('690↔884: 폴드에서 화면 크기가 바뀌어도(틀이 바뀜) 왼쪽 나무는 다시 재어 화면 안에서 따로 굴러간다', async ({ page }) => {
+  test.setTimeout(90000);
+  const { errors } = await fixture(page, 690, { folderCount: 70 });
+  await expect(tree(page).locator('[data-nx-folder]')).toHaveCount(70);
+  const box = () => tree(page).evaluate(el => ({ own: el.scrollHeight > el.clientHeight + 200, sticky: getComputedStyle(el).position === 'sticky', inside: el.getBoundingClientRect().bottom <= innerHeight + 1, narrow: el.classList.contains('kptu-follow-narrow') }));
+  for (const [width, narrow] of [[690, true], [884, false], [690, true]]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(box).toEqual({ own: true, sticky: true, inside: true, narrow });
+  }
+  expect(errors).toEqual([]);
+});
 
 test('412 손가락: 한 칸(폰)은 지금처럼 화면 스크롤 하나', async ({ page }) => {
   test.setTimeout(90000);
