@@ -7,12 +7,14 @@
 
 - 생활 하위 줄 맨 끝 [공부](`?view=study`, NCS는 `&st=ncs`, 말하기는 `&st=speak`). 전체 기능(`full_app`) 작업공간 전용: 메뉴·경로·표·AI 모두 서버와 화면이 거절한다.
 - 그리는 주인은 `app/study-view.js` 하나. 보기마다 `app/study/history.js`·`app/study/ncs.js`·`app/study/speak.js`와 그 자료를 처음 열 때 불러온다. 한국사와 NCS가 함께 쓰는 푸는 틀(한 문항·이어 풀기·모의·나가기 묻기)은 `app/study/quiz.js` 하나다. 셈은 `app/study-model.mjs`, 서버 길은 `app/study-data.js`.
-- 푸는 중에는 보기 바꾸기 줄을 두지 않고, 뒤로가기 한 겹이 [나가기]다. 푸는 중 메뉴의 [공부]를 다시 눌러도 [나가기]와 같이 하던 과목의 처음 화면이다. 하루치는 진도가 남으므로 묻지 않고, 모의를 푸는 중이면 [나가기]·뒤로가기·다른 화면 가기 모두 '모의를 그만할까요?'를 묻는다(영어 말하기는 전체 모의에서 받아쓴 글이 저장되기 전까지. 뒤의 둘은 라우터 공용 확인창 — `createBackLayer`의 `leaveText`, `kptu:before-view-change`의 `ask`).
+- 푸는 중에는 보기 바꾸기 줄을 두지 않고, 뒤로가기 한 겹이 [나가기]다. 푸는 중 메뉴의 [공부]를 다시 눌러도 [나가기]와 같이 하던 과목의 처음 화면이다. 하루치는 진도가 남으므로 묻지 않고, 모의를 푸는 중이면 [나가기]·뒤로가기·다른 화면 가기 모두 '모의를 그만할까요?'를 묻는다(영어 말하기는 전체 모의에서 말한 답이 모두 글로 저장되기 전까지 — 일부만 받아썼으면 묻고, [받아쓰기 다시]는 못 받아쓴 답만 다시 보낸다. 뒤의 둘은 라우터 공용 확인창 — `createBackLayer`의 `leaveText`, `kptu:before-view-change`의 `ask`).
 
 ## 2. 한국사
 
 - 하루치 33개: 복습(많아야 10개) → 이야기 → 확인 → 문제 → 순서. 멈춘 자리도 진도라 다른 기기에서 이어 한다.
 - 틀리면 다음 날, 맞힐 때마다 3·7·14·30일 뒤 다시 나온다(처음 맞힌 것은 7일 뒤).
+- 이야기는 처음 배우는 사람 기준이다(사용자 결정 2026-12-31): 까닭부터 풀고 어려운 말은 그 자리에서 뜻을 단다. 긴 이야기·사진은 `study/history-stories.mjs`. 지금은 1~8일차(선사 ~ 남북국)이고 나머지는 짧은 이야기를 그대로 보인다.
+- 유물·유적 사진 14장: 이야기 속에 보이고 '확인'에 사진 문제로 나온다. 처음 화면의 [유물 사진]은 모두 이어 푼다. 문제에서는 사진 이름을 보이지 않는다. 못 받은 사진은 ↻로 다시 받고, 문제는 사진이 보인 뒤에 답할 수 있다(못 본 사진이 틀린 것으로 쌓이지 않게).
 - 배운 데까지 10문제, 모의 25문제(40분, 시대마다 정한 수), 요약 노트. 시험일을 정하면 하루 몫을 셈한다. 시험일은 코드에 넣지 않고 사용자가 화면에서 정한다.
 - 문제 150개·연도 100개는 새로 쓴 것이고 실제 기출이 아니다. 화면에도 그렇게 적는다.
 
@@ -85,6 +87,27 @@
 | night-platform | People waiting for the train (Unsplash).jpg |
 | cafe-laptop | Rawpixel.com 2017-06-02 (Unsplash).jpg |
 | crosswalk | People at pedestrian crossing (Unsplash).jpg |
+
+### 유물·유적 사진(`app/study/relics/`, Wikimedia Commons)
+
+화면의 사진 아래 줄에도 같은 내용을 링크와 함께 보인다(자료는 `history-stories.mjs`의 RELICS, 어긋나면 `tests/study-stories.test.mjs`가 실패). 공공누리 사진은 기관 이름이 꼭 있어야 한다.
+
+| 파일 | 원본(Commons) | 만든 이·기관 | 조건 | 고친 것 |
+| --- | --- | --- | --- | --- |
+| hand-axe | [250207 전곡선사박물관 28.jpg](https://commons.wikimedia.org/wiki/File:250207_%EC%A0%84%EA%B3%A1%EC%84%A0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80_28.jpg) | 찍은 이 Aspere | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ko) | 자르고 줄임 |
+| comb-pottery | [빗살무늬토기.jpg](https://commons.wikimedia.org/wiki/File:%EB%B9%97%EC%82%B4%EB%AC%B4%EB%8A%AC%ED%86%A0%EA%B8%B0.jpg) | 제공 [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| quern | [Saddle Quern and Milling Stone.jpg](https://commons.wikimedia.org/wiki/File:Saddle_Quern_and_Milling_Stone.jpg) | 찍은 이 고려 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko) | 자르고 줄임 |
+| dolmen | [Dolmen at Ganghwa Island.jpg](https://commons.wikimedia.org/wiki/File:Dolmen_at_Ganghwa_Island.jpg) | 찍은 이 Taewangkorea | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ko) | 자르고 줄임, 이 사진도 같은 조건 |
+| mandolin-dagger | [Bronze dagger.jpg](https://commons.wikimedia.org/wiki/File:Bronze_dagger.jpg) | 찍은 이 hendry | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/deed.ko) | 자르고 줄임 |
+| half-moon-knife | [부여 송국리 유적 출토 반달돌칼.jpg](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EC%97%AC_%EC%86%A1%EA%B5%AD%EB%A6%AC_%EC%9C%A0%EC%A0%81_%EC%B6%9C%ED%86%A0_%EB%B0%98%EB%8B%AC%EB%8F%8C%EC%B9%BC.jpg) | 제공 [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| slender-dagger | [세형동검.jpg](https://commons.wikimedia.org/wiki/File:%EC%84%B8%ED%98%95%EB%8F%99%EA%B2%80.jpg) | 찍은 이 Dorosy2002 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko) | 자르고 줄이고 눕힘, 이 사진도 같은 조건 |
+| knife-money | [Yan State Coins.jpg](https://commons.wikimedia.org/wiki/File:Yan_State_Coins.jpg) | 찍은 이 Neo-Jay | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko) | 자르고 줄임, 이 사진도 같은 조건 |
+| gwanggaeto-stele | [Gwanggaeto Stele 1903.jpg](https://commons.wikimedia.org/wiki/File:Gwanggaeto_Stele_1903.jpg) | 1903년 사진(찍은 이는 확인 못 함) | 저작권 끝남(퍼블릭 도메인) | 자르고 줄임 |
+| muryeong-beast | [무령왕릉 석수.jpg](https://commons.wikimedia.org/wiki/File:%EB%AC%B4%EB%A0%B9%EC%99%95%EB%A6%89_%EC%84%9D%EC%88%98.jpg) | 제공 [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| mireuksa-pagoda | [익산 미륵사지 석탑(2019년) 동측면.jpg](https://commons.wikimedia.org/wiki/File:%EC%9D%B5%EC%82%B0_%EB%AF%B8%EB%A5%B5%EC%82%AC%EC%A7%80_%EC%84%9D%ED%83%91(2019%EB%85%84)_%EB%8F%99%EC%B8%A1%EB%A9%B4.jpg) | 제공 [문화재청](https://www.heritage.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| sunsubi | [북한산 신라 진흥왕 순수비.jpg](https://commons.wikimedia.org/wiki/File:%EB%B6%81%ED%95%9C%EC%82%B0_%EC%8B%A0%EB%9D%BC_%EC%A7%84%ED%9D%A5%EC%99%95_%EC%88%9C%EC%88%98%EB%B9%84.jpg) | 제공 [국립중앙박물관](https://www.museum.go.kr) | [공공누리 1유형](https://www.mcst.go.kr/kor/s_open/kogl/koglType.jsp?pTab=01) | 자르고 줄임 |
+| cheomseongdae | [경주 첨성대.jpg](https://commons.wikimedia.org/wiki/File:%EA%B2%BD%EC%A3%BC_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg) | 찍은 이 Roadgo | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko) | 자르고 줄임, 이 사진도 같은 조건 |
+| seokgatap | [Seokgatap Pagoda.jpg](https://commons.wikimedia.org/wiki/File:Seokgatap_Pagoda.jpg) | 찍은 이 Bernard Gagnon | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ko) | 자르고 줄임 |
 
 ## 7. 적용 순서와 되돌리기
 

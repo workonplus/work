@@ -3,12 +3,12 @@
 import { installSpeedServer } from './speed-server.mjs';
 import { budgetTables } from './speed-real-data.mjs';
 import { restRows } from './rest-table.mjs';
-import { HEAVY_FEATURES } from './egress-data.mjs';
+import { HEAVY_FEATURES, isFirst, firstRows } from './egress-data.mjs';
+export { isFirst };
 import { fakePage } from './cloud-page-fake.mjs';
 const uid = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const DOCS = 4760, LOOSE = 7;
 export const isWhole = url => /^\/rest\/v1\/app_(documents|library_folder_items)$/.test(url.pathname) && /limit=1000/.test(url.search);
-export const isFirst = url => url.pathname === '/rest/v1/app_documents' && /app_library_folder_items\(/.test(decodeURIComponent(url.search));
 export function openTables(ws, user) {
   const base = budgetTables(ws, user), w = {workspace_id: ws}, day = 86400000;
   const at = i => new Date(Date.now() - i * 3600000).toISOString();
@@ -28,7 +28,6 @@ export async function installOpenServer(page, {two = true, group = 'folder', fil
   const wait = ms => new Promise(done => setTimeout(done, ms)), delays = {rest, whole, status}, asked = [];
   const profile = {custom_words: null, view_prefs: prefs({two, files}), library_view: {group_by: group}, document_categories: null, library_receive_folder: null, weekly_folder: null, weekly_team_folder: null};
   const cloud = (source, parent) => Array.from({length: 24}, (_, i) => ({source, item_id: `${source}${parent ? parent + '-' : ''}${i}`, parent_id: parent, name: `${source === 'od' ? '원' : '구글'} ${parent ? '안쪽 ' : ''}${i < 6 ? '폴더' : '파일'} ${i + 1}`, is_folder: i < 6, mime: i < 6 ? null : 'application/pdf', size_bytes: i < 6 ? null : 1000, modified_at: new Date(Date.now() - i * 3600000).toISOString(), hash: null, starred: false, library_doc_id: null}));
-  const linked = tables => tables.linked ||= new Map(tables.app_library_folder_items.map(x => [x.document_id, x]));
   const server = await installSpeedServer(page, {real: true, marks: true, realFor: (ws, user) => { const t = openTables(ws, user); if (loose) t.app_library_folder_items = t.app_library_folder_items.filter((_, i) => i >= loose); return t; }, features: HEAVY_FEATURES,
     delays: {calendarEvents: 40, calendarStatus: 40, tasks: 40, get edge() { return delays.rest; }, get rest() { return delays.rest; }, auth: 20, photoUrls: 40, photoSync: 40, photoLibrary: 40, photoMonths: 40, get cloudList() { return delays.rest; }},
     answers: {'/rest/v1/rpc/app_lock_read': {has_pin: false, features: [], relock: '5m', left: 5, blocked_until: null}},
@@ -46,11 +45,7 @@ export async function installOpenServer(page, {two = true, group = 'folder', fil
       if (path === '/rest/v1/app_profiles') { await wait(delays.rest); const cols = (url.searchParams.get('select') || '').split(','); return cols.every(c => c in profile) ? [Object.fromEntries(cols.map(c => [c, profile[c]]))] : undefined; }
       if (isFirst(url)) { // PostgREST: 묶어 읽은 표의 is.null은 '연결이 없는 줄만'
         await wait(delays.rest);
-        const map = linked(tables), q = new URL(url.href), none = q.searchParams.get('app_library_folder_items') === 'is.null';
-        q.searchParams.delete('app_library_folder_items');
-        const cols = q.searchParams.get('select').split(',').filter(c => !c.includes('(')); q.searchParams.set('select', '*');
-        const rows = none ? tables.app_documents.filter(d => !map.has(d.id)) : tables.app_documents;
-        return restRows({app_documents: rows}, q.href).map(d => { const out = Object.fromEntries(cols.map(c => [c, d[c] ?? null])); return oldServer ? out : {...out, app_library_folder_items: map.has(d.id) ? {folder_id: map.get(d.id).folder_id} : null}; });
+        return firstRows(url, tables).map(({app_library_folder_items: link, ...d}) => oldServer ? d : {...d, app_library_folder_items: link});
       }
       if (isWhole(url)) await wait(delays.whole);
       if (/_mark\b/.test(url.search) || /^\/rest\/v1\/app_(workspaces|workspace_members)$/.test(path)) return undefined;

@@ -22,7 +22,7 @@ import {followPane} from './follow-pane.js';
 import {paneSide} from './files-panes-model.mjs';
 import {ftFolderRowHtml, FOLDER_EMPTY_TEXT} from './folder-tree-ui.mjs';
 import {folderCountOf} from './library-tree.js';
-import {emptyHtml, waitHtml} from './wait-state.js';
+import {emptyHtml, waitHtml, failHtml} from './wait-state.js';
 import {collapseSteps, moreStepHtml} from './folder-path.mjs';
 import './folder-path-more.js';
 
@@ -126,7 +126,7 @@ export function createLibraryTwo(h) {
   }
   // 펼친 빈 폴더 안 한 줄. data-lu-pane-sub(그 폴더 id) — 여기에 놓으면 그 폴더(LIB-펼친폴더안놓기 paneDropAt 그대로).
   const emptyIn = ({node, depth}) => `<div class="lu-pane-sub lu-pane-empty" data-lu-pane-sub="${h.esc(node?.id || '')}" style="--ft-depth:${depth}">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`;
-  const waitIn = ({depth}) => `<div class="lu-pane-sub lu-pane-empty" style="--ft-depth:${depth}">${waitHtml({rows: 1})}</div>`;
+  const waitIn = ({node, depth}) => `<div class="lu-pane-sub lu-pane-empty" style="--ft-depth:${depth}">${node.part === 'failed' ? failHtml() : waitHtml({rows: 1})}</div>`;
   // 맨 위 '폴더 밖' 줄: 한 칸 나무의 '폴더 밖' 줄과 같은 모양·같은 표시(data-lu-nav="x:out" — 놓으면 폴더 밖으로, library-folders.js dropFor).
   function outRow({node: n, open, hasContent}) {
     return ftFolderRowHtml({name: n.label, count: n.part ? '' : n.count, countLabel: n.part ? '' : `${n.count}건`, depth: 0, open, hasContent, tree: true, icon: h.outIcon?.() ?? null, className: 'lu-pane-folder lu-pane-out', mainAttrs: {'data-lu-nav': OUT_KEY, 'data-lu-prow': OUT_KEY}});
