@@ -1,6 +1,8 @@
 // ED-표크기끌기: 표 오른쪽 아래 손잡이를 위아래로 끌면 줄 높이가 바뀐다(좌우는 칸 폭 — ed-basics.spec.mjs). 시험용 편집기 화면만 쓴다.
 import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
+import {openHome} from './helpers/home-entry.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 
 const url = `${appOrigin}/tests/app-e2e/ed-editor-fixture.html`;
 const para = text => ({type: 'paragraph', attrs: {style: 'body2'}, content: [{type: 'text', text}]});
@@ -21,7 +23,7 @@ const near = (a, b, tol = 1) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLes
 // Presses the handle and moves by (dx, dy); the button stays down (drop lets go).
 const grab = async (page, dx, dy) => {
   await page.locator('.ed-input table').hover();
-  const h = await page.locator('.ed-table-resize').boundingBox(), x = h.x + h.width / 2, y = h.y + h.height / 2;
+  const h = await laidOutBox(page.locator('.ed-table-resize')), x = h.x + h.width / 2, y = h.y + h.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
   await page.mouse.move(x + dx, y + dy, {steps: 6});
   await expect(page.locator('.ed-table-wrap')).toHaveClass(/is-resizing/);
@@ -66,12 +68,12 @@ test.describe('표 줄 높이 끌기', () => {
     expect(side.heights).toEqual([0, 0, 0]);
     near(sum(side.widths), 360, 3);
     await open(page, ed1(table({width: 0}), para('뒤')));
-    const w = (await page.locator('.ed-input table').boundingBox()).width;
+    const w = (await laidOutBox(page.locator('.ed-input table'))).width;
     await grab(page, 5, 60); await drop(page);
     const down = await saved(page);
     expect(down.widths).toEqual([0, 0, 0]);
     expect(down.heights.every(h => h > 50)).toBe(true);
-    near((await page.locator('.ed-input table').boundingBox()).width, w);
+    near((await laidOutBox(page.locator('.ed-input table'))).width, w);
   });
 
   test('대각선으로 끌면 폭과 높이가 함께 바뀌고, 되돌리기 한 번에 함께 돌아온다', async ({page}) => {
@@ -109,14 +111,14 @@ test.describe('표 줄 높이 끌기', () => {
 
   test('Esc는 취소: 높이도 폭도 끌기 전 그대로, 저장 없음', async ({page}) => {
     await open(page, ed1(table({width: 0}), para('뒤')));
-    const before = await shown(page), was = JSON.stringify(await value(page)), box = await page.locator('.ed-input table').boundingBox();
+    const before = await shown(page), was = JSON.stringify(await value(page)), box = await laidOutBox(page.locator('.ed-input table'));
     await grab(page, 120, 90);
     expect(sum(await shown(page))).toBeGreaterThan(sum(before) + 60);
     await page.keyboard.press('Escape');
     await expect(page.locator('.ed-table-wrap')).not.toHaveClass(/is-resizing/);
     await drop(page);
     expect(await shown(page)).toEqual(before);
-    expect((await page.locator('.ed-input table').boundingBox()).width).toBe(box.width);
+    expect((await laidOutBox(page.locator('.ed-input table'))).width).toBe(box.width);
     expect(JSON.stringify(await value(page))).toBe(was);
   });
 
@@ -142,7 +144,7 @@ test.describe('표 줄 높이 끌기', () => {
     await pick(cell(1, 0), '행 삭제');
     expect(await heights()).toEqual([40, 80, 60]);
     // Merge two cells of a row, then split them.
-    const a = await cell(1, 0).boundingBox(), b = await cell(1, 1).boundingBox();
+    const a = await laidOutBox(cell(1, 0)), b = await laidOutBox(cell(1, 1));
     await page.mouse.move(a.x + 40, a.y + 20); await page.mouse.down(); await page.mouse.move(b.x + 40, b.y + 20, {steps: 5}); await page.mouse.up();
     await pick(cell(1, 1), '칸 합치기');
     expect(await heights()).toEqual([40, 80, 60]);
@@ -197,7 +199,7 @@ test.describe('표 줄 높이 끌기', () => {
         }, {png, color: at.color});
       };
       const all = {top: true, bottom: true, left: true, right: true};
-      const r = await wrap.locator('table').boundingBox();
+      const r = await laidOutBox(wrap.locator('table'));
       await page.mouse.move(r.x + 1, r.y + r.height / 2);
       await expect(wrap).toHaveClass(/is-edge/);
       expect(await sides(), `테두리 위(${width})`).toEqual(all);
@@ -214,4 +216,34 @@ test('손가락 화면(폰)에는 크기 손잡이가 없다', async ({browser})
   await expect(page.locator('.ed-table-resize')).toBeHidden();
   expect((await shown(page)).every(h => Math.abs(h - 60) < 1)).toBe(true);
   await page.close();
+});
+
+// 같은 편집기를 쓰는 화면: 큰 창(노트·업데이트·기록의 [크게])에서도 같은 끌기가 되고, 끄는 중 Esc는 끌기만 취소한다(창은 그대로).
+test('큰 창에서도 줄 높이가 바뀌어 저장으로 넘어가고, 끄는 중 Esc가 창을 닫지 않는다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await openHome(page);
+  await page.evaluate(async doc => {
+    const m = await import('/app/ed-window.js');
+    window.__saves = [];
+    window.__edw = m.openEdWindow({title: '시험 쓰기', doc, text: '', save: {run: async r => { window.__saves.push(r); return {ok: true}; }}});
+    await window.__edw.ready;
+  }, ed1(table(), para('뒤')));
+  const win = page.locator('#edWindow');
+  const drag = async dy => {
+    await win.locator('.ed-input table').hover();
+    const h = await laidOutBox(win.locator('.ed-table-resize')), x = h.x + h.width / 2, y = h.y + h.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + dy, {steps: 5});
+    await expect(win.locator('.ed-table-wrap')).toHaveClass(/is-resizing/);
+  };
+  await drag(90);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(win).toBeVisible();
+  await expect(win.locator('.ed-table-wrap')).not.toHaveClass(/is-resizing/);
+  expect(await win.locator('.ed-input tr').evaluateAll(l => l.map(e => e.style.height))).toEqual(['', '', '']);
+  await drag(90); await page.mouse.up();
+  await win.getByRole('button', {name: '저장', exact: true}).click();
+  await expect.poll(() => page.evaluate(() => window.__saves.length)).toBe(1);
+  const rows = await page.evaluate(() => window.__saves[0].value.doc.content[0].content.map(r => r.attrs?.height ?? 0));
+  expect(rows.every(h => h > 50)).toBe(true);
 });
