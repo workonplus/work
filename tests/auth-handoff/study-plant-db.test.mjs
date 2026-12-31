@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// STUDY-TAB 식물보호 DB(20270208000000_study_plant): 공부 칸 표의 과목 이름에 plant 하나 더 — through the approved DB workflow runner.
+// STUDY-TAB 식물보호 DB(20270209000000_study_plant): 공부 칸 표의 과목 이름에 plant 하나 더 — through the approved DB workflow runner.
 // 지킬 것: 앞 단계가 없으면 멈춤, 이미 있는 줄 그대로, 다른 과목 이름은 여전히 거절, 허용 없는 작업공간·위임 열쇠 거절, 되돌리기 = snapshot 그대로(식물보호 줄이 있으면 멈춤).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration,toDryRun} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const version='20270208000000',name='study_plant',stem=version+'_'+name;
+const version='20270209000000',name='study_plant',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];

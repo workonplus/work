@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import {readdirSync,readFileSync,lstatSync} from 'node:fs';
 import {join,relative} from 'node:path';
 const root=new URL('../../',import.meta.url).pathname;
-const STEM='20270131000000_study_tab',MIGRATION='supabase/migrations/'+STEM+'.sql',BACKUP='supabase/functions/record-backup/model.mjs',NCS='supabase/migrations/20270131004000_study_ncs.sql',PLANT='supabase/migrations/20270208000000_study_plant.sql';
+const STEM='20270131000000_study_tab',MIGRATION='supabase/migrations/'+STEM+'.sql',BACKUP='supabase/functions/record-backup/model.mjs',NCS='supabase/migrations/20270131004000_study_ncs.sql',PLANT='supabase/migrations/20270209000000_study_plant.sql';
 const ALLOWED=new Set([
  MIGRATION,
  ...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/'+STEM+'.'+k),
  // 과목 이름 하나씩(ncs, plant)을 더 받는 뒤 migration과 그 짝.
  NCS,...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/20270131004000_study_ncs.'+k),'tests/auth-handoff/study-ncs-db.test.mjs',
- PLANT,...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/20270208000000_study_plant.'+k),'tests/auth-handoff/study-plant-db.test.mjs',
+ PLANT,...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/20270209000000_study_plant.'+k),'tests/auth-handoff/study-plant-db.test.mjs',
  'docs/migration-history.md','docs/design/study-tab.md','docs/design-decisions.md',
  'tests/auth-handoff/study-tab-db.test.mjs','tests/security/study-tab-isolation.test.mjs',
  // 내 기록 백업: '담지 않는 표' 목록에 까닭과 함께 이름만 적는다(읽지 않음).
