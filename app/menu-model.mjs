@@ -18,7 +18,7 @@
 // NAV-파일·읽기합침(2026-11-28 19:54·19:55, 2026-11-29 07:21·07:22 사용자 결정): 메뉴 칸을 합쳤다.
 // - [파일] 한 칸 아래 하위 줄 [업무 자료](옛 [자료실], 라우터 library). [파일]을 누르면 파일 화면.
 // - [읽기] 한 칸(id read) 아래 하위 줄 [읽을 거리](outside)·[추천](recs, READ-추천 ③ — 읽을 거리와 같은 기능 키)·[저장한 글](reading)·[아스날](arsenal). [읽기]를 누르면 보이는 첫 하위 화면(viewOf).
-// - [통화]는 메뉴 칸도 계정 메뉴 줄도 아니다([텔레그램 소식]은 2026-12-31에 없앴다 — LINK_VIEWS). 내 프로필 화면 안 묶음 '소식'의 줄이다(PROFILE_VIEWS, profile-settings.js가 그린다 —
+// - [통화]는 메뉴 칸도 계정 메뉴 줄도 아니다([텔레그램 소식]은 2026-12-31에 없앴다 — LINK_VIEWS). 내 프로필 화면 안 묶음 '기록'의 줄이다(PROFILE_VIEWS, profile-settings.js가 그린다 —
 //   NAV-프로필안수집, 2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말").
 // sub: 하위 줄(PC 왼쪽 메뉴의 .nav-sub · 폰은 그 화면 맨 위 하위 탭 줄 menu-sub-tabs.js). feature가 있는 하위 줄은 서버 허용 표에 그 키가 있을 때만
 //   목록에 남는다(subsOf — 화면 숨김이 아니라 목록에서 빼기, 데이터는 서버가 같은 표로 거절한다). firstSub: 칸을 누르면 보이는 첫 하위 화면을 연다.
@@ -137,10 +137,10 @@ export const ITEMS = Object.freeze([
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
     sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE), sub('study', '공부', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
-// 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
+// 내 프로필 화면 안 묶음 '기록'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([
   Object.freeze({view: 'calls', label: '통화', icon: ICON.calls, feature: 'calls'}),
-  // BLOG ③(docs/design/blog.md 2-1절): [블로그]는 운영자 기능 키 blog인 계정에만 있다. 처음 입구는 내 프로필 안 묶음 '블로그'의 줄(profile-settings.js).
+  // BLOG ③(docs/design/blog.md 2-1절): [블로그]는 운영자 기능 키 blog인 계정에만 있다. 처음 입구는 내 프로필 안 묶음 '기록'의 줄(profile-settings.js).
   // 메뉴 칸(하단바·왼쪽 메뉴)으로 올리는 일은 메뉴 편집·처음 모양(index.html)과 맞물려 후속이다.
   Object.freeze({view: 'blog', label: '블로그', icon: ICON.blog, feature: 'blog'})
 ]);

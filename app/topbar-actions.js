@@ -39,7 +39,7 @@ const accounts=accountSlots.map(slot=>{
   if(nativePopover)panel.setAttribute('popover','manual');
   const profile=document.createElement('button');profile.type='button';profile.className='account-action';profile.dataset.profileOpen='';profile.textContent='내 프로필';
   // NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): [통화]·[텔레그램 소식]은 계정 메뉴(폰 [메뉴] 창 칩 줄·PC 계정 메뉴) 줄이 아니다.
-  // 내 프로필 화면 안 묶음 '소식'의 줄로만 있다(profile-settings.js, menu-model.mjs PROFILE_VIEWS).
+  // 내 프로필 화면 안 묶음 '기록'의 줄로만 있다(profile-settings.js, menu-model.mjs PROFILE_VIEWS).
   // UI-업데이트기록입구: [내 프로필] 바로 아래 [업데이트 기록] 줄, 오른쪽에 지금 판 이름을 작게(메뉴를 처음 열 때 기록 파일에서 채움).
   const updates=document.createElement('button');updates.type='button';updates.className='account-action account-updates';updates.dataset.updatesOpen='';
   updates.innerHTML='<span class="account-action-name">업데이트 기록</span>'; // 사용자 11/23: 이름 옆 '현재 판' 글자는 빼고 이름만

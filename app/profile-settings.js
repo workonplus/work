@@ -27,7 +27,7 @@ const PAGES=[
   ['account','계정','<div id="psAccountPanel"><div class="ps-account-actions" data-ps-account-rows></div><div data-ps-account-delete></div></div>'],
 ];
 let sl=null,ui=null,statusMount=null;
-// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›].
+// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '기록'(2026-12-31 옛 이름 '소식'·'블로그' 두 묶음을 합침) 안 줄 [통화 ›]·[블로그 ›].
 // 줄 목록은 메뉴 모델 한 곳(menu-model.mjs PROFILE_VIEWS)이 정하고, 서버 허용 표(app_my_features)에 그 키가 있는 사람에게만 줄이 있다
 // (숨김이 아니라 목록에서 빼기 — 화면·데이터는 서버가 같은 표로 거절). 운영자 기능 키로만 켜지는 줄에는 공용 표시(ops-mark.mjs)를 붙인다.
 let feeds=[],ops=null;
@@ -37,8 +37,7 @@ async function prepare(features){
 }
 const feedRow=v=>sl.navRow({label:v.label,attrs:{'data-ps-goto':v.view,...(ops?.isOpsEntry(v)?{class:ops.OPS_CLASS}:{})}});
 const groups=({nav})=>sl.groupHtml([nav('name',saved.name)])
-  +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(feedRow),{title:'소식'})
-  +sl.groupHtml(feeds.filter(v=>v.view==='blog').map(feedRow),{title:'블로그'})
+  +sl.groupHtml(feeds.map(feedRow),{title:'기록'})
   +sl.groupHtml([nav('backup'),nav('status')])
   +sl.groupHtml([nav('account')])
   // MENU-폰막대(요청 4123번, 2026-12-11 사용자 "로그아웃은 둘 다에서 프로필 안으로 넣어"): 로그아웃은 내 프로필 맨 아래 따로 떨어진 묶음 한 줄.

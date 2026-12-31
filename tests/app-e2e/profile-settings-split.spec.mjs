@@ -26,6 +26,8 @@ for (const width of [412, 1280]) test(`줄은 두 화면에 한 번씩만 (${wid
     '구글 드라이브', 'AI 연결', '텔레그램 봇 연결', '텔레그램 보내기', '텔레그램 방·이름', '주간 보고 폴더', '의견 보내기', '앱 정보', '가입자 현황', '받은 의견']);
   expect(await wide(page)).toBe(false);
   expect(mine.filter(x => app.includes(x))).toEqual([]);
+  // 통화·블로그는 한 묶음 '기록'.
+  await expect(page.locator('#psRoot .sl-group-title')).toHaveText(['기록']);
   // 장도 한 벌씩(같은 장이 두 화면에 있지 않다).
   const keys = await page.locator('[data-ps-page]:not([data-ps-page=""])').evaluateAll(list => list.map(el => el.dataset.psPage));
   expect(new Set(keys).size).toBe(keys.length);

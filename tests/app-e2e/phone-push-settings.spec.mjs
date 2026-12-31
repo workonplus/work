@@ -173,7 +173,7 @@ test.describe('폰 앱', () => {
     await expect(p.locator('[data-ps-push-devices]')).toHaveText('없음');
     const un = state.push.filter(x => x.action === 'unregister');
     expect(un).toEqual([{action: 'unregister', body: {token: TOKEN}}]);
-    expect(await page.evaluate(() => window.__pushSent.at(-1))).toBe('push:forget');
+    expect(await page.evaluate(() => window.__pushSent.filter(m => m.startsWith('push:')).at(-1))).toBe('push:forget');
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await p.screenshot({path: 'test-results/phone-push-settings-app-412.png'});
     expect(state.errors).toEqual([]);
