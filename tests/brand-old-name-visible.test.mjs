@@ -58,7 +58,7 @@ test('서버(Edge 함수) 글자에는 옛 앱 이름이 없다(허용 표의 �
 export const PREV_NAME = /WORK\s?ON\s?(?:\+|PLUS)|WORK ON(?![A-Za-z_])|WorkOn(?!Play)|워크온/;
 const PREV_ALLOW = [
   ['supabase/functions/_shared/brand-folders.mjs', 'WORK ON+', '드라이브 폴더 이름 기준·옛 이름 목록(폴더 이름 바꾸기는 #5424 ②가 다룬다)'],
-  ['cloudflare/bokdoong-router.mjs', 'WORK ON+는 이름이', '옛 주소로 온 사람에게 이름이 바뀌었다고 알리는 안내 글(옛 이름을 말해야 알아본다)'],
+  ['cloudflare/workon-face.mjs', 'WORK ON+', '기존 이용자가 workonplus.com에서 보는 이름(이슈 5561)'],
   ['supabase/functions/note-import/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름 — 사이트가 이 이름으로 허용했을 수 있다)'],
   ['supabase/functions/arsenal-photo/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름)'],
 ];
@@ -99,14 +99,15 @@ test('개인 공개 페이지(personal/)에도 옛 앱 이름이 없다', () => 
 const ANY_OLD = /(?<![A-Za-z_])Web\s?2(?![A-Za-z_])|웹\s?2|노조\+|노조\s?플러스|노동조합\s?\+|WORK\s?ON\s?(?:\+|PLUS)|WORK ON(?![A-Za-z_])|(?<![A-Za-z_])WO\+|워크\s?온/;
 const codeLines = (p, s) => stripComments(s).split('\n').filter(l => !/^\s*(?:\*|#)/.test(l) || /\.md$/.test(p));
 const LINE_ALLOW = [
-  ['supabase/functions/_shared/brand-folders.mjs', /BRANDS = |ROOT_OLD_NAMES = |driveKind\(|휴지통'|APP_NAMES = /, OLD_FOLDER],
+  ['supabase/functions/_shared/brand-folders.mjs', /BRANDS = |SLIM_BRAND = |ROOT_OLD_NAMES = |driveKind\(|휴지통'|APP_NAMES = /, OLD_FOLDER],
   ['supabase/functions/_shared/hwp-edit.ts', /BACKUP_FOLDER = "/, OLD_FOLDER],
   ['supabase/functions/onedrive-photos/graph.ts', /TRASH_NAME = "/, OLD_FOLDER],
   ['supabase/functions/_shared/drive-hidden-files.mjs', /APP_TEMP_NAME_RE = |OPS_DOC_NAMES = /, '이미 드라이브에 있는 옛 이름 문서를 숨기는 비교 값'],
   ['supabase/functions/ai-assist/ledger-auto.ts', /`Web2 \$\{/, '저장된 원장 제목 머리와 같은 모양(화면이 떼고 읽는 약속 값)'],
   ['supabase/functions/ai-assist/ledger-candidates.ts', /`Web2 \$\{/, '저장된 원장 제목 머리와 같은 모양(화면이 떼고 읽는 약속 값)'],
   ['supabase/functions/document-actions/index.ts', /X-Web2-Hwp/, 'HTTP 응답 머리글 이름(app/hwp-drive.js와 약속한 값)'],
-  ['cloudflare/bokdoong-router.mjs', /WORK ON\+는 이름이|노동조합\+는 노조/, '옛 주소로 온 사람에게 이름이 바뀌었다고 알리는 안내'],
+  ['cloudflare/bokdoong-router.mjs', /노동조합\+는 노조/, '옛 주소로 온 사람에게 이름이 바뀌었다고 알리는 안내'],
+  ['cloudflare/workon-face.mjs', /WORKON_NAME = /, '기존 이용자가 workonplus.com에서 보는 이름(이슈 5561)'],
 ];
 test('서버·Worker·수집 스크립트·스토어 글의 어느 줄에도 옛 이름이 없다(까닭을 적은 자리만 예외)', () => {
   const list = [...files('supabase/functions', /(?<!\.test)\.(?:ts|mjs|js)$/), ...files('cloudflare', /\.(?:mjs|js)$/), ...files('docs/ops', /\.gs$/), ...files('docs/store', /\.md$/)];

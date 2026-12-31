@@ -15,12 +15,12 @@
 import {viewPrefs} from './view-prefs.js';
 import {putNotice, removeNotice} from './notice-bar.js';
 import {makeLine} from './notice-lines.js';
-import {formatSeoulTime} from './meeting-time.js';
+import {formatSeoulTime, seoulDateKey} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {groupHtml, switchRow, actionRow, navRow, linkRow, noteHtml} from './settings-list.mjs';
+import {APP_NAME} from './brand/brand.mjs';
 import {knownFeatures, myFeaturesOrNull} from './my-features.js';
 import {dayOk, slimKnown} from './backup-ask-model.mjs';
-import {seoulDateKey} from './meeting-time.js';
 
 // 이슈 5561: 전체 기능이 없는 작업공간에는 이 칸 맨 위에 [파일로 받기](record-file-panel.js — 구글 연결 없이 zip 하나)가 따로 있다. 운영자 화면은 그대로다.
 const ENDPOINT = '/functions/v1/record-backup';
@@ -30,12 +30,12 @@ export const FOLDER_PROBLEMS = Object.freeze(['BACKUP_FOLDER_GONE', 'BACKUP_FOLD
 const SAFE_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // 맨 위 폴더 이름: 서버가 알려 준 실제 이름(짧은 글자만), 없으면 기본 이름.
-export const DEFAULT_FOLDER = '복둥닷컴 백업';
+export const DEFAULT_FOLDER = `${APP_NAME} 백업`;
 export const folderName = name => typeof name === 'string' && name.trim() && name.length <= 100 ? name.trim() : DEFAULT_FOLDER;
 const ERRORS = {
   DRIVE_NOT_CONNECTED: '구글 드라이브를 연결하면 백업할 수 있어요.',
   DRIVE_AUTH_EXPIRED: '구글 드라이브 연결이 끊겼어요. 다시 연결해 주세요.',
-  DRIVE_PUBLIC_SHARING_FOUND: "'복둥닷컴 백업' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.",
+  DRIVE_PUBLIC_SHARING_FOUND: `'${DEFAULT_FOLDER}' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.`,
   RECORD_READ_LIMIT: '기록이 너무 많아 한 번에 받지 못했어요. 종류를 나눠 백업해 주세요.',
   // DRVFIX(12/15): 서버는 백업 폴더를 못 찾거나 같은 이름이 둘이면 새로 만들지 않고 멈춘다 — 화면 맨 위 알림 줄로도 알린다(folderLine).
   BACKUP_FOLDER_GONE: '백업 폴더를 찾지 못해 이번 백업을 하지 않았어요. 폴더를 휴지통에 넣었다면 되살려 주세요.',

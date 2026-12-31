@@ -84,7 +84,7 @@ test('기록 읽기는 사용자 토큰 + anon 키, 내 작업공간 조건만(�
 });
 
 test('드라이브: 노조+ 백업/날짜 폴더, csv·읽기용 문서, 같은 날 다시 하면 그날 폴더 교체, 응답·로그에 내용 없음', async () => {
-  const w = world({ features: ['nojo_words'] });
+  const w = world({ features: ['nojo_words', 'full_app'] });
   const r = await w.ask('run', { kinds: ['notes', 'reports', 'ledger'] });
   const body = await r.json();
   assert.equal(r.status, 200); assert.equal(body.date, '2026-11-18'); assert.equal(body.count, 3);
@@ -158,7 +158,7 @@ test('함수 입구: verify_jwt=true 신규 함수로 표에 등록, 서비스 �
 
 // S68-02·S69-42: 맨 위 폴더 이름 — 새로 만들 때 '복둥닷컴 백업'. 이미 있는 옛 이름('노조+ 백업') 폴더는 같은 폴더(id)를 쓰고 이름만 새 이름으로.
 test('S68-02·S69-42: 새로 만드는 백업 폴더 이름, 이미 있는 옛 이름 폴더는 같은 폴더를 쓰고 이름만 바꿈', async () => {
-  const fresh = world();
+  const fresh = world({ features: ['full_app'] });
   const r = await (await fresh.ask('run', { kinds: ['notes'] })).json();
   const root = fresh.drive.files.find(f => f.appProperties?.kptu_backup === 'root');
   assert.equal(root.name, '복둥닷컴 백업'); assert.equal(r.root_name, '복둥닷컴 백업');
@@ -168,7 +168,7 @@ test('S68-02·S69-42: 새로 만드는 백업 폴더 이름, 이미 있는 옛 �
   const failed = world({ features: 'fail' });
   await failed.ask('run', { kinds: ['notes'] });
   assert.equal(failed.drive.files.find(f => f.appProperties?.kptu_backup === 'root').name, '복둥닷컴 백업', 'S69-41: 확인 실패여도 새로 만들 때는 새 이름');
-  const kept = world({ rootName: '노조+ 백업' });
+  const kept = world({ rootName: '노조+ 백업', features: ['full_app'] });
   const k = await (await kept.ask('run', { kinds: ['notes'] })).json();
   const roots = kept.drive.files.filter(f => f.appProperties?.kptu_backup === 'root');
   assert.equal(roots.length, 1, '새 폴더를 만들지 않는다'); assert.equal(roots[0].name, '복둥닷컴 백업'); assert.equal(k.root_name, '복둥닷컴 백업');
@@ -182,7 +182,7 @@ test('S68-02·S69-42: 새로 만드는 백업 폴더 이름, 이미 있는 옛 �
   const s = await (await kept.ask('status')).json();
   assert.equal(s.folder_name, '복둥닷컴 백업');
   // 같은 자리에 새 이름 폴더가 이미 있으면(사람이 만든 폴더) 합치지 않고 옛 이름 그대로.
-  const dup = world({ rootName: '노조+ 백업' });
+  const dup = world({ rootName: '노조+ 백업', features: ['full_app'] });
   dup.drive.files.push({ id: 'person-made', name: '복둥닷컴 백업', parents: ['root'], appProperties: {}, trashed: false });
   const d = await (await dup.ask('run', { kinds: ['notes'] })).json();
   assert.equal(d.root_name, '노조+ 백업');
@@ -192,11 +192,11 @@ test('S68-02·S69-42: 새로 만드는 백업 폴더 이름, 이미 있는 옛 �
 // S68-21·S69-42: 새로 만드는 읽기용 문서 첫 줄의 앱 이름 — 누구나 '복둥닷컴'(nojo_words·확인 실패여도).
 test('S68-21: 백업 읽기용 문서 첫 줄 앱 이름', async () => {
   const docOf = w => w.drive.files.find(f => f.name === '노트 (읽기용)').content;
-  const fresh = world({ rootName: '노조+ 백업' });
+  const fresh = world({ rootName: '노조+ 백업', features: ['full_app'] });
   await fresh.ask('run', { kinds: ['notes'] });
   assert.match(docOf(fresh), /복둥닷컴에서 내 드라이브에 만든 백업입니다/);
   assert.ok(!/노조/.test(docOf(fresh)), '새 사용자 문서에 노조 글자 없음');
-  const nojo = world({ features: ['nojo_words'] });
+  const nojo = world({ features: ['nojo_words', 'full_app'] });
   await nojo.ask('run', { kinds: ['notes'] });
   assert.match(docOf(nojo), /복둥닷컴에서 내 드라이브에 만든 백업입니다/);
   const failed = world({ features: 'fail' });
@@ -432,4 +432,18 @@ test('이슈 5561 tables: 화면이 직접 읽을 표 목록 — 내 작업공�
   assert.equal((await w.ask('tables', undefined, '', 'GET')).status, 401);
   assert.equal((await world({ owner: null }).ask('tables', undefined, 'Bearer good', 'GET')).status, 403);
   assert.equal((await w.ask('tables', {}, 'Bearer good', 'POST')).status, 405);
+});
+
+test('이슈 5561: 전체 기능이 없는 작업공간의 백업 폴더와 문서 첫 줄은 WORK ON+ — 이미 복둥닷컴 백업이 된 폴더는 되돌리지 않고 그대로 쓴다', async () => {
+  const docOf = w => w.drive.files.find(f => f.name === '노트 (읽기용)').content;
+  for (const [rootName, want] of [[null, 'WORK ON+ 백업'], ['노조+ 백업', 'WORK ON+ 백업'], ['WORK ON+ 백업', 'WORK ON+ 백업'], ['복둥닷컴 백업', '복둥닷컴 백업']]) {
+    const w = world({ rootName, features: ['nojo_words'] });
+    const r = await (await w.ask('run', { kinds: ['notes'] })).json();
+    const roots = w.drive.files.filter(f => f.appProperties?.kptu_backup === 'root');
+    assert.equal(roots.length, 1, '새 폴더를 하나 더 만들지 않는다'); assert.equal(roots[0].name, want); assert.equal(r.root_name, want);
+    assert.match(docOf(w), /WORK ON\+에서 내 드라이브에 만든 백업입니다/); assert.doesNotMatch(docOf(w), /복둥/);
+  }
+  // 기능을 못 읽으면 이미 있는 폴더 이름을 바꾸지 않는다.
+  const failed = world({ rootName: 'WORK ON+ 백업', features: 'fail' });
+  assert.equal((await (await failed.ask('run', { kinds: ['notes'] })).json()).root_name, 'WORK ON+ 백업');
 });

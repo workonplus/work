@@ -321,8 +321,15 @@ test('S69-42: 바구니를 쓸 때 옛 이름은 새 이름으로(같은 id, 안
     return { folders, calls, fetch };
   };
   const settings = { basket_folder_id: 'basket-folder-01', root_folder_id: ROOT };
+  const adminOf = full => Object.assign(fakeAdmin(settings).admin, { rpc: async (name, args) => { assert.deepEqual([name, args], ['app_workspace_is_full', { p_workspace: 'ws-1' }]); return full === null ? { data: null, error: { code: 'x' } } : { data: full, error: null }; } });
+  // 이슈 5561: 전체 기능이 없는 작업공간은 'WORK ON+ 바구니'로, 확인하지 못하면 이름을 그대로 둔다. 폴더는 늘 같은 것.
+  for (const [full, name] of [[false, 'WORK ON+ 바구니'], [null, 'Web2 바구니']]) {
+    const s = world();
+    assert.equal(await createDriveUpload(adminOf(full), { fetch: s.fetch, log: () => {} }).ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
+    assert.equal(s.folders[0].name, name);
+  }
   const w = world();
-  const up = createDriveUpload(fakeAdmin(settings).admin, { fetch: w.fetch, log: () => {} });
+  const up = createDriveUpload(adminOf(true), { fetch: w.fetch, log: () => {} });
   assert.equal(await up.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
   assert.equal(w.folders[0].name, '복둥닷컴 바구니');
   assert.deepEqual(w.folders[0].parents, [ROOT], '자리 그대로');
@@ -332,14 +339,14 @@ test('S69-42: 바구니를 쓸 때 옛 이름은 새 이름으로(같은 id, 안
   assert.equal(w.calls.filter(c => c.method === 'PATCH').length, 1);
   // 같은 자리에 '복둥닷컴 바구니'(사람이 만든 폴더)가 이미 있으면 합치지 않고 옛 이름 그대로 쓴다.
   const d = world([{ ...basketFolder(ROOT, 'person-made-0001'), name: '복둥닷컴 바구니' }]);
-  const up2 = createDriveUpload(fakeAdmin(settings).admin, { fetch: d.fetch, log: () => {} });
+  const up2 = createDriveUpload(adminOf(true), { fetch: d.fetch, log: () => {} });
   assert.equal(await up2.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
   assert.equal(d.folders[0].name, 'Web2 바구니');
   assert.equal(d.calls.some(c => c.method === 'PATCH'), false);
   // 드라이브가 이름 바꾸기를 거절해도 바구니는 그대로 쓴다.
   const broken = world();
   const fetchFail = async (url, init = {}) => (init.method === 'PATCH' ? Response.json({}, { status: 500 }) : broken.fetch(url, init));
-  const up3 = createDriveUpload(fakeAdmin(settings).admin, { fetch: fetchFail, log: () => {} });
+  const up3 = createDriveUpload(adminOf(true), { fetch: fetchFail, log: () => {} });
   assert.equal(await up3.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
   assert.equal(broken.folders[0].name, 'Web2 바구니');
 });
@@ -412,15 +419,15 @@ test('서버가 맨 위 앱 폴더를 새로 만드는 곳 모두 만든 바로 
   const read = f => readFileSync(join(base, f), 'utf8');
   for (const f of ['workspace-drive/index.ts', 'library-files/index.ts']) {
     const src = read(f);
-    assert.match(src, /root_folder_id:d\.id,updated_at:new Date\(\)\.toISOString\(\)\}\);await gatherIntoNewRoot\(\{drive:tokenDrive\(token\),rootId:d\.id\}\);return d\.id/, f);
+    assert.match(src, /root_folder_id:d\.id,updated_at:new Date\(\)\.toISOString\(\)\}\);await gatherIntoNewRoot\(\{drive:tokenDrive\(token\),rootId:d\.id,full\}\);return d\.id/, f);
     assert.match(src, /import \{[^}]*gatherIntoNewRoot[^}]*\} from '\.\.\/_shared\/gather-folders\.mjs'/, f);
   }
   // S71-02: 회의 두 함수(meeting-files·meeting-transcribe)는 드라이브 자리 규칙 _shared/meeting-drive-place.mjs 한 곳이 맨 위 앱 폴더를 만들고
   // 바로 뒤 부르는 쪽이 넣은 gather(= gatherIntoNewRoot)를 부른다(시험 tests/security/meeting-drive-place.test.mjs '새 사용자').
   const place = read('_shared/meeting-drive-place.mjs');
-  assert.match(place, /root = await createFolder\(ctx\.drive, ROOT_FOLDER_NAME, null\);\n\s*await ctx\.db\.save\(\{ root_folder_id: root \}\);\n\s*try \{ await ctx\.gather\?\.\(root\); \}/);
-  assert.match(read('meeting-files/index.ts'), /gather:\(rootId:string\)=>gatherIntoNewRoot\(\{drive,rootId\}\)/);
-  assert.match(read('meeting-transcribe/index.ts'), /gather: \(rootId: string\) => gatherIntoNewRoot\(\{ drive, rootId \}\)/);
+  assert.match(place, /root = await createFolder\(ctx\.drive, newFolderName\('root', ctx\.full \? await ctx\.full\(\) : true\), null\);[^\n]*\n\s*await ctx\.db\.save\(\{ root_folder_id: root \}\);\n\s*try \{ await ctx\.gather\?\.\(root\); \}/);
+  assert.match(read('meeting-files/index.ts'), /gather:async\(rootId:string\)=>gatherIntoNewRoot\(\{drive,rootId,full:await full\(\)\}\)/);
+  assert.match(read('meeting-transcribe/index.ts'), /gather: async \(rootId: string\) => gatherIntoNewRoot\(\{ drive, rootId, full: await full\(\) \}\)/);
   // 맨 위 앱 폴더(root_folder_id)를 새로 적는 곳은 이 셋뿐 — 다른 곳이 생기면 이 시험이 알린다.
   const writers = [];
   const walk = d => { for (const n of readdirSync(join(base, d), { withFileTypes: true })) { const p = join(d, n.name); if (n.isDirectory()) walk(p); else if (/\.(ts|mjs)$/.test(n.name) && /upsert\(\{\s*workspace_id:\s*workspaceId,\s*root_folder_id|save\(\{\s*root_folder_id/.test(read(p))) writers.push(p); } };

@@ -4,6 +4,26 @@
 
 운영에 반영하는 일(merge·Worker 배포·Edge 배포·대시보드)은 모두 커맨드센터가 한다. 순서는 5절.
 
+## 0. 2027-01-01 바뀐 것: 두 주소, 두 이름 (이슈 #5561)
+
+사용자 결정: **복둥닷컴과 `bokdoong.com`은 운영자만 쓴다. 기존 이용자는 전처럼 `workonplus.com`에서 WORK ON+ 이름으로 쓴다.** 아래 2~5절의 `workonplus.com` 안내·넘김 설명은 이 절이 바꾼다.
+
+| 자리 | 지금 |
+| --- | --- |
+| `workonplus.com/`·`/work/app/**` | 누구에게나 **앱**. `bokdoong.com`과 같은 Pages 파일·캐시·CSP·보안 머리글이고, HTML과 설치 정보의 이름·아이콘·주소만 WORK ON+ 것으로 바꿔 내준다(`cloudflare/workon-face.mjs`). 바꿔 내주는 화면은 늘 새로 받는다(304 없음) |
+| `workonplus.com/work/about/**` | 같은 소개·처리방침·약관을 WORK ON+ 이름과 이 주소로 |
+| `workonplus.com/work/app/onedrive-return.html`·`/work/app/oauth-consent/` | `bokdoong.com`의 같은 주소로 302. 마이크로소프트와 Supabase(Site URL)가 아는 주소가 하나라서다. 원드라이브는 시작한 곳이 `workonplus.com`이면 state 꼬리 `~won`을 보고 돌아온다(`app/onedrive-return.js`). Claude 연결 동의는 운영자 기능이다 |
+| `workonplus.com/s/<짧은 주소>`, 이 주소에서 만드는 공유 링크 | `share.workonplus.com` |
+| `nojoplus.com` | 안내 한 장, 단추는 `workonplus.com`의 같은 화면 |
+| `bokdoong.com` | 그대로. 전체 기능(`full_app`)이 없는 사람이 로그인하면 앱 대신 '이 주소는 쓰지 않아요' 한 장과 `workonplus.com` 단추(같은 화면, 로그인 값은 싣지 않음). 기능 목록을 모르면 그대로 연다 |
+
+- **보안 경계가 아니다.** 주소와 이름은 보이는 것만 정한다. 자료 권한은 서버(RLS·기능 허용 표·함수 검사)가 그대로 본다. 허용 출처와 돌아올 주소는 이미 있던 글자 하나씩(`https://workonplus.com`)이고 더하지 않았다.
+- **이름의 원본**은 `app/brand/faces.mjs`의 `NAME`(운영자)과 `WORKON_NAME`이다. 화면 자바스크립트는 호스트 이름이 글자 그대로 `workonplus.com`일 때만 WORK ON+를 쓴다(`onHost`). 서버와 Worker는 같은 글자를 한 줄씩 적고 `tests/brand-server-name.test.mjs`·`tests/workon-face.test.mjs`가 본다.
+- **서버가 만드는 이름**(드라이브 폴더, 백업 문서 첫 줄, 폰 시험 알림)은 주소가 아니라 작업공간 기능으로 가른다(`brand-folders.mjs` `newFolderName`·`appNameFor`). 전체 기능이 없으면 'WORK ON+ …'. 이미 '복둥닷컴 …'이 된 그 사람의 폴더는 되돌리지 않고 같은 폴더로 계속 쓴다. 기능을 못 읽으면 이미 있는 폴더 이름을 바꾸지 않는다.
+- **구글 연결**(일정·할 일·드라이브)은 시작한 주소로 돌아온다. 시작할 때 서버가 Origin을 보고 state에 `won` 칸을 적고, `public-policy-drive`가 두 고정 주소 가운데 하나를 고른다.
+- **폰 앱.** 옛 앱(0.5.72까지)은 `workonplus.com`에서 시작하므로 WORK ON+로 보인다. 새 앱(0.5.73부터)은 `bokdoong.com`에서 시작하고 `workonplus.com`을 스스로 `bokdoong.com`으로 바꿔 연다. 그래서 새 앱 안에서는 안내 단추가 `www.workonplus.com`을 쓴다. 앱이 이 주소를 폰 브라우저로 보내고 Worker가 `www`를 뗀다.
+- **배포 차례**: Edge(`public-policy-drive` 먼저) → merge(Pages가 끝난 뒤 Worker가 저절로). Edge가 먼저 나가도 지금 Worker가 `workonplus.com`으로 돌아온 구글 연결을 `bokdoong.com`으로 넘기므로 끊기지 않는다. 되돌리기는 이전 Worker 버전 → 되돌리기 PR → 이전 Edge ref.
+
 ## 1. PR 둘
 
 | | PR ① 새 자리를 먼저 엶 (`claude/cc151-domain-open`) | PR ② 옮김 (`claude/cc151-domain-switch`, ① 위) |

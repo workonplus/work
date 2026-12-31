@@ -17,7 +17,7 @@
 // 휴지통으로 보내는 것은 앱이 만든 것만: 날짜 폴더는 표식(kptu_backup=day)·내 소유로 찾고, 그 안에 사람이 넣은 파일이 있으면 폴더는 두고 앱이 만든 파일(kptu_backup=file)만 보낸다.
 // 로그·응답: 코드와 숫자만. 기록 내용·제목·파일 ID를 로그에 싣지 않는다.
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { FOLDER_NAMES, appNameFor, folderNameFor, keepOldFromMyFeatures, knownFolderNames } from "../_shared/brand-folders.mjs";
+import { appNameFor, knownFolderNames, newFolderName } from "../_shared/brand-folders.mjs";
 // S69-22: 백업 맨 위 폴더는 내 드라이브 맨 위 또는 맨 위 앱 폴더 바로 아래 어디에 있어도 같은 폴더.
 // DRVFIX(12/15): 맨 위 폴더는 저장한 id(app_drive_settings.backup_folder_id)로 찾는다. 없으면 표식(어느 창구든)·같은 이름 하나를 채택해 저장,
 // 못 찾거나 둘이면 새로 만들지 않고 실패(화면이 알림 줄). 처음 쓰는 사람만 새로 만든다. 백업 실행은 작업공간마다 한 번에 하나(DB 잠금).
@@ -196,7 +196,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     return deps.folderStore;
   }
   // create=false(상태 보기): 찾기만(잠금·저장·만들기 없음). create=true(백업): 저장 id → 채택·저장 → 처음 쓰는 사람만 만들기.
-  async function rootFolder(t: string, workspaceId: string, create: boolean, keepOld: boolean | null = null): Promise<Row | null> {
+  async function rootFolder(t: string, workspaceId: string, create: boolean, full: boolean | null = null): Promise<Row | null> {
     const folderStore = store();
     const appRoot = await appRootOf(workspaceId);
     try {
@@ -204,7 +204,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
         drive: driveWith(t), store: folderStore, workspaceId, kind: "record_backup",
         marks: [{ key: "kptu_backup", value: "root" }], names: [...knownFolderNames("record_backup")], parents: topParents(appRoot),
         readOnly: !create,
-        create: create ? async () => ({ name: folderNameFor("record_backup", keepOld), parent: createParentFor(appRoot), props: { kptu_backup: "root" } }) : null,
+        create: create ? async () => ({ name: newFolderName("record_backup", full), parent: createParentFor(appRoot), props: { kptu_backup: "root" } }) : null,
       });
       return r ? { ...r.folder, appProperties: mergedProps(r.folder) } as Row : null;
     } catch (e) {
@@ -324,15 +324,16 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     }
     const at = now(), date = kstDate(at);
     // S68-21: 이번 실행에서 한 번만 확인한다 — 새로 만드는 맨 위 폴더 이름과 새로 만드는 읽기용 문서 첫 줄의 앱 이름이 같은 답을 쓴다.
-    const keepOld = keepOldFromMyFeatures(features), appName = appNameFor(keepOld);
-    const root = await rootFolder(t, w.workspaceId, true, keepOld) as Row;
+    // 이슈 5561: 전체 기능(full_app)이 없는 작업공간이면 'WORK ON+ …'. 기능을 못 읽었으면(null) 이미 있는 폴더 이름은 바꾸지 않는다.
+    const full = features ? features.includes("full_app") : null, appName = appNameFor(full);
+    const root = await rootFolder(t, w.workspaceId, true, full) as Row;
     await assertPrivate(t, String(root.id));
     // S69-42: 맨 위 백업 폴더가 옛 이름('노조+ 백업')이면 쓸 때 새 이름으로(같은 자리에 새 이름 폴더가 있으면 그대로). 이름만 — id·안 파일은 그대로, 실패해도 백업은 한다.
     const renamed = await renameIfOld({
       drive: driveWith(t),
-      kind: "record_backup", file: { id: String(root.id), name: root.name, parents: root.parents },
+      kind: "record_backup", file: { id: String(root.id), name: root.name, parents: root.parents }, full,
     });
-    if (renamed === "renamed") root.name = FOLDER_NAMES.record_backup.now;
+    if (renamed === "renamed") root.name = newFolderName("record_backup", full);
     for (const old of await list(t, mine("day", String(root.id)))) {
       if ((old.appProperties as Record<string, string>)?.kptu_backup_date === date) await trashDay(t, String(old.id));
     }

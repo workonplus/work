@@ -201,7 +201,8 @@
   }
   // 고친 이름이 있으면, 화면 모듈을 부르기 전(앱 바탕에 index.html 글자뿐일 때) 한 번 입힌다. 없으면(대부분) 아무것도 하지 않는다.
   // action-labels.js(+ 사업 보고 글자)도 word()를 써서, 고친 이름 약속(위)이 생긴 뒤인 이 묶음에서 부른다.
-  await import('./custom-words-boot.js').catch(err=>console.warn('custom words shell',err?.name||'Error'));
+  const words=await import('./custom-words-boot.js').catch(err=>console.warn('custom words shell',err?.name||'Error'));
+  if(words?.LEFT)return; // 이슈 5561: 이 주소의 앱을 쓰지 않는 사람 — 안내 한 장만
   await Promise.all([
     import('./action-labels.js'),
     import('./topbar-actions.js'),

@@ -10,11 +10,14 @@ import {AREAS,areaOf} from './update-news-areas.mjs';
 import {renderFilterChips} from './filter-chips.js';
 import {registerScreenFind,refreshScreenFind,findFor} from './screen-find.js';
 import {waitHtml,failHtml,emptyHtml} from './wait-state.js';
-import {word} from './brand/brand.mjs';
+import {FACE, word} from './brand/brand.mjs';
+import {NAME} from './brand/faces.mjs';
 
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node};
 const rt=()=>window.KPTURuntime;
 
+// 이슈 5561: 운영자 앱의 이름·주소를 알리던 소식은 WORK ON+ 주소에서 보이지 않는다.
+const forHere=item=>!FACE.workon||![item.title,...(item.lines||[])].some(line=>String(line||'').includes(NAME)||/bokdoong/i.test(String(line||'')));
 /** 소식 한 줄(이용자 화면·운영자 '보낸 소식'이 같이 쓴다). extra는 머리 줄 오른쪽에 붙일 노드들. */
 export function newsRow(item,extra=[]){
   const row=el('article','un-item');
@@ -69,7 +72,7 @@ function draw({keepTop=false}={}){
     if(!got.items.length)body.innerHTML=emptyHtml(S.text.trim()||S.area!==ALL?'맞는 소식이 없어요':'소식이 없어요');
     else{
       const box=el('div','un-list'),tail=el('div','un-tail');tail.dataset.unTail='';
-      for(const item of got.items)box.append(newsRow(item));
+      for(const item of got.items.filter(forHere))box.append(newsRow(item));
       body.replaceChildren(box,tail);
     }
     if(!keepTop&&here()&&window.scrollY)window.scrollTo({top:0,behavior:'instant'});
@@ -93,7 +96,7 @@ async function more(){
     if(turn!==S.turn)return;
     const had=new Set(S.items.map(item=>item.id)),fresh=got.items.filter(item=>!had.has(item.id));
     S.items.push(...fresh);S.more=got.more&&fresh.length>0;S.busy=false;
-    tail.replaceChildren();box.append(...fresh.map(item=>newsRow(item)));
+    tail.replaceChildren();box.append(...fresh.filter(forHere).map(item=>newsRow(item)));
     paintFind();watch();
   }catch{
     if(turn!==S.turn)return;

@@ -92,8 +92,8 @@ test('화면: 백업 폴더 이름은 서버가 알려 준 실제 이름, 모를
 // S68-21: 새로 만드는 문서 안 앱 이름 — 폴더 이름과 같은 규칙(모름은 지금 글자).
 test('S68-21: appNameFor', () => {
   assert.deepEqual({...APP_NAMES}, {old: '노조+', now: '복둥닷컴'});
-  assert.equal(appNameFor(false), '복둥닷컴');
-  // S69-42: 누구나 복둥닷컴.
+  // 이슈 5561: 전체 기능이 없는 작업공간(false)만 WORK ON+. 모르면(null) 지금 이름.
+  assert.equal(appNameFor(false), 'WORK ON+');
   assert.equal(appNameFor(true), '복둥닷컴');
   assert.equal(appNameFor(null), '복둥닷컴');
   assert.equal(appNameFor(undefined), '복둥닷컴');
