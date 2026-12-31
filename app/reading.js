@@ -57,6 +57,7 @@ import {loadMemos} from './memo-store.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
+import {foldSpot} from './fold-spot.js';
 import {registerScreenFind, refreshScreenFind, finderOf, toolsBox} from './screen-find.js';
 import {freshRead, quickAct, isPending, touched} from './quick-act.js'; // UI-바로반영(이슈 3885): 저장 빼기 등 누른 뜻이 서버에 들어간 뒤에 목록을 읽는다
 
@@ -1274,10 +1275,12 @@ function bind() {
   });
   // 폴드를 펼치거나 접으면(칸 나누기 폭을 넘나들면): 펼침 = 두 칸(열린 글이 없으면 맨 위 글), 접힘 = 한 칸(열린 글이 있으면 글 화면, 뒤로 = 목록).
   PHONE?.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'reading' && state.loaded) drawList(); });
+  const readingAt = foldSpot({query: SPLIT, box: () => detailBox, text: () => detailBox?.querySelector('[data-rd-prose]'), key: () => (state.editing ? '' : state.open || '')}); // 요청 5553번: 접고 펴도 읽던 문장 그대로
   SPLIT?.addEventListener?.('change', () => {
     if (window.KPTURouter?.current !== 'reading') return;
     if (!split() && state.open) openLayer(state.open);
     draw();
+    readingAt.restore();
   });
 }
 
