@@ -3,9 +3,10 @@
 // 화면마다 다른 일(밑줄 칠하기·사진 기다림 표시 등)은 onDoc·onText 콜백으로 받는다.
 import {renderMarkdownInto, showPlainText} from './markdown-view.js';
 import {addVideoBoxes, autoLink} from './video-embed.mjs';
-import {paintDoc, paintMarkdownPhotos} from './note-body.js';
+import {docStyles, paintDoc, paintMarkdownPhotos} from './note-body.js';
 import {noteMarkdown} from './note-markdown.mjs';
 import {bindQuoteJump, decorateQuotes} from './quote-jump.js';
+import {readerEmbeds} from './embed-read.js';
 
 // docNote: 본문(doc)으로 그릴 때 쓸 노트 값(하위 노트 블록 묶음이 다르면 노트 화면이 바꿔 준다). docOpts: paintDoc 추가 옵션(tasks·shape·subnote). room: 처음 보는 사진 자리도 먼저 잡기.
 export function paintNoteBody(text, note, {rt, docNote = note, docOpts = {}, room = false, isCurrent = () => true, onDoc = () => {}, onText = () => {}} = {}) {
@@ -18,4 +19,15 @@ export function paintNoteBody(text, note, {rt, docNote = note, docOpts = {}, roo
   if (!noteMarkdown(note)) { autoLink(text); addVideoBoxes(text, {whole: true}); onText(); return; } // 요청 4944: 있는 그대로 노트의 주소도 누르면 열린다(원문 그대로 보기 단추는 글자만).
   // IMG1: 글 줄에 사진(`![설명](drive:<id>)`)이 있는 마크다운 노트는 변환한 모양으로 사진을 그 자리에.
   void paintMarkdownPhotos(text, note, {rt, isCurrent, room}).then(drew => drew ? onText() : renderMarkdownInto(text, raw, {isCurrent, videos: true}).then(onText));
+}
+
+// 다른 화면 안에서 노트 글을 읽기만 하는 칸(업무 자료의 노트 읽기·기록 창·연결 칸의 원문): 모양 파일과 넣은 기록 준비를 마친 뒤 위와 같은 그리기로 한 번에. 사진 자리는 먼저 잡는다.
+// from: 넣은 기록의 [원본 열기]를 누른 자리(embed-read.js readerEmbeds). prepareNoteText는 준비만 — 준비를 마치고 스스로 그리는 화면(library-note-read.js)이 쓴다.
+export async function prepareNoteText(note, {rt, from = null} = {}) {
+  const [embed] = await Promise.all([readerEmbeds(note, {from, rt}), docStyles()]);
+  return {rt, room: true, docOpts: {embed}};
+}
+export async function drawNoteText(box, note, {rt = window.KPTURuntime, from = null, isCurrent = () => true} = {}) {
+  const opts = await prepareNoteText(note, {rt, from});
+  if (isCurrent()) paintNoteBody(box, note, {...opts, isCurrent});
 }

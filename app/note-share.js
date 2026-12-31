@@ -71,14 +71,18 @@ let sheet = null, pending = null, acting = false;
 function panelHtml(v) {
   const btn = (attrs, label, cls = 'secondary') => `<button type="button" class="ns-btn ${cls}" ${attrs}>${esc(label)}</button>`;
   const sw = (act, on, label, onWord, offWord, enabled) => `<span class="ns-state">${esc(on ? onWord : offWord)}</span><button type="button" class="icon-btn ns-switch" role="switch" data-ns-act="${act}" aria-checked="${on}" aria-label="${esc(label)}"${enabled ? '' : ' disabled'}><span class="ns-knob" aria-hidden="true"></span></button>`;
+  // 요청 5543번 '함께 넣기' 한 줄: 작은 이름 + 체크 칸 둘(형광펜·댓글) + 짧은 안내. 보내기 칸은 이 창 안에서만 고르고(data-ns-pick),
+  // 링크 칸은 서버에 저장한다(data-ns-act="link-with-…" — 아래 링크·블로그 칸과 같은 길, 체크 모양은 서버가 답한 값으로만 바뀐다).
+  const withRow = (boxes, attr, tail) => (boxes ? `<div class="ns-row ns-with" role="group" aria-label="${esc(W.withLabel)}"><span class="ns-with-label">${esc(W.withLabel)}</span>${boxes.map(c =>
+    `<label class="ns-with-box${c.enabled ? '' : ' is-off'}"><input type="checkbox" ${attr(c.key)}${c.on ? ' checked' : ''}${c.enabled ? '' : ' disabled'}>${esc(c.label)}</label>`).join('')}<span class="ns-with-tail">${esc(tail)}</span></div>` : '');
   const parts = [];
-  parts.push(`<section class="ns-sec" data-ns-sec="send" aria-labelledby="nsSendHead"><div class="ns-head"><h3 class="ns-name" id="nsSendHead">${esc(W.send)}</h3></div><p class="ns-note">${esc(W.sendNote)}</p><div class="ns-row ns-even">${v.send.map(([value, label]) => btn(`data-sheet-value="send:${value}" data-ns-send="${value}"`, label)).join('')}</div></section>`);
+  parts.push(`<section class="ns-sec" data-ns-sec="send" aria-labelledby="nsSendHead"><div class="ns-head"><h3 class="ns-name" id="nsSendHead">${esc(W.send)}</h3></div><p class="ns-note">${esc(W.sendNote)}</p><div class="ns-row ns-even">${v.send.map(([value, label]) => btn(`data-sheet-value="send:${value}" data-ns-send="${value}"`, label)).join('')}</div>${withRow(v.sendWith, k => `data-ns-pick="${k}"`, W.withSendTail)}</section>`);
   if (v.link) {
     const l = v.link;
     // SHR2: [링크 복사] | [다른 앱으로 공유] 같은 폭 두 단추. 링크가 닫혀 있으면 공유 단추는 흐림(눌러도 아무 일 없음) — 옆 [링크 열고 복사]·스위치로 먼저 연다.
     const share = l.share ? `<button type="button" class="ns-btn secondary" data-ns-act="link-share"${l.share === 'ready' ? '' : ' disabled aria-describedby="nsLinkNote"'}>${esc(W.linkShare)}</button>` : '';
     const act = (l.on ? (l.canCopy ? btn('data-ns-act="link-copy"', W.linkCopy) : '') : (l.canOn ? btn('data-ns-act="link-make"', W.linkMake) : '')) + share;
-    parts.push(`<section class="ns-sec" data-ns-sec="link" aria-labelledby="nsLinkHead"><div class="ns-head"><h3 class="ns-name" id="nsLinkHead">${esc(W.link)}</h3>${sw('link-toggle', l.on, '링크 공유', W.linkOn, W.linkOff, l.on ? l.canOff : l.canOn)}</div><p class="ns-note" id="nsLinkNote">${esc(l.note)}</p>${act ? `<div class="ns-row ns-even">${act}</div>` : ''}</section>`);
+    parts.push(`<section class="ns-sec" data-ns-sec="link" aria-labelledby="nsLinkHead"><div class="ns-head"><h3 class="ns-name" id="nsLinkHead">${esc(W.link)}</h3>${sw('link-toggle', l.on, '링크 공유', W.linkOn, W.linkOff, l.on ? l.canOff : l.canOn)}</div><p class="ns-note" id="nsLinkNote">${esc(l.note)}</p>${act ? `<div class="ns-row ns-even">${act}</div>` : ''}${withRow(l.with, k => `data-ns-act="link-with-${k}"`, W.withLinkTail)}</section>`);
   }
   if (v.blog) {
     const b = v.blog;
@@ -93,23 +97,32 @@ function panelHtml(v) {
   }
   return `<div class="ns-panel" data-ns-panel>${parts.join('')}</div>`;
 }
-// open(trigger, {view(): sharePanelView 값, onSend(value), onAct(act, {board}) → Promise}). 열린 창은 하나.
+// open(trigger, {view(pick): sharePanelView 값, onSend(value, pick), onAct(act, {board}) → Promise}). 열린 창은 하나. pick = 보내기 '함께 넣기'에 고른 것.
 export function openNoteSharePanel(trigger, {view, onSend, onAct} = {}) {
   if (!sheet) {
     sheet = createChoiceSheet({id: 'noteShareSheet', titleId: 'noteShareSheetTitle', historyKey: 'kptuNoteShare',
       canOpen: () => !!pending, choices: async () => {},
       // 폰·좁은 화면 = 아래에서 올라오는 창, 넓은 화면 = 누른 ⋯ 옆 작은 창(확정 시안 ②·④).
       anchored: () => window.matchMedia(WIDE_QUERY).matches, width: 320,
-      render: () => ({title: SHARE_TITLE, html: pending ? panelHtml(pending.view()) : ''}),
+      render: () => ({title: SHARE_TITLE, html: pending ? panelHtml(pending.view(pending.pick)) : ''}),
       // 보내기·블로그 고르기 창: 공용 고르기 창의 closed()(뒤로가기까지 끝나야 풀림)를 기다린 뒤에 한다 — 그 사이 뜬 확인 창·고르기 창이
       // 늦게 온 창의 뒤로가기를 '취소'로 받아 닫히지 않게(S73-138). 글만 보내기는 누른 효력이 살아 있을 때 바로(폰 기기 공유 창).
       onSelect: (kind, value) => {
-        const p = pending;
-        if (value === 'send:text') { p?.onSend?.('text'); return; }
-        void (async () => { await null; await sheet.closed(); p?.onSend?.(String(value).slice(5)); })();
+        const p = pending, pick = {...p?.pick};
+        if (value === 'send:text') { p?.onSend?.('text', pick); return; }
+        void (async () => { await null; await sheet.closed(); p?.onSend?.(String(value).slice(5), pick); })();
       }});
     // 링크·블로그 칸: 창을 연 채 그 일. 같은 창에서 한 번에 하나.
     document.getElementById('noteShareSheet').addEventListener('click', e => {
+      // 보내기 '함께 넣기' 체크 칸: 이번 보내기에만 쓰는 값(이 창이 열려 있는 동안만, 저장 없음). 누른 칩에 초점을 되돌린다.
+      const chip = e.target instanceof Element ? e.target.closest('[data-ns-pick]') : null;
+      if (chip && !chip.disabled && pending && !acting) {
+        e.preventDefault();
+        const key = chip.dataset.nsPick;
+        pending.pick = {...pending.pick, [key]: !pending.pick[key]};
+        if (repaint()) document.querySelector(`#noteShareSheet [data-ns-pick="${key}"]`)?.focus({preventScroll: true});
+        return;
+      }
       const b = e.target instanceof Element ? e.target.closest('[data-ns-act]') : null;
       if (!b || b.disabled || !pending || acting) return;
       e.preventDefault();
@@ -128,7 +141,7 @@ export function openNoteSharePanel(trigger, {view, onSend, onAct} = {}) {
       });
     });
   }
-  pending = {view, onSend, onAct, trigger};
+  pending = {view, onSend, onAct, trigger, pick: {highlights: false, comments: false}};
   // ⋯ 메뉴 항목은 그 메뉴 겹의 뒤로가기(popstate)를 받은 바로 그 자리(같은 사건의 microtask)에서 불린다. 거기서 바로 열면 고르기 창이
   // 기록 칸을 넣은 뒤 같은 popstate를 늦게 받아 '내 칸이 아닌 뒤로가기'로 보고 곧장 닫힌다. 그래서 메뉴 닫기가 끝나고(menu-dismiss.js),
   // 그 사건 처리가 다 끝난 다음 차례(setTimeout 0)에 연다.
@@ -138,7 +151,7 @@ export function openNoteSharePanel(trigger, {view, onSend, onAct} = {}) {
 function repaint() {
   const box = document.querySelector('#noteShareSheet[open] [data-sheet-content]');
   if (!pending || !box) return false;
-  box.innerHTML = panelHtml(pending.view());
+  box.innerHTML = panelHtml(pending.view(pending.pick));
   return true;
 }
 // 목록을 다시 읽어 상태가 바뀐 뒤 부른다(열린 창이 있을 때만).

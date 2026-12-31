@@ -200,7 +200,7 @@ export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = n
   paint(first);
   return true;
 }
-// PHOTO-글속사진확대(S73-13): 글 속 사진에서 시작한 두 손가락 벌리기를 열린 크게 보기가 이어받는다(note-body.js). 열려 있지 않으면 null.
+// PHOTO-글속사진확대(S73-13): 글 속 사진에서 시작한 두 손가락 벌리기를 열린 크게 보기가 이어받는다(note-body-photos.js). 열려 있지 않으면 null.
 export const photoViewZoom = () => current?.zoom || null;
 export function closePhotoView({fromBack = false, restore = true} = {}) {
   if (!current) return;

@@ -195,7 +195,6 @@ for (const width of [412, 1440]) {
 
 // 노트에서 글로 되돌아오면 글이 바로 보이고, 주소의 글을 한 번 더 읽는다. 그 답이 오기 전에 뒤로 한 번 더 눌러 목록에 갔으면, 늦게 온 답이 방금 닫은 글을 다시 열지 않는다.
 test('글로 되돌아온 직후 뒤로 한 번 더 = 목록, 늦게 온 글이 다시 열리지 않음 412', async ({ page }) => {
-  test.setTimeout(90000);
   const { errors, s } = await start(page, 412, { seed: [OLD_LINE] });
   await open(page, KO);
   await nd(page).locator('[data-nd-prose] mark.hl-mark').click();

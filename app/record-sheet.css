@@ -19,6 +19,8 @@
 .record-sheet-memoline .row-act{flex:none}
 .record-sheet-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--kptu-text-body);line-height:1.65;color:var(--kptu-ink)}
 .record-sheet-text.md-body{white-space:normal}
+/* 넣은 기록의 제목 줄: 창 안 글자 단추 규칙(.modal button.row-act) 대신 노트 본문과 같은 모양(ed-doc.css) */
+.record-sheet-text .ed-doc .ed-embed-line{flex:1 1 auto;padding:0;color:inherit;font:inherit}
 .record-sheet-foot{flex:none;display:flex;justify-content:flex-end;gap:var(--kptu-space-2);padding:var(--kptu-space-2) var(--kptu-space-4) calc(var(--kptu-space-2) + env(safe-area-inset-bottom));border-top:1px solid var(--kptu-border)}
 .record-sheet-foot[hidden],.record-sheet-foot [hidden]{display:none}
 @media(max-width:760px){

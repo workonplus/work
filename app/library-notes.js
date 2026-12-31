@@ -115,11 +115,12 @@ export function createLibraryNotes({api, esc, workspace, render, folders, openMe
     try {
       const [data, view] = await Promise.all([import('./basket-data.js'), import('./library-note-read.js')]);
       const cur = await data.readNoteDoc(id, rt);
+      const body = cur && await view.prepareNoteText(cur, {rt, from: {}});
       if (!reading || reading.id !== id || seq !== readSeq) return;
       if (!cur) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.', {error: true, record: false}); closeRead(); await load(); render(); return; }
       if (lock.noteHidden(cur)) { closeRead(); lock.askHere?.({title: '잠김'}); return; }
       reading.note = cur; adopt(cur);
-      view.paintNoteRead(readEl, cur, {rt, esc, isCurrent: () => !!reading && reading.id === id && readEl.isConnected});
+      view.paintNoteRead(readEl, cur, {rt, esc, body, isCurrent: () => !!reading && reading.id === id && readEl.isConnected});
       const title = readEl.querySelector('.lu-nr-crumb-i:last-child'); if (title) title.textContent = String(cur.title || '노트');
     } catch { if (reading?.id === id) { notify('노트를 열지 못했어요. 다시 시도해 주세요.', {error: true, record: false}); closeRead(); } }
   }
@@ -142,6 +143,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, openMe
       if (!byNote(id)) return;
       if (lock.noteHidden(byNote(id))) { lock.askHere?.({title: '잠김'}); return; }
       const cur = await data.readNoteDoc(id, rt);
+      const body = cur && await view.prepareNoteText(cur, {rt, from: {}});
       if (seq !== readSeq) return; // 받는 사이 다른 노트를 열었거나 닫았다
       if (!cur) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.', {error: true, record: false}); await load(); render(); return; }
       if (lock.noteHidden(cur)) { lock.askHere?.({title: '잠김'}); return; }
@@ -155,7 +157,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, openMe
       inner.dataset.luReadNote = id;
       // 읽는 글 우클릭·Shift+F10(기준표 C7): 공용 context-menu.js가 data-ctx-read 칸에 묻는다 → 이 노트의 메뉴.
       inner.addEventListener('kptu:ctx-read', e => { if (reading?.id === id && openMenu(inner, e.detail.x, e.detail.y)) e.preventDefault(); });
-      view.paintNoteRead(inner, cur, {rt, esc, isCurrent: () => !!reading && reading.id === id && readEl === inner});
+      view.paintNoteRead(inner, cur, {rt, esc, body, isCurrent: () => !!reading && reading.id === id && readEl === inner});
       const title = inner.querySelector('.lu-nr-crumb-i:last-child'); if (title) title.textContent = String(cur.title || '노트');
       inner.addEventListener('click', e => {
         if (e.target.closest('[data-lu-nr-back]')) { e.preventDefault(); closeRead({focus: true}); return; }

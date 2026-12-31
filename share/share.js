@@ -126,7 +126,7 @@ async function start() {
   hideWidthBar();
   const ask = askFor(location.hash, location.search);
   if (!ask) { show(renderClosed()); return; }
-  let page, media = null;
+  let page, media = null, marks = null;
   const drawing = import('../app/sr-render.mjs').catch(() => null);
   const abort = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => { if (abort) abort.abort(); }, READ_TIMEOUT_MS);
@@ -153,6 +153,8 @@ async function start() {
     if (!Array.isArray(data.page.blocks)) throw new Error('closed');
     page = data.page;
     media = data.media && typeof data.media === 'object' ? data.media : null;
+    // 요청 5543번: 주인이 이 링크에 켜 둔 형광펜·댓글(서버가 켠 것만 싣는다 — 이 화면은 보내 달라는 값을 보내지 않는다).
+    marks = data.marks && typeof data.marks === 'object' ? data.marks : null;
   } catch (error) {
     // 오래 걸려 끊긴 경우만 '불러오지 못함', 그 밖의 실패는 지금처럼 같은 '열 수 없는 링크' 안내(상태를 구분해 알리지 않는다).
     show(error && error.name === 'AbortError' ? renderFailed() : renderClosed());
@@ -163,7 +165,21 @@ async function start() {
   // Drawing is outside the try above: a drawing problem is not a closed link (renderPage keeps each block apart).
   const sr = await drawing;
   if (!sr) { show(renderFailed()); return; }
-  show(sr.renderPage({title:page.title, blocks:sr.trimTop(page.title, page.blocks)}, media), page.title);
+  const nodes = sr.renderPage({title:page.title, blocks:sr.trimTop(page.title, page.blocks)}, media);
+  // 형광펜·댓글은 화면에 붙이기 전에 글 위에 그려, 처음 보일 때 이미 최종 모양이다(나중에 칠해지며 줄이 밀리지 않게). 받은 글자는 textContent로만 들어간다
+  // (app/share-marks.mjs). 그리는 파일을 못 불러오거나 그리다 문제가 나면 글은 그대로 보인다.
+  if (marks) {
+    const painter = await import('../app/share-marks.mjs').catch(() => null);
+    if (painter) {
+      try {
+        let zone = null;
+        for (const n of nodes) { zone = n.querySelector ? n.querySelector('.ed-doc') : null; if (zone) break; }
+        const rest = painter.paintShareMarks(zone, marks, {doc: document});
+        if (rest) nodes.push(rest);
+      } catch (e) { /* 글은 그대로 */ }
+    }
+  }
+  show(nodes, page.title);
   showWidthBar();
   // NOTE-게시 ②·③(설계 5절): 주인이 게시하며 올리지 못한 노트 사진은 자리만 남는다 — 그런 자리가 있으면 안내 한 줄.
   if (main.querySelector('.ed-photo.is-place')) main.appendChild(el('p', 'sr-photo-note', '사진은 이 링크에서 보이지 않아요.'));

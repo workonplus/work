@@ -339,6 +339,12 @@
      줄에 손을 올리거나(hover) 고른 줄 표시는 각 부품 그대로 이 바탕 위에 덮는다. 어두운 값은 아래 다크 모드 절. */
   --ds-ops-row-bg:color-mix(in srgb,var(--kptu-muted) 12%,var(--kptu-surface));
 }
+/* 형광펜 색(S70-16·V89-HL2, 요청 5543번에 base-ui.css에서 옮김 — 앱 글 칸과 공유 받은 화면·보내는 파일이 같은 값을 쓴다).
+   톤다운: 바탕색(--kptu-surface)에 섞어 어두운 바탕에서도 눈부시지 않다. 옅은 넷 + 진한 넷, 서버 색 이름은 그대로(orange = 진한 노랑 자리). */
+:root{--kptu-hl-keep:35%;--kptu-hl-yellow:#e8c84a;--kptu-hl-green:#7fb36a;--kptu-hl-blue:#6f9cc8;--kptu-hl-pink:#d68a9c}
+:root{--kptu-hl-mark-yellow:color-mix(in srgb,var(--kptu-hl-yellow) 34%,var(--kptu-surface));--kptu-hl-mark-green:color-mix(in srgb,var(--kptu-hl-green) 32%,var(--kptu-surface));--kptu-hl-mark-blue:color-mix(in srgb,var(--kptu-hl-blue) 32%,var(--kptu-surface));--kptu-hl-mark-pink:color-mix(in srgb,var(--kptu-hl-pink) 32%,var(--kptu-surface));--kptu-hl-mark-orange:color-mix(in srgb,var(--kptu-hl-yellow) 62%,var(--kptu-surface));--kptu-hl-mark-deep-green:color-mix(in srgb,var(--kptu-hl-green) 58%,var(--kptu-surface));--kptu-hl-mark-deep-blue:color-mix(in srgb,var(--kptu-hl-blue) 58%,var(--kptu-surface));--kptu-hl-mark-deep-pink:color-mix(in srgb,var(--kptu-hl-pink) 58%,var(--kptu-surface))}
+.hl-c-yellow{--hl-c:var(--kptu-hl-mark-yellow);--hl-line:var(--kptu-hl-yellow)}.hl-c-green{--hl-c:var(--kptu-hl-mark-green);--hl-line:var(--kptu-hl-green)}.hl-c-blue{--hl-c:var(--kptu-hl-mark-blue);--hl-line:var(--kptu-hl-blue)}.hl-c-pink{--hl-c:var(--kptu-hl-mark-pink);--hl-line:var(--kptu-hl-pink)}.hl-c-orange{--hl-c:var(--kptu-hl-mark-orange);--hl-line:var(--kptu-hl-yellow)}
+.hl-c-deep-green{--hl-c:var(--kptu-hl-mark-deep-green);--hl-line:var(--kptu-hl-green)}.hl-c-deep-blue{--hl-c:var(--kptu-hl-mark-deep-blue);--hl-line:var(--kptu-hl-blue)}.hl-c-deep-pink{--hl-c:var(--kptu-hl-mark-deep-pink);--hl-line:var(--kptu-hl-pink)}
 /* 다크 모드(3/3 8-9e-3에서 켬): 기기 설정이 어두우면 Web2 전체(창 포함)가 어두운 값으로 바뀐다.
    값만 바꾸고 규칙은 그대로 토큰을 읽는다. 테마별로는 계정 색(--kptu-primary 계열)만 다시 정한다.
    HWP 편집기 칸막이(iframe) 안과 사용자가 붙여 넣은 HTML 칸막이 안은 밝게 둔다(--ds-frame-paper). */
@@ -447,6 +453,8 @@
     /* 표 칸 음영(ed-schema.mjs CELL_SHADES): 파스텔 한 줄·회색 한 줄. keep = 그 위 글자색·링크를 원래 색으로 남기는 몫(나머지는 그 칸 글자색), orange = 음영 위의 주황(밝은 화면 주황은 옅어 한 단계 진하게) — 읽히는 대비는 tests/ed-table-shade.test.mjs. */
     --ds-shade-yellow:#4a4326;--ds-shade-apricot:#4d3a2b;--ds-shade-pink:#4c333a;--ds-shade-purple:#3f3751;--ds-shade-blue:#313e56;--ds-shade-sky:#2a444d;--ds-shade-mint:#2b463b;--ds-shade-green:#3b4729;
     --ds-shade-gray1:#2e2e2a;--ds-shade-gray2:#3b3b37;--ds-shade-gray3:#4a4a45;--ds-shade-gray4:#575751;--ds-shade-gray5:#6c6c66;
+    /* 형광펜 진한 넷의 어두운 값(이슈 5549번): 밝은 글자와 대비 4.5:1 이상, 옅은 색과 구분. keep = 음영 칸에서 칠한 글자색·링크를 원래 색으로 남기는 몫. */
+    --kptu-hl-keep:0%;--kptu-hl-mark-orange:#856200;--kptu-hl-mark-deep-green:color-mix(in srgb,var(--kptu-hl-green) 54%,var(--kptu-surface));--kptu-hl-mark-deep-pink:color-mix(in srgb,var(--kptu-hl-pink) 56%,var(--kptu-surface));
     --ds-shade-orange:#eda05a;--ds-shade-keep:80%;--ds-shade-keep-mid:60%;--ds-shade-keep-deep:15%;
     --ds-project-red:#ef867c;--ds-project-red-soft:#7f413b;
     --ds-project-gray:#a8a497;--ds-project-gray-soft:#5c5a52;

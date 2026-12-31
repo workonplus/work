@@ -61,3 +61,24 @@ test('SHR2 단추 글자: 링크 [다른 앱으로 공유] · 블로그 [노트 
   assert.equal(SHARE_WORDS.linkShare, '다른 앱으로 공유');
   assert.equal(SHARE_WORDS.blogAgain, '노트 반영');
 });
+
+test("요청 5543번 '함께 넣기': 보내기는 그때 고른 값, 링크는 서버에 저장된 값 — 없는 쪽은 흐리고 칸은 늘 둘", () => {
+  const view = marks => sharePanelView({pub: {ready: true, state: 'on'}, marks});
+  const none = sharePanelView({pub: {ready: true, state: 'on'}});
+  assert.equal(none.sendWith, undefined, '넘기지 않으면 줄이 없다(다른 화면 그대로)');
+  assert.equal(none.link.with, undefined);
+  const v = view({counts: {highlights: 2, comments: 0}, pick: {highlights: true, comments: true}, link: {ready: true, highlights: false, comments: true}});
+  assert.deepEqual(v.sendWith, [{key: 'highlights', label: '형광펜', on: true, enabled: true}, {key: 'comments', label: '댓글', on: false, enabled: false}]);
+  // 링크: 하나도 없는 쪽은 새로 켜지 못하지만, 켜져 있으면 끌 수 있다.
+  assert.deepEqual(v.link.with, [{key: 'highlights', label: '형광펜', on: false, enabled: true}, {key: 'comments', label: '댓글', on: true, enabled: true}]);
+  // 링크가 닫혀 있으면 링크 쪽은 모두 흐림(보내기 쪽은 그대로).
+  const off = sharePanelView({pub: {ready: true, state: 'off'}, marks: {counts: {highlights: 1, comments: 1}, pick: {}, link: {ready: true, highlights: true}}});
+  assert.deepEqual(off.link.with.map(c => [c.on, c.enabled]), [[true, false], [false, false]]);
+  assert.deepEqual(off.sendWith.map(c => [c.on, c.enabled]), [[false, true], [false, true]]);
+  // 서버에 칸이 아직 없으면(ready 아님) 링크 쪽은 흐림.
+  const old = view({counts: {highlights: 1, comments: 1}, pick: {}, link: {ready: false}});
+  assert.deepEqual(old.link.with.map(c => c.enabled), [false, false]);
+  // 잠근 폴더 노트: 새로 켜지 않고, 켜진 것만 끈다.
+  const locked = sharePanelView({pub: {ready: true, state: 'on', locked: true}, marks: {counts: {highlights: 1, comments: 1}, pick: {}, link: {ready: true, highlights: true, comments: false}}});
+  assert.deepEqual(locked.link.with.map(c => [c.on, c.enabled]), [[true, true], [false, false]]);
+});
