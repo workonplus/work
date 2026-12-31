@@ -6,22 +6,22 @@
 // 창(화면 색·메뉴 수정·의견 보내기·앱 정보)은 topbar-actions.js의 KPTUAccountActions, 화면(잠금·가입자 현황·받은 의견)은 라우터가 연다.
 // 운영자 줄은 서버 허용 표(dev_inbox)일 때만 목록에 있다(숨김이 아니라 빼기 — 읽기는 각 서버 함수가 운영자만 허용).
 // 한 번에 그리기(AGENTS.md 4절): 기능 목록·운영자 판정을 받은 뒤 한 번 그린다(첫 그림 약속 __KPTU_SETTINGS_READY__ — view-loader.js screen()이 기다린다).
-import {navRow,groupHtml,foldRow} from './settings-list.mjs';
+import {navRow,groupHtml} from './settings-list.mjs';
 import {createSettingsPages} from './settings-pages.mjs';
 import {canReadReleaseNotes} from './release-notes-read.js';
 import {shellOf} from './app-info-model.mjs';
 import {iconText} from './app-icon-model.mjs';
-import {mountAppIconPicker} from './app-icon-picker.js'; // 접힌 줄 안이라도 첫 그림에 함께 있게(늦게 끼어들지 않음)
+import {mountAppIconPicker} from './app-icon-picker.js'; // 첫 그림에 함께 있게(늦게 끼어들지 않음)
 import {voiceWay} from './voice-way.mjs';
 
 const rt=window.KPTURuntime;
 const $=sel=>document.querySelector(sel);
 
-/** 줄 목록(그리는 곳 하나가 이 표만 본다). ops=true인 묶음은 운영자일 때만. page=장으로 들어가는 줄, goto=다른 화면, act=창·운영자 화면, icon=그 자리에서 펴는 앱 아이콘 줄. */
+/** 줄 목록(그리는 곳 하나가 이 표만 본다). ops=true인 묶음은 운영자일 때만. page=장으로 들어가는 줄, goto=다른 화면, act=창·운영자 화면. */
 export const SETTINGS_GROUPS=Object.freeze([
   {title:'화면',rows:[
     {act:'theme',label:'화면 색',attrs:{'data-theme-open':true,'aria-haspopup':'dialog','aria-controls':'themeModal'}},
-    {icon:true},
+    {page:'icon'},
     {act:'menu-edit',label:'메뉴 수정',attrs:{'data-menu-edit-open':true,'aria-haspopup':'dialog','aria-controls':'menuEditModal'}},
     {page:'home'},
     {page:'edit'},
@@ -40,6 +40,7 @@ export const SETTINGS_GROUPS=Object.freeze([
   ]},
 ]);
 const PAGES=[
+  ['icon','앱 아이콘','<div class="sl-group" data-ps-icon-pick></div>'],
   ['home','홈 칸','<div id="psHomeOffPanel"></div>'],
   ['edit','글쓰기 손잡이','<div id="psEdGripsPanel"></div>'],
   ['push','알림 설정','<div id="psPushPanel"></div>'],
@@ -64,22 +65,19 @@ const sumAttrsOf=key=>key==='inboxCount'?{'data-feedback-count':true}:key==='app
 const phoneApp=()=>/KPTUAndroid/i.test(navigator.userAgent||'');
 const phoneHere=()=>phoneApp()||!!voiceWay(window);
 
-// BRAND-복둥닷컴 ②: '앱 아이콘'은 들어가는 장이 아니라 그 자리에서 펴는 줄이다. 안쪽 칸은 app-icon-picker.js가 그리고, 여기서는 줄 이름과 요약만 정한다.
+// BRAND-복둥닷컴 ②: '앱 아이콘' 줄의 요약은 고른 아이콘 이름(서버를 기다리지 않고 화면 기억에서 바로). 장 안은 app-icon-picker.js가 그린다.
 const iconSum=()=>iconText(window.KPTUViewPrefs?.get('app_icon'));
-const iconRow=()=>foldRow({label:'앱 아이콘',sum:iconSum(),sumAttrs:{'data-ps-icon-sum':''},body:'<div data-ps-icon-pick></div>',attrs:{'data-ps-icon':''}});
 const actRow=r=>navRow({
   label:r.label,sum:sumOf(r.sum),sumAttrs:sumAttrsOf(r.sum),
   // 요청 4021(2026-12-10 사용자 '운영자 줄 회색 음영 없애기'): 운영자 줄은 [운영자] 묶음 제목이 구분한다 — 음영(.ds-ops-only)을 붙이지 않는다.
   attrs:{...r.attrs,'data-st-act':r.act},
 });
-const rowHtml=(r,nav)=>r.page?nav(r.page):r.icon?iconRow():r.goto?navRow({label:r.label,attrs:{'data-ps-goto':r.goto}}):actRow(r);
+const rowHtml=(r,nav)=>r.page==='icon'?nav('icon',iconSum()):r.page?nav(r.page):r.goto?navRow({label:r.label,attrs:{'data-ps-goto':r.goto}}):actRow(r);
 const groups=({nav})=>SETTINGS_GROUPS.filter(g=>!g.ops||operator).map(g=>groupHtml(g.rows.map(r=>rowHtml(r,nav)),{title:g.title})).join('');
 
 const ui=createSettingsPages({view:'settings',label:'설정',rootAttrs:' data-st-root',pages:PAGES,
   summaryKeys:['home','edit','push',...HIDEABLE],hideable:HIDEABLE,rowFeature:ROW_FEATURE,here:{phone:phoneHere},groups,load,
   prepare:async()=>{operator=!!(await canReadReleaseNotes())},
-  live:{slot:'[data-ps-icon]',inner:'[data-ps-icon-pick]',sum:'[data-ps-icon-sum]',text:iconSum,
-    mount:(host,again)=>mountAppIconPicker(host,{onSummary:again})},
   onShow:(key,was)=>{if(key==='mcp'&&was!=='mcp')void loadAiClients()},
   // 화면을 연 뒤 생긴 '보낼 글 확인'도 장을 열 때 보이게(맨 위 알림 줄은 이 장에서 내려감).
   onOpen:key=>{if(key==='tgsend')import('./tg-confirm-data.js').then(m=>m.refreshWaiting(rt)).catch(()=>{})},
@@ -159,4 +157,5 @@ function run(button){
 window.addEventListener('kptu:feedback-changed',()=>{void fillInboxCount()});
 const started=ui.start();
 installPhoneLines();
+mountAppIconPicker($('#settingsView [data-ps-icon-pick]'),{onSummary:()=>ui.renderRoot()}); // 고르면 첫 화면 그 줄의 요약도 바로
 window.__KPTU_SETTINGS_READY__=started.then(ok=>ok?ui.firstDraw:false).catch(error=>{console.error('settings view',error?.name||'Error');return false});

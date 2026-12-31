@@ -11,16 +11,15 @@ import {hasKey} from './full-app.mjs';
  * @param hideable 서버 답이 '없음'이면 줄이 없는 장  @param rowFeature 그 줄을 여는 기능 키(없으면 full_app)
  * @param here {key: () => 이 기기에 그 장이 있는가} — 서버와 무관하게 바로 정해지는 줄(폰 앱·받아쓰기)
  * @param groups(kit) 첫 화면 html  @param prepare(features) 첫 그림 전에 받아 둘 것  @param load(kit) 장·자료 읽기
- * @param live {slot, inner, sum, text(), mount(칸, 다시 그리기)} — 다시 그려도 같은 것을 옮겨 쓰는 '그 자리에서 펴는 줄'
  * @param onShow(key, was)  @param onOpen(key)  @param onReset()  @param onClick(event)
  */
-export function createSettingsPages({view, label, rootAttrs = '', pages, summaryKeys = [], hideable = [], rowFeature = {}, here = {}, groups, prepare, load: loadAll, live = null, onShow, onOpen, onReset, onClick}) {
+export function createSettingsPages({view, label, rootAttrs = '', pages, summaryKeys = [], hideable = [], rowFeature = {}, here = {}, groups, prepare, load: loadAll, onShow, onOpen, onReset, onClick}) {
   const rt = window.KPTURuntime, router = () => window.KPTURouter;
   const keys = pages.map(([key]) => key), titles = Object.fromEntries(pages.map(([key, title]) => [key, title]));
   const section = () => document.getElementById(`${view}View`);
   const root = () => section()?.querySelector('[data-ps-page=""]');
   const $ = sel => section()?.querySelector(sel);
-  let user = null, page = '', entered = false, bound = false, prepared = false, mine = null, rootHtml = '', liveRow = null;
+  let user = null, page = '', entered = false, bound = false, prepared = false, mine = null, rootHtml = '';
   let drew; const firstDraw = new Promise(resolve => { drew = resolve; });
 
   // 모듈이 알려 주는 첫 화면 요약(오른쪽 회색 글). show=false면 그 줄을 그리지 않는다(서버 답이 정함).
@@ -55,16 +54,9 @@ export function createSettingsPages({view, label, rootAttrs = '', pages, summary
     // 같은 모양이면 다시 그리지 않는다 — 첫 화면의 그리는 곳은 이 함수 하나이고, 달라진 때만 바꾼다(여러 장이 비슷한 때에 알려도 같은 줄을 두 번 갈아 끼우지 않게).
     if (html !== rootHtml || !el.firstChild) {
       rootHtml = html;
-      if (!fillSums(el, html)) { liveRow?.remove(); el.innerHTML = html; keepLive(el); }
+      if (!fillSums(el, html)) el.innerHTML = html;
     }
     drew();
-  }
-  function keepLive(el) {
-    const slot = live && el.querySelector(live.slot);
-    if (!slot) return;
-    if (liveRow) { liveRow.querySelector(live.sum).textContent = live.text(); slot.replaceWith(liveRow); return; }
-    liveRow = slot;
-    live.mount(slot.querySelector(live.inner), renderRoot);
   }
   // 줄이 그대로이고 요약 글만 다르면 그 글만 바꾼다 — 누르는 중인 줄을 갈아 끼워 누름을 놓치거나 초점을 잃지 않게.
   function fillSums(el, html) {
@@ -73,7 +65,6 @@ export function createSettingsPages({view, label, rootAttrs = '', pages, summary
     const bare = box => {
       const copy = box.cloneNode(true);
       copy.querySelectorAll('.sl-sum').forEach(x => x.remove());
-      if (live) copy.querySelectorAll(live.slot).forEach(x => { x.removeAttribute('open'); x.querySelector(live.inner).replaceChildren(); });
       copy.querySelectorAll('.sl-row').forEach(x => x.removeAttribute('disabled'));
       return copy.innerHTML;
     };

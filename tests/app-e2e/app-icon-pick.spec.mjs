@@ -1,4 +1,4 @@
-// BRAND-복둥닷컴 ②(2026-12-29 사용자 결정): 설정 '앱 아이콘' 줄을 펴서 강아지 그림 일곱과 바탕색을 고른다.
+// BRAND-복둥닷컴 ②(2026-12-29 사용자 결정): 설정 '앱 아이콘' 장에서 강아지 그림 일곱과 바탕색을 고른다.
 // - 누르는 즉시 탭 파비콘과 앱 안 머리 표시가 바뀌고 서버(view_prefs.app_icon)에 저장돼 다시 열거나 다른 기기에서도 그대로다. 기기 저장 없음.
 // - 저장이 안 되면 앞서 고른 것으로 되돌리고 한 줄 알린다. 그림 02는 바탕색을 고를 수 없다. 켤 때 기본 아이콘이 보였다가 바뀌지 않는다.
 // - 폰 앱에는 '할 수 있다'고 답한 앱에만, 저장된 뒤에만 알린다.
@@ -43,11 +43,12 @@ async function openProfile(page, server) {
   await openSignedIn(page, appOrigin + '/app/?view=settings', user.email);
   await expect(row(page)).toBeVisible();
 }
-const row = page => page.locator('#settingsView [data-st-root] [data-ps-icon]');
-const sum = page => row(page).locator('[data-ps-icon-sum]');
-const face = (page, id) => row(page).locator(`[data-app-face="${id}"]`);
-const bg = (page, id) => row(page).locator(`[data-app-bg="${id}"]`);
-const openRow = async page => { await row(page).locator('summary').click(); await expect(face(page, '00')).toBeVisible(); };
+const row = page => page.locator('#settingsView [data-st-root] [data-ps-open="icon"]');
+const pane = page => page.locator('#settingsView [data-ps-page="icon"]');
+const sum = page => row(page).locator('.sl-sum'); // 장이 열려 있는 동안에도 첫 화면 줄의 글은 바로 바뀐다
+const face = (page, id) => pane(page).locator(`[data-app-face="${id}"]`);
+const bg = (page, id) => pane(page).locator(`[data-app-bg="${id}"]`);
+const openRow = async page => { await row(page).click(); await expect(face(page, '00')).toBeVisible(); };
 // 지금 탭 파비콘·보이는 머리 표시가 같은 그림인가. 그 그림의 바탕색(위 가운데 점)도 읽는다.
 const shown = page => page.evaluate(async () => {
   const favicons = [...document.querySelectorAll('link[rel="icon"]')].map(l => l.getAttribute('href'));
@@ -74,7 +75,7 @@ for (const [name, width, height, touch] of SIZES) {
       await expect(bg(page, 'ink')).toHaveAttribute('aria-checked', 'true');
       // 칸이 화면 밖으로 넘치지 않고 가로 스크롤이 없다.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const box = await row(page).boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width);
+      const box = await pane(page).locator('.ps-icon-pick').boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width);
 
       await face(page, '04').click();
       await expect(face(page, '04')).toHaveAttribute('aria-checked', 'true');
@@ -85,10 +86,11 @@ for (const [name, width, height, touch] of SIZES) {
       await expect.poll(() => shown(page)).toEqual({ same: true, custom: true, favicon: true, back: '#4f6f96' });
       await expect.poll(() => server.prefs.app_icon).toEqual({ face: '04', bg: 'own' });
       await expect(sum(page)).toHaveText('강아지 5 · 그림 색');
-      await expect(row(page)).toHaveAttribute('open', ''); // 고르는 동안 줄이 닫히거나 갈아 끼워지지 않는다
+      await expect(pane(page)).toBeVisible(); // 고르는 동안 장이 닫히거나 갈아 끼워지지 않는다
       await expect(bg(page, 'own')).toBeFocused();
 
       await page.reload();
+      await expect(face(page, '04')).toBeVisible(); // 주소가 그 장이라 다시 열어도 그 장
       await expect(sum(page)).toHaveText('강아지 5 · 그림 색');
       expect(await shown(page)).toEqual({ same: true, custom: true, favicon: true, back: '#4f6f96' });
       const other = await browser.newContext({ viewport: { width: 1000, height: 800 } }), second = await other.newPage();
@@ -98,6 +100,35 @@ for (const [name, width, height, touch] of SIZES) {
       await other.close();
       // 기기에는 남기지 않는다.
       expect(JSON.stringify(await page.context().storageState())).not.toMatch(/app_icon|app-icon|data:image|강아지/);
+    });
+  });
+}
+
+for (const [name, width, height, touch] of [SIZES[0], SIZES[2]]) {
+  test.describe(`뒤로가기 ${name}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    // 전에는 이 줄만 그 자리에서 펴져, 뒤로가기 한 번이 설정을 벗어나 앞 화면으로 갔다.
+    test('설정 첫 화면의 › 줄은 모두 새 장·화면·창으로 열리고, 앱 아이콘에서 뒤로가기 한 번이면 설정이다', async ({ page }) => {
+      const user = await wire(page, newServer());
+      await openSignedIn(page, appOrigin + '/app/?view=home', user.email);
+      await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
+      await page.evaluate(() => window.KPTURouter.go('settings'));
+      await expect(row(page)).toBeVisible();
+      expect(await page.locator('#settingsView [data-st-root] details').count()).toBe(0);
+      for (const back of [() => page.goBack(), () => pane(page).locator('[data-ps-back]').click()]) {
+        await openRow(page);
+        await expect(page).toHaveURL(/view=settings&pane=icon/);
+        await expect(row(page)).toBeHidden();
+        if (process.env.ICON_SHOTS) await page.screenshot({ path: `${process.env.ICON_SHOTS}/icon-${width}.png` });
+        await back();
+        await expect(row(page)).toBeVisible();
+        await expect(pane(page)).toBeHidden();
+        await expect(row(page)).toBeFocused();
+        await expect(page).toHaveURL(/view=settings$/);
+      }
+      if (process.env.ICON_SHOTS) await page.screenshot({ path: `${process.env.ICON_SHOTS}/settings-${width}.png` });
+      await page.goBack();
+      await expect(page.locator('#homeView')).toBeVisible();
     });
   });
 }
@@ -206,7 +237,7 @@ test.describe('폰 앱', () => {
     await phone(page, 'app-icon:state:{"face":"00","bg":"ink"}');
     await openProfile(page, server);
     await openRow(page);
-    await expect(row(page).getByText(NOTE)).toBeVisible();
+    await expect(pane(page).getByText(NOTE)).toBeVisible();
     expect(await iconSent(page)).toEqual([]);
     await face(page, '04').click();
     await expect.poll(() => iconSent(page)).toEqual(['app-icon:set:{"face":"04","bg":"ink"}']);
@@ -226,7 +257,7 @@ test.describe('폰 앱', () => {
       await openRow(page);
       await face(page, '01').click();
       await expect.poll(() => server.prefs.app_icon).toEqual({ face: '01', bg: 'ink' });
-      await expect(row(page).getByText(NOTE)).toBeHidden();
+      await expect(pane(page).getByText(NOTE)).toBeHidden();
       expect(await iconSent(page)).toEqual([]);
     });
   }

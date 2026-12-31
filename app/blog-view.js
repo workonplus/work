@@ -6,6 +6,7 @@ import {mountReorder} from './reorder-drag.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {notify, askConfirm, askText} from './small-notice.js';
 import {copyText} from './copy-text.js';
+import {warmShareRead} from './share-warm.js';
 import {openNote} from './source-open.js';
 import {blogStore} from './blog-store.js';
 import {shortDate, postUrl, blogUrl, BLOG_TITLE_MAX, BOARD_NAME_MAX} from './blog-app-model.mjs';
@@ -176,7 +177,7 @@ async function onClick(event) {
     return;
   }
   const post = s.get().posts.find(p => p.id === postId);
-  if ('bgCopyPost' in d && post) { const ok = await copyText(postUrl(post.key) || ''); say(ok ? '공개 주소를 복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', !ok); return; }
+  if ('bgCopyPost' in d && post) { warmShareRead(); const ok = await copyText(postUrl(post.key) || ''); say(ok ? '공개 주소를 복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', !ok); return; }
   if ('bgOpenPost' in d && post) { window.open(postUrl(post.key), '_blank', 'noopener,noreferrer'); return; }
   if ('bgOpenNote' in d && post) { void openNote(post.noteId); return; }
   if ('bgMovePost' in d && post) { await movePost(post, t); return; }

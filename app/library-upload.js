@@ -1157,7 +1157,7 @@ function luRenderPathNow(box){
 }
 // LIB-받는폴더나누기: 창·제안·옮기기는 library-sort.js 하나. 여기서는 단추 자리(한 칸 위치 줄·두 칸 칸 머리·폴더 메뉴)와 상태만 건넨다.
 // 창은 목록이 보인 뒤 뒤에서 받는다(library-sort-late.mjs).
-const luSorts=createSortWindows({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,listDocs:luListDocs(),receiveId:luReceiveFolder()?.id||null,categoryOf:name=>categoryOf(name)}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:(...a)=>luRenameNotice(...a)},{here:()=>window.KPTURouter?.current==='library'});
+const luSorts=createSortWindows({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,get listDocs(){return luListDocs()},receiveId:luReceiveFolder()?.id||null,categoryOf:name=>categoryOf(name)}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:(...a)=>luRenameNotice(...a)},{here:()=>window.KPTURouter?.current==='library'});
 // LIB-정돈제안(S61-13): 자료실 전체(또는 고른 폴더 안)의 흩어진 같은 종류 자료 묶음 — 같은 창 부품·옮기기 길(library-sort.js createTidySuggest).
 // 단추 자리: 자료실 맨 위 ⋯(폴더 보기, 들어간 폴더가 있으면 그 안)·PC 빈 자리 우클릭(그 칸의 지금 폴더)·폴더 메뉴(그 폴더 안).
 const luSortReady=id=>luWrite()&&!!id&&luFoldersReady&&luReceiveFolder()?.id===id&&luSorts.count()>0;

@@ -105,8 +105,8 @@ async function open(page, key) {
 const ROWS = {
   profile: {titles: ['기록'], pages: ['name', 'backup', 'status', 'account'],
     rows: [/이름\s*처음 이름/, /내 기록 백업.*마지막 11\/20/, /사용 현황/, /계정/]},
-  settings: {titles: ['화면', '알림·잠금', '연결', '도움'], pages: ['home', 'edit', 'push', 'phone', 'drive', 'mcp', 'tgroom'],
-    rows: [/홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /폰·음성/, /구글 드라이브.*WORK ON\+ 폴더/, /AI 연결.*꺼짐/, /텔레그램 방·이름/]},
+  settings: {titles: ['화면', '알림·잠금', '연결', '도움'], pages: ['icon', 'home', 'edit', 'push', 'phone', 'drive', 'mcp', 'tgroom'],
+    rows: [/앱 아이콘/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /폰·음성/, /구글 드라이브.*WORK ON\+ 폴더/, /AI 연결.*꺼짐/, /텔레그램 방·이름/]},
 };
 for (const view of ['profile', 'settings']) for (const width of [412, 1280]) test(`${view}: 첫 화면은 묶음별 한 줄 메뉴만, [저장] 단추 없음 · 줄마다 그 장 → ‹·뒤로가기로 돌아옴 (${width}px)`, async ({page}) => {
   await page.setViewportSize({width, height: 900});
@@ -139,7 +139,7 @@ for (const view of ['profile', 'settings']) for (const width of [412, 1280]) tes
 });
 
 // 12/28 '내 프로필도 느려': 줄은 요약(알림·백업·드라이브 …)을 기다리지 않고 곧바로 다 그린다. 요약은 오는 대로 그 줄 오른쪽에만 채우고 줄 수·차례·자리는 바뀌지 않는다(AGENTS.md 4절).
-const LABELS = ['홈 칸', '글쓰기 손잡이', '알림 설정', '폰·음성', '구글 드라이브', 'AI 연결', '텔레그램 방·이름'];
+const LABELS = ['앱 아이콘', '홈 칸', '글쓰기 손잡이', '알림 설정', '폰·음성', '구글 드라이브', 'AI 연결', '텔레그램 방·이름'];
 const watchRoot = page => page.addInitScript(() => {
   window.__rootShots = [];
   const t = setInterval(() => {
@@ -165,13 +165,13 @@ for (const width of [412, 1280]) test(`설정은 요약 답이 하나도 안 와
   await boot(page, {hold}); // boot은 첫 화면이 보일 때까지 기다린다 — 붙잡힌 채로 보여야 한다
   const rows = root(page).locator('[data-ps-open]');
   await expect(rows.locator('.sl-label')).toHaveText(LABELS);
-  await expect(rows.nth(2).locator('.sl-sum')).toHaveCount(0);
-  await rows.nth(2).evaluate(el => { window.__pushRow = el; });
+  await expect(rows.nth(3).locator('.sl-sum')).toHaveCount(0);
+  await rows.nth(3).evaluate(el => { window.__pushRow = el; });
   const spots = () => rows.evaluateAll(list => list.map(el => [Math.round(el.getBoundingClientRect().top + scrollY), Math.round(el.getBoundingClientRect().height)]));
   const before = await spots();
   free = true; held.forEach(release => release());
   await expect(rows).toHaveText(ROWS.settings.rows);
-  expect(await rows.nth(2).evaluate(el => el === window.__pushRow)).toBe(true); // 줄을 갈아 끼우지 않았다(누르는 중인 누름을 놓치지 않게)
+  expect(await rows.nth(3).evaluate(el => el === window.__pushRow)).toBe(true); // 줄을 갈아 끼우지 않았다(누르는 중인 누름을 놓치지 않게)
   const shots = await page.evaluate(() => window.__rootShots);
   expect(shots.map(s => s.map(r => r[0]))).toEqual(shots.map(() => LABELS));
   expect(await spots()).toEqual(before);
@@ -210,14 +210,14 @@ test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 �
   // 앞 읽기들을 먼저 끝낸다(밀린 읽기 — 요약을 알리지 않는다).
   const last = held.length - 1;
   held.slice(0, last).forEach(release => release());
-  await expect(root(page).locator('[data-ps-open]')).toHaveCount(7);
+  await expect(root(page).locator('[data-ps-open]')).toHaveCount(8);
   await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveCount(0);
   free = true;
   held.slice(last).forEach(release => release());
   await booted;
-  await expect(root(page).locator('[data-ps-open]')).toHaveCount(7);
+  await expect(root(page).locator('[data-ps-open]')).toHaveCount(8);
   await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveText('폰 없음 · 조용한 시간 22–07');
-  const seen = await page.evaluate(() => [...new Set(window.__rootShots.map(rows => rows[2][1]))]);
+  const seen = await page.evaluate(() => [...new Set(window.__rootShots.map(rows => rows[3][1]))]);
   expect(seen).toEqual(['', '폰 없음 · 조용한 시간 22–07']);
 });
 

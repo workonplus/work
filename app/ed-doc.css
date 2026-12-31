@@ -21,8 +21,9 @@
 .ed-doc .ed-justify{text-align:justify}
 .ed-doc .ed-indent-1{margin-left:2em}.ed-doc .ed-indent-2{margin-left:4em}.ed-doc .ed-indent-3{margin-left:6em}.ed-doc .ed-indent-4{margin-left:8em}
 .ed-doc .ed-indent-5{margin-left:10em}.ed-doc .ed-indent-6{margin-left:12em}.ed-doc .ed-indent-7{margin-left:14em}.ed-doc .ed-indent-8{margin-left:16em}
-.ed-c-red{color:var(--ds-project-red)}.ed-c-orange{color:var(--ds-project-orange)}.ed-c-green{color:var(--ds-project-green)}
-.ed-c-blue{color:var(--ds-project-blue)}.ed-c-purple{color:var(--ds-project-purple)}.ed-c-gray{color:var(--kptu-muted)}
+.ed-c{color:var(--ed-c)}
+.ed-c-red{--ed-c:var(--ds-project-red)}.ed-c-orange{--ed-c:var(--ds-project-orange)}.ed-c-green{--ed-c:var(--ds-project-green)}
+.ed-c-blue{--ed-c:var(--ds-project-blue)}.ed-c-purple{--ed-c:var(--ds-project-purple)}.ed-c-gray{--ed-c:var(--kptu-muted)}
 .ed-hl{padding:0 1px;border-radius:2px;color:inherit}
 .ed-hl-yellow{background:var(--ds-project-yellow-soft)}.ed-hl-green{background:var(--ds-project-green-soft)}.ed-hl-blue{background:var(--ds-project-blue-soft)}
 .ed-hl-pink{background:var(--ds-project-pink-soft)}.ed-hl-orange{background:var(--ds-project-orange-soft)}
@@ -159,8 +160,14 @@
 .ed-tools,.ed-menu{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-height:var(--kptu-touch-target,44px);padding:0 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;box-sizing:border-box}
 .ed-menu{border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border))}
 .ed-menu[hidden],.ed-suggest[hidden]{display:none}
+/* 둘째 줄(표·사진 단추 줄): 윗선 1px이 줄 높이 44px 안에 들어 안쪽은 43px인데 단추의 누르는 칸(::after)이 44px라 1px 넘쳤고, 가로만 auto여도 세로가 auto가 되어
+   위아래 막대가 섰다(원인). 누르는 칸을 줄 안쪽 높이에 맞춘다. 넘치는 단추는 줄 끝 [⋯]에 들고(ed-editor.js fitSubRow), 손가락 폰(is-swipe)만 옆으로 민다. */
+.ed-bar>.ed-menu:not(.ed-pop){--ed-touch:calc(var(--kptu-touch-target,44px) - var(--ds-line-width,1px));overflow-x:hidden}
+.ed-bar>.ed-menu.is-swipe{overflow-x:auto;scrollbar-width:none}
+.ed-bar>.ed-menu.is-swipe::-webkit-scrollbar{display:none}
+.ed-bar .ed-sub-more{margin-left:auto}
 .ed-bar button{position:relative;flex:0 0 auto;box-sizing:border-box;height:var(--ds-compact-height-sm,28px);min-height:0;min-width:28px;margin:0;padding:0 8px;border:var(--ds-line-width,1px) solid transparent;border-radius:var(--ds-radius-control,8px);background:transparent;color:var(--kptu-ink);font:inherit;font-size:var(--ds-compact-text,13px);line-height:1;white-space:nowrap;cursor:pointer}
-.ed-bar button::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--kptu-touch-target,44px);transform:translateY(-50%)}
+.ed-bar button::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--ed-touch,var(--kptu-touch-target,44px));transform:translateY(-50%)}
 .ed-bar button:hover{background:var(--kptu-surface-subtle)}
 /* V88-E1: 위 줄(.ed-tools) 단추의 누르는 칸은 36px(폰 줄이 좁아 이웃 단추와 겹치지 않게). 목록·펼침 상자 안 항목은 그대로 44px. */
 .ed-bar .ed-tools>button::after{height:var(--ds-bar-touch,36px)}
@@ -190,7 +197,7 @@
 .ed-wide .ed-tools .ed-gap::before{content:"";position:absolute;left:-5px;top:50%;width:var(--ds-line-width,1px);height:calc(var(--ds-compact-height-sm,28px) * .6);transform:translateY(-50%);background:var(--ds-line,var(--kptu-border))}
 .ed-wide .ed-tools>[data-ed-cmd="gMore"]{margin-left:auto}
 /* V88-E1: [⋯] 목록 안 항목은 이름만(밀려난 단추의 ▾ 없음). 위 줄에 있을 때와 폰 묶음 목록 안에서는 그대로 ▾. */
-.ed-etc-menu .ed-caret{display:none}
+.ed-etc-menu .ed-caret,.ed-sub-menu .ed-caret{display:none}
 .ed-etc-menu .ed-short{margin-top:2px;padding:4px 8px 2px;border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
 .ed-etc-menu .ed-short>summary{cursor:pointer}
 .ed-etc-menu .ed-short>summary:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:1px}
@@ -217,6 +224,14 @@
 .ed-sym-menu,.ed-link-menu{--ed-pop-row:var(--ds-compact-height-sm,28px)}
 .ed-sym-menu{flex-direction:row;flex-wrap:wrap;max-width:240px}
 .ed-bar .ed-sym-menu button{width:auto;justify-content:center;min-width:32px;padding:0 6px;font-size:15px}
+/* 칸 음영 고르기: 첫 줄 [없음], 파스텔 한 줄, 회색 한 줄. 네모 하나 = 그 색, 지금 색은 테두리. */
+.ed-shade-menu{display:grid;grid-template-columns:repeat(8,minmax(0,var(--ds-menu-row-height,28px)));gap:var(--ds-chip-gap,4px)}
+.ed-shade-menu[hidden]{display:none}
+.ed-bar .ed-shade-menu button[data-ed-shade=""]{grid-column:1/-1}
+.ed-bar .ed-shade-menu button:not([data-ed-shade=""]){width:auto;min-width:0;padding:0}
+.ed-bar .ed-shade-menu button[data-ed-shade="gray1"]{grid-column-start:1}
+.ed-shade-chip{flex:1 1 auto;align-self:stretch;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:inherit;background:var(--ed-sh)}
+.ed-shade-menu :is([aria-pressed="true"],:hover,:focus-visible)>.ed-shade-chip{border-color:var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-primary),inset 0 0 0 2px var(--kptu-surface)}
 .ed-color-menu,.ed-highlight-menu{min-width:150px}
 /* 목록 ▾·번호 ▾: 고를 모양마다 두 줄 미리보기 */
 .ed-bar .ed-list-menu button[data-ed-list-marker]{height:auto;min-height:40px;padding:3px 8px}
@@ -247,6 +262,8 @@
 .ed-editor[data-ed-empty] .ed-input[data-placeholder]::before{content:attr(data-placeholder);position:absolute;color:var(--kptu-faint);pointer-events:none}
 .ed-input .ed-photo.ProseMirror-selectednode{outline:2px solid var(--kptu-primary);outline-offset:2px}
 .ed-input .selectedCell{background:var(--kptu-primary-soft)}
+/* 음영이 있는 칸을 고르면 색은 그대로 두고 안쪽 두 겹 테두리(강조색 + 바탕색)로 보인다 — 어느 음영에서도 골라진 칸이 보인다. */
+.ed-input :is(th,td).ed-sh.selectedCell::after{content:"";position:absolute;inset:0;border:2px solid var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-surface);pointer-events:none}
 /* 표 편집: 칸 경계 끌기 손잡이, 왼쪽 위 모서리 [표 전체 고르기] 손잡이, 표 전체가 골라졌을 때 테두리 */
 .ed-input .ed-table-wrap{position:relative;padding-top:10px;padding-left:10px;margin-left:-10px}
 .ed-input .ed-table-wrap.ed-indent-1{margin-left:calc(2em - 10px)}
@@ -264,14 +281,16 @@
 .ed-input .ed-table-grip:hover{opacity:1;border-color:var(--kptu-primary)}
 /* 표 테두리를 누르면 표 전체가 골라진다: 테두리 위에서 손 모양 + 옅은 테두리 */
 .ed-input .ed-table-wrap.is-edge,.ed-input .ed-table-wrap.is-edge *{cursor:pointer}
-.ed-input .ed-table-wrap.is-edge table{outline:2px solid var(--kptu-primary-soft);outline-offset:1px}
-/* 표 크기 끌기(ED-표크기끌기): 표 오른쪽 아래 모서리의 작은 손잡이. 마우스로 끌면 표 전체가 같은 비율로 커지고 작아진다(끄는 동안 테두리가 따라옴). 손가락 끌기는 없어 터치 화면에서는 감춘다 */
+/* 표 테두리 표시(표 고르기·크기 끌기)는 표 안쪽에 그린다: 표 칸(.ed-table-wrap)은 가로로 미는 칸(overflow-x)이라 표 밖에 그린 선은 아래·오른쪽이 잘린다. */
+.ed-input .ed-table-wrap:is(.is-edge,.is-resizing) table{position:relative}
+.ed-input .ed-table-wrap:is(.is-edge,.is-resizing) table::after{content:"";position:absolute;inset:0;border:2px solid var(--kptu-primary-soft);pointer-events:none}
+/* 표 크기 끌기(ED-표크기끌기): 표 오른쪽 아래 모서리의 작은 손잡이. 마우스로 좌우로 끌면 칸 폭이, 위아래로 끌면 줄 높이가 같은 비율로 커지고 작아진다(끄는 동안 테두리가 따라옴). 손가락 끌기는 없어 터치 화면에서는 감춘다 */
 .ed-input .ed-table-box{position:relative;width:max-content;max-width:100%}
 .ed-input .ed-table-resize{position:absolute;right:0;bottom:0;width:10px;height:10px;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:2px;background:var(--kptu-surface);cursor:nwse-resize;opacity:0;touch-action:none}
 .ed-input .ed-table-wrap:hover .ed-table-resize,.ed-input .ed-table-wrap:focus-within .ed-table-resize,.ed-input .ed-table-wrap.is-resizing .ed-table-resize{opacity:.7}
 .ed-input .ed-table-resize:hover,.ed-input .ed-table-wrap.is-resizing .ed-table-resize{opacity:1;border-color:var(--kptu-primary)}
 .ed-input .ed-table-wrap.is-resizing,.ed-input .ed-table-wrap.is-resizing *{cursor:nwse-resize;user-select:none}
-.ed-input .ed-table-wrap.is-resizing table{outline:2px solid var(--kptu-primary);outline-offset:1px}
+.ed-input .ed-table-wrap.is-resizing table::after{border-color:var(--kptu-primary)}
 @media (pointer:coarse){.ed-input .ed-table-resize{display:none}}
 .ed-input .ed-table-wrap:has(.selectedCell) .ed-table-grip{opacity:1;background:var(--kptu-primary-soft);border-color:var(--kptu-primary)}
 /* 표·구분선·사진 앞뒤에 칠 수 있는 자리(gapcursor): 깜박이는 가로선 */
@@ -417,6 +436,20 @@
    --line-w는 숫자 길이로 등록해 .line-w(또는 그 안 .ed-doc)의 글자 크기로 한 번 계산된 px가 아래로 내려간다(제목 1처럼 큰 글자 줄도 같은 폭).
    표·수식·그림 묶음은 이 폭을 넘어도 된다(잘리지 않게). 코드 칸은 글 줄과 같은 폭(ED3, 사용자 결정 12/09: 긴 줄은 칸 안에서 줄바꿈). 창이 더 좁으면 창 폭. 폰·폴드 접은 화면(600px 미만)은 묶지 않는다(지금처럼 창 폭). */
 @property --line-w{syntax:'<length>';inherits:true;initial-value:0px}
+/* 표 칸 음영(요청 5535번, 색 값은 theme-tokens.css --ds-shade-*). 칸 글자 = --ed-sh-ink(가장 진한 회색만 흰 글자), 글자색·링크·흐린 글자는 그 칸 글자색 쪽으로 섞어 읽히게 한다.
+   제 바탕이 있는 것(형광펜·인용·코드·파일 줄)은 음영과 상관없이 원래 글자색. 인쇄에서도 바탕을 뺀 채 흰 글자만 남지 않게 색을 그대로 찍는다. */
+.ed-sh{--ed-sh-ink:var(--kptu-ink);--ed-sh-keep:var(--ds-shade-keep)}
+.ed-sh-yellow{--ed-sh:var(--ds-shade-yellow)}.ed-sh-apricot{--ed-sh:var(--ds-shade-apricot)}.ed-sh-pink{--ed-sh:var(--ds-shade-pink)}.ed-sh-purple{--ed-sh:var(--ds-shade-purple)}.ed-sh-blue{--ed-sh:var(--ds-shade-blue)}.ed-sh-sky{--ed-sh:var(--ds-shade-sky)}.ed-sh-mint{--ed-sh:var(--ds-shade-mint)}.ed-sh-green{--ed-sh:var(--ds-shade-green)}
+.ed-sh-gray1{--ed-sh:var(--ds-shade-gray1)}.ed-sh-gray2{--ed-sh:var(--ds-shade-gray2)}.ed-sh-gray3{--ed-sh:var(--ds-shade-gray3)}.ed-sh-gray4{--ed-sh:var(--ds-shade-gray4)}.ed-sh-gray5{--ed-sh:var(--ds-shade-gray5)}.ed-sh-gray3{--ed-sh-keep:var(--ds-shade-keep-mid)}.ed-sh-gray4,.ed-sh-gray5{--ed-sh-keep:var(--ds-shade-keep-deep)}.ed-sh-gray5{--ed-sh-ink:var(--ds-shade-ink-strong)}
+.ed-doc :is(th,td).ed-sh{background:var(--ed-sh);color:var(--ed-sh-ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ed-sh .ed-c-orange{--ed-c:var(--ds-shade-orange)}
+.ed-sh .ed-c{color:color-mix(in srgb,var(--ed-c) var(--ed-sh-keep),var(--ed-sh-ink))}
+/* 링크 색은 값(--ed-link-ink)으로 넘긴다: 화면별 링크 규칙(ui-standard.css #basketView a)도 이 값을 읽어, 어느 화면에서나 같은 색이 된다. */
+.ed-doc .ed-sh{--ed-link-ink:color-mix(in srgb,var(--kptu-link) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh :is(.ed-link,a.auto-link){color:var(--ed-link-ink)}
+.ed-doc .ed-sh :is(.ed-hl,.ed-code,.ed-file){color:var(--kptu-ink)}
+.ed-doc .ed-sh :is(.ed-c .ed-hl,.ed-hl .ed-c,.ed-quote .ed-c){color:var(--ed-c)}
+.ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file){--ed-link-ink:var(--kptu-link)}
 .line-w-host{position:relative}
 @media(min-width:600px){
 .line-w,.line-w>.ed-doc{--line-w:calc(var(--line-em,40) * 1em)}

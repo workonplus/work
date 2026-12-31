@@ -5,6 +5,7 @@ import {blogStore} from './blog-store.js';
 import {cleanName, postUrl} from './blog-app-model.mjs';
 import {photoProgress, photoMissText} from './note-publish-model.mjs';
 import {copyText} from './copy-text.js';
+import {warmShareRead} from './share-warm.js';
 
 const esc = text => String(text ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 const sessionOver = e => e?.status === 401 || e?.code === 'session_required';
@@ -61,6 +62,7 @@ export function createNoteBlog({rt = window.KPTURuntime} = {}) {
       if (kind === 'make' || kind === 'up') {
         const done = kind === 'make' ? await pick(note, anchor, onProgress) : await store.publish(note, board, {onProgress});
         if (!done) { progress.close(); return false; }
+        warmShareRead({rt});
         const copied = await copyText(postUrl(done.post?.key) || '').catch(() => false);
         notify(`블로그에 올렸어요${copied ? ' · 주소를 복사했어요' : ''}${done.failed ? ` · ${photoMissText(done)}` : ''}`, {record: false});
         return true;
