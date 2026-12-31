@@ -10,6 +10,8 @@ import {driveFileUrl, fileSize} from './basket-upload.js';
 import {attachmentName} from './attachment-name.mjs';
 import {noteRowDate} from './library-notes-model.mjs';
 import {hasDoc} from './note-doc.mjs';
+import {openPhotoView} from './photo-view.js';
+import {chevHtml} from './fold-chevron.mjs';
 import {bindSelectZone, selectBarActs, runSelectBarAct, selectedInZone} from './text-select-bar.js';
 
 // 읽기 틀: 머리 한 줄([‹]·길·[수정]) → 제목·수정한 날 → 본문 → HTML 첨부 → 사진 → 첨부. 차례는 노트 화면(NTM1)과 같다.
@@ -33,23 +35,38 @@ export function paintNoteRead(root, note, {rt, esc, isCurrent = () => root.isCon
   q('[data-lu-nr-title]').textContent = note.title || '노트';
   const when = noteRowDate(note.updated_at);
   q('[data-lu-nr-when]').textContent = when ? `수정한 날 ${when}` : '';
-  const text = q('[data-lu-nr-text]'), files = note.attachments || [], raw = note.raw_text || '';
-  const htmlCount = paintHtmlAttachments(q('[data-lu-nr-html]'), {noteId: note.id, attachments: files, rt, isCurrent});
-  const photoFiles = photoOnlyFiles(note);
+  const text = q('[data-lu-nr-text]'), raw = note.raw_text || '';
   const blank = !raw && !hasDoc(note);
-  text.hidden = blank && (htmlCount > 0 || files.length > 0);
+  const extras = paintNoteExtras({html: q('[data-lu-nr-html]'), photos: q('[data-lu-nr-photos]'), files: q('[data-lu-nr-files]')}, note, {rt, esc, isCurrent});
+  text.hidden = blank && extras > 0;
   text.classList.toggle('basket-read-empty', blank);
-  if (blank) text.textContent = htmlCount || files.length ? '' : '본문이 없는 노트입니다.';
+  if (blank) text.textContent = extras ? '' : '본문이 없는 노트입니다.';
   else paintNoteBody(text, note, {rt, isCurrent});
-  paintNotePhotos(q('[data-lu-nr-photos]'), note, photoFiles, {rt});
+}
+
+// 본문 아래 첨부 세 칸(HTML 보기 · 사진만 있는 노트의 사진 · 첨부 줄) — 업무 자료 읽기와 저장한 글(reading.js, 요청 5504번)이 같이 쓴다. 보일 첨부 수를 돌려준다.
+// fold: 첨부 줄을 노트 화면처럼 '첨부 N개' 한 줄로 접어 둔다.
+export function paintNoteExtras({html, photos, files}, note, {rt, esc, isCurrent, fold = false}) {
+  const list = note.attachments || [];
+  paintHtmlAttachments(html, {noteId: note.id, attachments: list, rt, isCurrent});
+  const photoFiles = photoOnlyFiles(note);
+  paintNotePhotos(photos, note, photoFiles, {rt});
   // 사진 ⋯(첨부 메뉴)의 실행은 노트 화면에만 있다 — 이 화면의 사진 우클릭은 눌러도 열리지 않는 ⋯ 대신 이 노트의 메뉴.
-  for (const more of q('[data-lu-nr-photos]').querySelectorAll('.note-photo-more')) more.dataset.ctx = 'off';
-  const rest = photoFiles.length ? [] : files;
-  q('[data-lu-nr-files]').innerHTML = rest.length ? `<p class="note-files-head lu-nr-files-head">첨부 ${rest.length}개</p>` + rest.map(file => {
+  for (const more of photos.querySelectorAll('.note-photo-more')) more.dataset.ctx = 'off';
+  // 사진 누르기 = 노트 화면과 같은 크게 보기(같은 노트 사진끼리 넘김).
+  photos.onclick = e => {
+    const open = e.target.closest?.('[data-note-photo-open]'), file = open && photoFiles.find(f => f.drive_file_id === open.dataset.notePhotoOpen);
+    if (file) openPhotoView({row: note, file, files: photoFiles, trigger: open, rt});
+  };
+  const rest = photoFiles.length ? [] : list, head = `첨부 ${rest.length}개`;
+  const lines = rest.map(file => {
     const url = driveFileUrl(file.drive_file_id), name = attachmentName(file);
     const link = url ? `<a class="file-line-link" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${esc(name)} Drive에서 열기">Drive에서 열기</a>` : '<span class="file-line-state">링크를 확인할 수 없어요.</span>';
     return fileLine({name, meta: fileSize(file.size_bytes), cls: 'note-file-line', end: link, attrs: ` data-note-file="${esc(file.drive_file_id)}"`});
-  }).join('') : '';
+  }).join('');
+  files.innerHTML = !rest.length ? '' : fold ? `<details><summary class="note-files-head">${head}${chevHtml()}</summary><div class="note-files-list">${lines}</div></details>`
+    : `<p class="note-files-head lu-nr-files-head">${head}</p>${lines}`;
+  return list.length;
 }
 
 // 머리(길·제목·고친 날)만 새 값으로(본문은 그대로). 바뀐 것만 고친다. 제목 자리가 이름 칸으로 바뀐 동안(이름 바꾸기)은 제목을 건드리지 않는다.
