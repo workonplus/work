@@ -17,6 +17,9 @@ const q = encodeURIComponent;
 export function createNotePublish({rt = window.KPTURuntime} = {}) {
   let states = new Map(); // note_id → {pageId, state}
   let ready = false;
+  // 요청 5543번: 링크에 형광펜·댓글을 함께 보일지(짝 표의 켬 칸 둘, 기본 꺼짐). 칸이 아직 없는 서버(DB 적용 전)면 marksReady = false — 화면은 고르는 칸을 흐리게만 둔다.
+  let marks = new Map(), marksReady = false; // page_id → {highlights, comments}
+  const MARK_COLS = {highlights:'share_highlights', comments:'share_comments'};
   const ws = () => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
   const api = (path, options = {}) => rt.api(path, {singleFlight:false, ...options});
 
@@ -28,6 +31,13 @@ export function createNotePublish({rt = window.KPTURuntime} = {}) {
     const pages = ids.length ? await api(`/rest/v1/app_share_pages?workspace_id=eq.${w}&id=in.(${ids.map(q).join(',')})&select=id,status`) : [];
     states = pubStates(pairs, pages); ready = true;
     return states;
+  }
+  // 켬 칸은 공유 창을 열 때만 읽는다(노트 화면을 처음 열 때 요청을 늘리지 않게). 칸이 없는 서버면 실패하고, 창은 고르는 칸을 흐리게만 둔다 — 링크 켬·끔은 그대로 된다.
+  async function loadMarks() {
+    let flags = null;
+    try { flags = await api(`/rest/v1/app_note_share_pages?workspace_id=eq.${q(ws())}&select=page_id,share_highlights,share_comments`); } catch { flags = null; }
+    marksReady = Array.isArray(flags);
+    marks = new Map((flags || []).filter(r => typeof r?.page_id === 'string').map(r => [r.page_id, {highlights:r.share_highlights === true, comments:r.share_comments === true}]));
   }
   const stateOf = noteId => states.get(noteId)?.state || PUB_NONE;
   const isOn = noteId => stateOf(noteId) === PUB_ON;
@@ -153,5 +163,19 @@ export function createNotePublish({rt = window.KPTURuntime} = {}) {
     if (running) { await running.catch(() => {}); await api(`/rest/v1/app_share_pages?id=eq.${q(cur.pageId)}&workspace_id=eq.${q(ws())}`, {method:'PATCH', prefer:'return=minimal', body:{blocks:[]}}); }
     await createSharePhotos({rt, getPageId:() => cur.pageId}).prune(() => []);
   }
-  return {load, isReady:() => ready, stateOf, isOn, onCount, publish, copy, link, stop, syncPhotos};
+  // 이 노트 링크의 켬 값. ready = 서버에 칸이 있고 읽었다.
+  function marksOf(noteId) {
+    const cur = states.get(noteId), m = cur && marks.get(cur.pageId);
+    return {ready:marksReady, highlights:!!m?.highlights, comments:!!m?.comments};
+  }
+  // 하나를 켜거나 끈다(key = 'highlights' | 'comments'). 서버가 내 작업공간의 내 짝만 받는다(짝 표 주인 정책). 저장된 값을 돌려받아 그 값으로만 화면을 바꾼다.
+  async function setMarks(note, key, on) {
+    const cur = states.get(note.id), col = MARK_COLS[key];
+    if (!cur || !col || !marksReady) throw new Error('링크 설정을 바꾸지 못했어요.');
+    const rows = await api(`/rest/v1/app_note_share_pages?page_id=eq.${q(cur.pageId)}&note_id=eq.${q(note.id)}&workspace_id=eq.${q(ws())}&select=page_id,share_highlights,share_comments`,
+      {method:'PATCH', prefer:'return=representation', body:{[col]:!!on}});
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0][col] !== !!on) throw new Error('링크 설정을 바꾸지 못했어요.');
+    marks.set(cur.pageId, {highlights:rows[0].share_highlights === true, comments:rows[0].share_comments === true});
+  }
+  return {load, loadMarks, isReady:() => ready, stateOf, isOn, onCount, publish, copy, link, stop, syncPhotos, marksOf, setMarks};
 }

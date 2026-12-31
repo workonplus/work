@@ -20,6 +20,9 @@ export const SHARE_WORDS = Object.freeze({
   blogLocked: '잠근 폴더의 노트는 블로그에 새로 올리지 않아요',
   blogNoteOnTail: '스위치를 끄면 블로그에서 내려요(글은 노트에 그대로)',
   blogStale: '노트를 수정한 뒤 아직 안 바꿈',
+  // 요청 5543번: 보내기·링크에 형광펜·댓글을 함께 넣을지(따로 켜고 끔, 기본 꺼짐). 낱말은 용어 기준표(형광펜 · 댓글).
+  withLabel: '함께 넣기', withHighlights: '형광펜', withComments: '댓글',
+  withSendTail: '글만은 댓글만', withLinkTail: '나중 것도 보임',
   blogUp: '게시', blogAgain: '노트 반영', blogView: '글 보기', blogCopy: '링크 복사', board: '게시판',
 });
 
@@ -35,7 +38,21 @@ export const shareChipText = state => { const parts = shareOnParts(state); retur
 // canShare: 이 화면에 기기 공유 창 길이 있는가(note-share.js canShareLink — 폰 navigator.share 또는 폰 앱 다리, 넓은 화면은 없음).
 // SHR2(요청 3960): 링크 칸 [링크 복사] | [다른 앱으로 공유] 두 단추. link.share = 'ready'(열린 링크를 공유 창으로) · 'wait'(링크가 닫혀 흐림 —
 // 옆 [링크 열고 복사]나 스위치로 먼저 연다) · ''(그리지 않음: 공유 창 길이 없는 화면, 잠근 폴더에서 새로 열 수 없음·복사도 안 됨).
-export function sharePanelView({pub = {}, blog = {}, canShare = false} = {}) {
+// 요청 5543번 '함께 넣기' 체크 칸 둘(형광펜·댓글). marks: {counts:{highlights, comments} 이 노트에 있는 수, pick:{highlights, comments} 이번 보내기에 고른 것,
+// link:{ready, highlights, comments} 서버에 저장된 이 링크의 켬 값(ready = 서버에 칸이 있음)}.
+// - 보내기: 그때 고르는 값(저장 없음). 노트에 하나도 없는 쪽은 흐림.
+// - 링크: 서버에 저장된 값. 링크가 열려 있을 때만 바꾼다. 하나도 없는 쪽은 흐림(켜져 있으면 끌 수는 있다). 잠근 폴더 노트는 새로 켜지 않고 끄기만.
+// 칸은 늘 둘 다 그린다(있고 없음에 따라 줄이 생겼다 사라지지 않게).
+const WITH_KEYS = [['highlights', 'withHighlights'], ['comments', 'withComments']];
+function withChips(marks, {link = null, locked = false} = {}) {
+  const counts = marks?.counts || {}, state = link ? marks?.link || {} : marks?.pick || {};
+  return WITH_KEYS.map(([key, word]) => {
+    const on = !!state[key], has = (counts[key] || 0) > 0;
+    const enabled = link ? !!link.on && !!state.ready && (on || (has && !locked)) : has;
+    return {key, label: SHARE_WORDS[word], on: link ? on : on && has, enabled};
+  });
+}
+export function sharePanelView({pub = {}, blog = {}, canShare = false, marks = null} = {}) {
   const linkKeys = pub.ready ? pubMenu(pub.state, {locked: !!pub.locked}) : [];
   const linkOn = !!pub.ready && pub.state === PUB_ON;
   const link = pub.ready ? {
@@ -43,6 +60,7 @@ export function sharePanelView({pub = {}, blog = {}, canShare = false} = {}) {
     canOn: linkKeys.includes('make'), canOff: linkKeys.includes('stop'), canCopy: linkKeys.includes('copy'),
     note: linkOn ? SHARE_WORDS.linkNoteOn : pub.locked ? SHARE_WORDS.linkLocked : SHARE_WORDS.linkNoteOff,
     share: !canShare ? '' : linkOn ? (linkKeys.includes('copy') ? 'ready' : '') : (linkKeys.includes('make') ? 'wait' : ''),
+    ...(marks ? {with: withChips(marks, {link: {on: linkOn}, locked: !!pub.locked})} : {}),
   } : null;
   const blogKeys = blog.available ? blogMenu(blog.post, {locked: !!blog.locked}) : [];
   const blogOn = !!blog.available && !!blog.post?.live;
@@ -62,5 +80,5 @@ export function sharePanelView({pub = {}, blog = {}, canShare = false} = {}) {
       note: blogOn ? '' : blog.locked ? SHARE_WORDS.blogLocked : SHARE_WORDS.blogNoteOff,
     };
   }
-  return {send: SHARE_SEND, link, blog: blogView, on: shareOnText({linkOn, blogOn})};
+  return {send: SHARE_SEND, ...(marks ? {sendWith: withChips(marks)} : {}), link, blog: blogView, on: shareOnText({linkOn, blogOn})};
 }

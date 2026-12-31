@@ -5,6 +5,7 @@ import { createShareReadHandler } from "./handler.ts";
 // 서버 키는 이 함수 안에서만 쓴다. DB에서 service_role은 링크 지문·기한·끔과 페이지 제목·블록·상태 칸, 사진 기록의 id·페이지·경로 칸,
 // 짧은 주소의 지문 두 칸, HTML 판의 페이지·글자·만든 시각 칸, 노트 게시 짝의 페이지·노트 두 칸만 읽을 수 있다.
 // 노트 표(app_notes)는 service_role 표 권한이 원래 있다(basket-files 등). 이 함수는 짝이 가리킨 노트 하나의 보여 줄 칸만 고른다.
+// 공유 표시(요청 5543번): 형광펜·댓글은 DB 함수 app_note_share_marks(service_role만 실행)로만 읽는다 — 그 표들과 짝 표의 켬 칸에 직접 읽기 권한은 없다.
 // BLOG ①: 블로그 세 표(app_blogs·app_blog_boards·app_blog_posts)의 정해진 칸, 블로그 작업공간 함수(app_operator_feature_workspace)도 읽는다.
 // NOTE-게시 ③: 노트 사진은 주인 화면이 게시할 때 올린 짝 페이지 사진 기록(app_share_page_media, 위 mediaForPage)으로만 보인다. Drive는 읽지 않는다.
 const admin = createClient(
@@ -64,6 +65,13 @@ Deno.serve(createShareReadHandler({
       .eq("page_id", pageId)
       .maybeSingle();
     if (error) throw new Error("note pair lookup failed");
+    return data;
+  },
+  // 공유 표시(요청 5543번): 형광펜·댓글 표와 짝 표의 켬 칸은 service_role도 직접 읽지 못한다. 이 DB 함수(service_role만 실행)가 그 페이지 짝의
+  // 저장된 켬 값과 노트·작업공간을 확인하고, 켠 쪽의 보일 칸만 돌려준다(둘 다 꺼짐·없는 짝 = null).
+  async noteMarks(pageId) {
+    const { data, error } = await admin.rpc("app_note_share_marks", { p_page: pageId });
+    if (error) throw new Error("note marks lookup failed");
     return data;
   },
   // 보드 링크 공유(docs/design/board-share-security.md): 사본 표는 page_id·board_id·snapshot·taken_at 칸만 읽는다. 원본 보드 표는 읽지 않는다.
