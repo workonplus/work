@@ -610,7 +610,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const more = btn('⋯', {edCmd: name}, label);
     more.title = label; more.classList.add('ed-sub-more'); more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false');
     buttons[name] = more; OPENS[name] = name;
-    panels[name] = panel('ed-group-menu ed-etc-menu', label, true); panels[name].dataset.edPanel = name;
+    panels[name] = panel('ed-group-menu ed-sub-menu', label, true); panels[name].dataset.edPanel = name;
     return {row, name, more, items: [...row.children], fitFor: ''};
   });
   const suggest = document.createElement('div');

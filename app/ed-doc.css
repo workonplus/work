@@ -197,7 +197,7 @@
 .ed-wide .ed-tools .ed-gap::before{content:"";position:absolute;left:-5px;top:50%;width:var(--ds-line-width,1px);height:calc(var(--ds-compact-height-sm,28px) * .6);transform:translateY(-50%);background:var(--ds-line,var(--kptu-border))}
 .ed-wide .ed-tools>[data-ed-cmd="gMore"]{margin-left:auto}
 /* V88-E1: [⋯] 목록 안 항목은 이름만(밀려난 단추의 ▾ 없음). 위 줄에 있을 때와 폰 묶음 목록 안에서는 그대로 ▾. */
-.ed-etc-menu .ed-caret{display:none}
+.ed-etc-menu .ed-caret,.ed-sub-menu .ed-caret{display:none}
 .ed-etc-menu .ed-short{margin-top:2px;padding:4px 8px 2px;border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
 .ed-etc-menu .ed-short>summary{cursor:pointer}
 .ed-etc-menu .ed-short>summary:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:1px}
