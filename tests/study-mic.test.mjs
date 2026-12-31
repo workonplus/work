@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {micBlock, micState, openMic, clipOf} from '../app/study/mic.js';
+import {micBlock, micState, lostWhy, openMic, clipOf} from '../app/study/mic.js';
 
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const win = (userAgent, more = {}) => ({navigator: {userAgent, mediaDevices: {getUserMedia() {}}}, MediaRecorder: class {}, ...more});
@@ -38,8 +38,16 @@ test('허락을 묻는 사이 앱이 뒤로 갔으면 받은 마이크를 바로
   let stops = 0; const sent = [], track = {stop() { stops++; }};
   const w = win(APP, {document: {hidden: true}, KPTUAppShell: {postMessage: t => sent.push(t), addEventListener() {}}});
   w.navigator.mediaDevices.getUserMedia = async () => ({getTracks: () => [track]});
-  await assert.rejects(openMic(w), {name: 'AbortError'});
+  await assert.rejects(openMic(w), {name: 'AbortError', away: true});
   assert.equal(stops, 1); assert.deepEqual(sent, ['mic:hello', 'mic:done']);
+});
+
+test('마이크가 꺼진 까닭은 아는 때만 말한다', async () => {
+  const shell = state => { const subs = new Set(); return {postMessage() { for (const fn of [...subs]) fn({data: `mic:state:${state}`}); }, addEventListener: (_, fn) => subs.add(fn), removeEventListener: (_, fn) => subs.delete(fn)}; };
+  const at = (state, hidden) => win(APP, {document: {hidden}, KPTUAppShell: shell(state)});
+  assert.equal(await lostWhy('app', at('busy', false)), 'taken'); assert.equal(await lostWhy('app', at('busy', true)), 'taken');
+  assert.equal(await lostWhy('app', at('on', true)), 'away'); assert.equal(await lostWhy('app', at('on', false)), 'off');
+  assert.equal(await lostWhy('away', at('on', false)), 'away'); assert.equal(await lostWhy('', at('busy', false)), 'off');
 });
 
 test('웹뷰·브라우저가 주는 소리 종류는 모두 서버가 받는 셋(webm·mp4·ogg) 안이다', async () => {
