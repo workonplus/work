@@ -113,13 +113,14 @@ export function rowHtml({id, body: rawBody, meta = '', prefix = '', busy = false
   const right = done
     ? `<span class="nbx-done">${esc(done)}</span>${tail}`
     : `<span class="nbx-acts" role="group" aria-label="${esc(body)}">${list.map(btn).join('')}${tail}${dots}</span>`;
-  const text = open ? `<button type="button" class="row-act nbx-body-btn" ${open.attrs}>${open.label == null ? esc(body) : esc(plainText(open.label))}</button>` : esc(body);
+  // open.href: 앱 밖에서 열리는 줄(텔레그램의 그 메시지) — 같은 모양의 링크, 끝 표시는 ↗.
+  const text = open?.href ? `<a class="row-act nbx-body-btn" href="${esc(open.href)}" target="_blank" rel="noopener noreferrer" ${open.attrs}>${esc(body)}</a>` : open ? `<button type="button" class="row-act nbx-body-btn" ${open.attrs}>${open.label == null ? esc(body) : esc(plainText(open.label))}</button>` : esc(body);
   const metaIn = `${src ? `<span class="nbx-src">${esc(src)}</span>` : ''}${esc(meta)}`;
   // FORGET-원문열기·뒤로가기: 원문이 있는 줄(open)은 출처 꼬리표 줄 끝에 작은 ›를 달고, 그 줄을 누르면 위 내용 버튼을 누른 것과 같다
   // (data-nbx-open → openFromMeta: 내용 버튼의 click 하나로, 여는 길은 줄마다 하나). 키보드·화면 읽기는 내용 버튼 하나로 충분하므로
   // 이 버튼은 탭 순서·읽기에서 뺀다(같은 이름 두 번 읽지 않게). 원문 없는 줄은 그대로 글.
   const metaHtml = open
-    ? `<button type="button" class="row-act nbx-meta nbx-meta-open" data-nbx-open tabindex="-1" aria-hidden="true">${metaIn}${open.mark === false ? '' : '<span class="nbx-open-mark">›</span>'}</button>`
+    ? `<button type="button" class="row-act nbx-meta nbx-meta-open" data-nbx-open tabindex="-1" aria-hidden="true">${metaIn}${open.mark === false ? '' : `<span class="nbx-open-mark">${open.href ? '↗' : '›'}</span>`}</button>`
     : `<span class="nbx-meta">${metaIn}</span>`;
   // PCM2: ⋯를 그리지 않는 줄(dots:false — 넓은 화면, input-kind.mjs rowDotsShown)은 ⋯의 표시(more·메뉴 굵게)를 줄 자체에 단다 — 줄이 메뉴 주인이고
   // 우클릭·꾹 누르기(row-menu.js bindRowMenuInput)가 그 줄로 같은 메뉴를 연다. 처리 중(busy)인 줄은 ⋯가 꺼지듯 메뉴 주인 표시도 달지 않는다.

@@ -16,8 +16,7 @@ import files from './files.mjs';
 import hwp from './hwp.mjs';
 import outside from './outside.mjs';
 import calls from './calls.mjs';
-import telegram from './telegram.mjs';
 import arsenal from './arsenal.mjs';
 // UPDATE-기록숨김(2026-11-28): 업데이트 기록 화면은 입구를 뺐다(?view=updates → 홈). 다시 켤 때 아래 줄과 목록의 updates를 되살린다.
 // import updates from './updates.mjs';
-export default [calendar, tasks, diary, library, photos, notes, basket, reading, team, meetings, projects, files, hwp, outside, calls, telegram, arsenal].filter(Boolean);
+export default [calendar, tasks, diary, library, photos, notes, basket, reading, team, meetings, projects, files, hwp, outside, calls, arsenal].filter(Boolean);

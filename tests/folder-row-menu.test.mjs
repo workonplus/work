@@ -38,6 +38,5 @@ test('전수: 폴더 줄 ⋯ 화면이 표를 쓰고 옛 말이 없다(자료실
   assert.doesNotMatch(photos, /menuBtn\('[^']+', '(?:새 하위 폴더|옮기기…)'\)/);
   assert.match(read('app/reading.js'), /folderRowItems\(\{newFolder: canMakeIn/);
   assert.match(read('app/news-clipping.js'), /folderRowItems\(\{newFolder: true, rename: true, delete: true\}\)/);
-  assert.match(read('app/telegram-feed.js'), /\$\{FOLDER_ROW_LABEL\.delete\} <span class="feed-faint">방은 그대로/);
   assert.doesNotMatch(read('app/library-upload.js'), /이 폴더 안에 새 폴더/);
 });

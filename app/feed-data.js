@@ -6,7 +6,6 @@
 // no Edge: the table's one policy (private.app_is_workspace_owner) and its column grants decide. The signed-in owner may only
 // change pinned_at, hidden_at, raw_text (clear only — the guard trigger refuses any other value), organization_id, project_id
 // and updated_at; there is no insert or delete. Rows come in through collector-feed only.
-// TG-방날짜묶기: a telegram item's 삭제/되살리기 goes through the DB function app_feed_set_state; 삭제 is hidden_at (the 휴지통), never emptied by itself.
 import {readRecordPages, LIGHT_PAGE} from './basket-link-records.js';
 import {readPages} from './page-reads.mjs';
 import {myOrganizationIds} from './my-organizations.js';
@@ -27,7 +26,6 @@ const PAGE = 500;
 // 주요 인물 '지난 기록'에 쓰는 텔레그램 줄: 글이 많은 표라 필요한 칸만, 최근 TELEGRAM_MAX줄까지 읽는다(넘으면 화면이 어느 날부터 봤는지 알린다).
 export const TELEGRAM_MAX = 4000;
 export const TELEGRAM_FIELDS = 'id,workspace_id,source,day,occurred_at,room_key,room_label,title,summary,hidden_at';
-export const LIST_MAX = 600;
 
 // size: 가벼운 칸만 읽을 때 한 쪽의 줄 수(서버가 한 번에 주는 최대는 1000).
 export async function readFeed(source, rt = window.KPTURuntime, today = kstDay(), {fields = ITEM_FIELDS, max = Infinity, days = LIST_DAYS, size = PAGE} = {}) {
@@ -58,10 +56,8 @@ export async function patchItem(id, changes, rt = window.KPTURuntime) {
 export const setPinned = (id, on, rt) => patchItem(id, {pinned_at:on ? new Date().toISOString() : null}, rt);
 export const setHidden = (id, on, rt) => patchItem(id, {hidden_at:on ? new Date().toISOString() : null}, rt);
 
-// ---------- 텔레그램 소식 (TG-방날짜묶기 4단계): 방·날 한 줄 목록과 방 상세. 읽기는 DB 함수 app_feed_room_day_lines(소유자 RLS 그대로)와
-// 소유자 읽기 표(app_feed_items·app_feed_room_days). 소식 한 줄의 삭제·되살리기는 DB 함수 app_feed_set_state(주인만, 텔레그램 줄만)로 하며
-// 삭제(hidden_at)는 휴지통이고 자동으로 비우지 않는다. Drive 원문은 건드리지 않는다.
-// 이 날 범위의 방·날 줄. 한 번에 7일씩 나눠 부른다(chunks: [[from,to],...]).
+// ---------- 텔레그램 지난 요약(telegram-feed.js): 방·날 하나. 읽기는 DB 함수 app_feed_room_day_lines(소유자 RLS 그대로)와 소유자 읽기 표(app_feed_items·app_feed_room_days).
+// 이 날 범위의 방·날 줄. chunks: [[from,to],...](한 번에 7일까지).
 export async function readRoomDayLines(chunks, rt = window.KPTURuntime) {
   const pages = await Promise.all(chunks.map(async ([from, to]) => {
     const data = await rt.api('/rest/v1/rpc/app_feed_room_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false, readOnly:true});
@@ -80,154 +76,43 @@ export async function readRoomDay(room, day, rt = window.KPTURuntime) {
   if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
   return {items:items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram'), parts:Array.isArray(days) ? (days[0]?.parts ?? []) : null};
 }
-// 한 방의 여러 날을 두 요청으로(방 상세 — CC149: 전에는 날마다 두 번씩 물어 방 하나를 열 때 요청이 서른 개였다). 돌려줌 Map(날 → 위와 같은 모양).
-// 한 번에 받는 한도(1000줄)를 채웠으면 뒤쪽 날이 잘렸을 수 있으므로 날마다 읽는 길로 물러난다.
-const DAYS_MAX = 1000;
-export async function readRoomDays(room, days, rt = window.KPTURuntime) {
-  const one = async list => new Map(await Promise.all(list.map(async day => [day, await readRoomDay(room, day, rt)])));
-  if (days.length < 2) return one(days);
-  const ws = workspaceOf(rt), at = `workspace_id=eq.${encode(ws)}&room_key=eq.${encode(room)}&day=in.(${days.map(encode).join(',')})`;
-  const [items, parts] = await Promise.all([
-    rt.api(`/rest/v1/app_feed_items?${at}&source=eq.telegram&hidden_at=is.null&select=${ITEM_FIELDS}&order=occurred_at.asc,id.asc&limit=${DAYS_MAX}`),
-    rt.api(`/rest/v1/app_feed_room_days?${at}&select=day,parts`).catch(() => null),
-  ]);
-  if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
-  if (items.length >= DAYS_MAX) return one(days);
-  const mine = items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram');
-  return new Map(days.map(day => [day, {items:mine.filter(r => r.day === day).slice(0, 200), parts:Array.isArray(parts) ? (parts.find(p => p?.day === day)?.parts ?? []) : null}]));
-}
-// S67-45 방 상세 찾기: 그 방의 지우지 않은 소식 가운데 원문·요약·제목에 글자가 든 것(최근 먼저, limit개). filter는 tg-room-view-model.mjs roomFindFilter.
-// 읽기는 소유자 읽기 표(RLS) 그대로이고 새 서버 함수는 없다. from = 불러올 수 있는 가장 옛 날(그보다 옛 소식은 방 상세에 펼칠 수 없음).
-export async function readRoomFind(room, filter, from, limit = 20, rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const rows = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&room_key=eq.${encode(room)}&hidden_at=is.null&day=gte.${encode(from)}&or=${encode(filter)}&select=id,workspace_id,source,day,occurred_at,room_key,title,summary,raw_text&order=occurred_at.desc,id.desc&limit=${Number(limit) || 20}`);
-  if (!Array.isArray(rows)) throw Error('찾지 못했어요.');
-  return rows.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram' && r.room_key === room && r.day >= from);
-}
-// 요약이 없는 날의 소식 제목 재료(방·날 줄 글이 빈 날만). days: 날짜 배열(14개씩 나눠 부름).
-export async function readTitleRows(days, rt = window.KPTURuntime) {
-  // TG-불러오기속도: 14일 묶음마다 한 번(500줄까지)씩, 묶음끼리는 함께 부른다.
-  const ws = workspaceOf(rt), parts = [];
-  for (let i = 0; i < days.length; i += 14) parts.push(days.slice(i, i + 14));
-  const pages = await Promise.all(parts.map(async part => {
-    const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&hidden_at=is.null&day=in.(${part.map(encode).join(',')})&select=room_key,day,title,summary,occurred_at&order=day.desc,occurred_at.asc&limit=500`, {singleFlight:false});
-    if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-    return page;
-  }));
-  return pages.flat();
-}
-// TG-요청강조: 방·날 줄의 회색 꼬리표(담당조직·일정) 재료. 지우지 않은 소식의 방·날·조직·제목·요약만(원문 없음), 600줄까지.
-export async function readLineMarks(from, to, rt = window.KPTURuntime) {
-  // TG-불러오기속도: 100줄씩 차례로 여러 번 부르던 것을 한 번에(같은 600줄 한도).
-  const ws = workspaceOf(rt);
-  const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&hidden_at=is.null&day=gte.${encode(from)}&day=lte.${encode(to)}&select=room_key,day,organization_id,title,summary&order=day.desc,occurred_at.asc,id.asc&limit=${LIST_MAX}`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  return page;
-}
-export async function readPinnedItems(rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&pinned_at=not.is.null&hidden_at=is.null&select=${ITEM_FIELDS}&order=pinned_at.desc,id.desc&limit=50`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  return page.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram');
-}
-// 휴지통: 지운 소식(날짜 제한 없이 최근 200줄).
-export async function readTrashedItems(rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&hidden_at=not.is.null&select=${ITEM_FIELDS}&order=day.desc,occurred_at.desc,id.desc&limit=200`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  return page.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram');
-}
-// 소식 한 줄의 삭제('trashed')·되살리기('active'). {ok:true, hidden_at} 또는 {ok:false, error: GONE | UNAVAILABLE | REFUSED | UNKNOWN}.
-export async function setFeedState(id, state, rt = window.KPTURuntime) {
-  if (state !== 'active' && state !== 'trashed') return {ok:false, error:'REFUSED'};
-  let data;
-  try { data = await rt.api('/rest/v1/rpc/app_feed_set_state', {method:'POST', body:{p_id:id, p_state:state}, singleFlight:false}); }
-  catch (error) {
-    const status = Number(error?.status) || 0, text = String(error?.message || '');
-    if (/FEED_NOT_FOUND/.test(text)) return {ok:false, error:'GONE'};
-    if (status === 404 || /PGRST202|Could not find the function/i.test(text)) return {ok:false, error:'UNAVAILABLE'};
-    return {ok:false, error:status >= 400 && status < 500 ? 'REFUSED' : 'UNKNOWN'};
-  }
-  if (data && typeof data === 'object' && data.ok === true) return {ok:true, hidden_at:data.hidden_at ?? null};
-  return {ok:false, error:'UNKNOWN'};
+// 그 방에서 볼 것(지우지 않은 소식)이 있는 앞뒤 날. 휴지통에 넣은 날은 건너뛴다. 없으면 ''.
+export async function readSideDays(room, day, rt = window.KPTURuntime) {
+  const at = `workspace_id=eq.${encode(workspaceOf(rt))}&room_key=eq.${encode(room)}`;
+  const hidden = await rt.api(`/rest/v1/app_feed_room_days?${at}&hidden_at=not.is.null&select=day&order=day.desc&limit=200`).catch(() => []);
+  const skip = (Array.isArray(hidden) ? hidden : []).map(r => r?.day).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
+  const side = async (op, order) => {
+    const rows = await rt.api(`/rest/v1/app_feed_items?${at}&source=eq.telegram&hidden_at=is.null&day=${op}.${encode(day)}${skip.length ? `&day=not.in.(${skip.join(',')})` : ''}&select=day&order=day.${order}&limit=1`);
+    return (Array.isArray(rows) && rows[0]?.day) || '';
+  };
+  const [prev, next] = await Promise.all([side('lt', 'desc'), side('gt', 'asc')]);
+  return {prev, next};
 }
 
-// ---------- TG-방날짜묶기 4-나: 폴더·보관·날 삭제. 새 표 3개는 소유자 읽기만, 쓰기는 DB 함수(TGDG_* 오류 코드)로만 한다.
-export async function readFeedFolders(rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const rows = await readRecordPages(`/rest/v1/app_feed_folders?workspace_id=eq.${encode(ws)}&select=id,name,sort_order&order=sort_order.asc,name.asc`, rt);
-  return rows.filter(f => f?.id && typeof f.name === 'string');
-}
-// TG-방고정: pinned_at = 고정한 시각(고정 순서). 칸이 아직 없으면(DB 20261030060000 적용 전) 고정 없이 읽고 pinReady=false(화면이 [고정]을 감춘다).
-// 돌려주는 값 {rooms: Map(room_key → {room_label, folder_id, archived_at, pinned_at, chat_kind, news_at, news_mode, ai_at}), pinReady, newsReady, aiReady}.
-// ai_at = AI 방으로 정한 시각(요청 5420). 칸이 없으면 aiReady=false.
-// NEWS-모두에게열기 ③: chat_kind(1:1·그룹·채널)·news_at(뉴스방으로 정한 시각)은 따로 읽는다 — 칸이 없거나 못 읽으면 newsReady=false(화면이 [뉴스방으로]를 감춘다).
+// ---------- 텔레그램 방 표(app_feed_rooms): 소유자 읽기만, 쓰기는 DB 함수로만 한다. 뉴스방·AI 방 정하기는 내 프로필 › 텔레그램 방·이름(tg-room-settings.js).
+// 돌려주는 값 {rooms: Map(room_key → {room_label, chat_kind(1:1·그룹·채널), news_at(뉴스방으로 정한 시각), ai_at(AI 방으로 정한 시각)})}.
 export async function readFeedRooms(rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt), path = cols => `/rest/v1/app_feed_rooms?workspace_id=eq.${encode(ws)}&select=${cols}&order=room_key.asc`;
-  let rows, pinReady = true, news = null, aiReady = true;
-  // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(두 번 차례로 읽던 것). 칸이 없을 때만 예전처럼 나눠 읽는다.
-  // news_mode는 merge 뒤에 적용하는 DB 20270120000000의 칸이라, 그 사이에도 [AI 방으로]가 사라지지 않게 그 칸만 빼고 한 번 더 읽는다.
-  const all = 'room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,ai_at';
-  try { rows = await readRecordPages(path(all + ',news_mode'), rt).catch(() => readRecordPages(path(all), rt)); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
-  catch {
-    aiReady = false;
-    try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at'), rt); }
-    catch { pinReady = false; rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at'), rt); }
-    try { news = new Map((await readRecordPages(path('room_key,chat_kind,news_at'), rt)).filter(r => r?.room_key).map(r => [r.room_key, r])); } catch { news = null; }
-  }
-  const rooms = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, {room_label:r.room_label || '', folder_id:r.folder_id || null, archived_at:r.archived_at || null, pinned_at:(pinReady && r.pinned_at) || null,
-    chat_kind:news?.get(r.room_key)?.chat_kind || null, news_at:news?.get(r.room_key)?.news_at || null, news_mode:news?.get(r.room_key)?.news_mode || null, ai_at:(aiReady && r.ai_at) || null}]));
-  return {rooms, pinReady, newsReady:!!news, aiReady};
+  const rows = await readRecordPages(`/rest/v1/app_feed_rooms?workspace_id=eq.${encode(workspaceOf(rt))}&select=room_key,room_label,chat_kind,news_at,ai_at&order=room_key.asc`, rt);
+  return {rooms:new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, {room_label:r.room_label || '', chat_kind:r.chat_kind || null, news_at:r.news_at || null, ai_at:r.ai_at || null}]))};
 }
-// TG-방고정: 고정한 방이 불러온 기간에 줄이 없을 때, 그 방의 가장 최근 날(지우지 않은 소식) 한 줄을 따로 읽는다. 없으면 null.
-export async function readRoomLatestLine(roomKey, rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.telegram&room_key=eq.${encode(roomKey)}&hidden_at=is.null&select=day&order=day.desc&limit=1`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  const day = page[0]?.day; if (!day) return null;
-  return (await readRoomDayLines([[day, day]], rt)).find(r => r?.room_key === roomKey && r.day === day) || null;
-}
-// 지운 날(휴지통): {room_key, day, hidden_at}, 날짜 제한 없이 최근 200줄.
-export async function readTrashedDays(rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt);
-  const page = await rt.api(`/rest/v1/app_feed_room_days?workspace_id=eq.${encode(ws)}&hidden_at=not.is.null&select=room_key,day,hidden_at&order=day.desc,room_key.asc&limit=200`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  return page.filter(r => r?.room_key && r.day);
-}
-const TGDG = [[/TGDG_FOLDER_NAME_TAKEN/, 'TAKEN'], [/TGDG_FOLDER_LIMIT/, 'LIMIT'], [/TGDG_FOLDER_NAME|TGDG_ARGS/, 'INVALID'], [/TGDG_NOT_FOUND|TGDG_NO_ROOM/, 'GONE'],
-  [/TGNEWS_KIND/, 'NEWS_KIND'], [/TGNEWS_POSTS/, 'NEWS_POSTS'], [/TGNEWS_FAMILY/, 'NEWS_FAMILY'], [/OPERATOR_FEATURE_REQUIRED/, 'REFUSED'], [/TGPIN_ARCHIVED/, 'ARCHIVED'], [/TGPIN_LIMIT/, 'PIN_LIMIT'], [/TGSE_NOT_FOUND/, 'GONE'], [/TGSE_(SUMMARY|HEADLINE|LINES|ARGS|FIELD|PATCH|RESET)/, 'INVALID']];
+const TGDG = [[/TGDG_NOT_FOUND|TGDG_NO_ROOM/, 'GONE'], [/TGDG_ARGS/, 'INVALID'],
+  [/TGNEWS_KIND/, 'NEWS_KIND'], [/TGNEWS_FAMILY/, 'NEWS_FAMILY'], [/OPERATOR_FEATURE_REQUIRED/, 'REFUSED'], [/TGSE_NOT_FOUND/, 'GONE'], [/TGSE_(SUMMARY|HEADLINE|LINES|ARGS|FIELD|PATCH|RESET)/, 'INVALID']];
 function tgdgError(error) {
   const status = Number(error?.status) || 0, text = String(error?.message || '') + ' ' + String(error?.code || '');
   for (const [re, code] of TGDG) if (re.test(text)) return code;
   if (status === 404 || /PGRST202|Could not find the function/i.test(text)) return 'UNAVAILABLE';
   return status >= 400 && status < 500 ? 'REFUSED' : 'UNKNOWN';
 }
-export async function tgdg(name, body, rt) {
+async function tgdg(name, body, rt) {
   try {
     const data = await rt.api(`/rest/v1/rpc/${name}`, {method:'POST', body, singleFlight:false});
     return data && typeof data === 'object' && data.ok === true ? {...data, ok:true} : {ok:false, error:'UNKNOWN'};
   } catch (error) { return {ok:false, error:tgdgError(error)}; }
 }
-// 방의 폴더와 보관을 통째로 정한다(folder: 폴더 ID 또는 null, archived: true/false). 돌려주는 값 {ok, folder_id, archived} 또는 {ok:false, error}.
-export const setRoom = (roomKey, folder, archived, rt = window.KPTURuntime) => tgdg('app_feed_room_set', {p_room_key:roomKey, p_folder:folder || null, p_archived:!!archived}, rt);
-// TG-방고정: 방 고정(true)·풀기(false). DB 함수 app_feed_room_pin(소유자·텔레그램 허용 작업공간만, 보관한 방 거절, 20곳까지). 돌려주는 값 {ok, changed, pinned_at} 또는 {ok:false, error}.
-export const setRoomPin = (roomKey, pinned, rt = window.KPTURuntime) => tgdg('app_feed_room_pin', {p_room_key:roomKey, p_pinned:!!pinned}, rt);
-// 뉴스방 방식 'links'(기사 링크만)·'posts'(올린 글까지)·'off'(빼기). 판정·거절은 DB 함수(1:1·가족 방, 글까지는 채널만 — docs/design/news-rooms.md). 돌려주는 값 {ok, news_at, news_mode} 또는 {ok:false, error}.
-export const setRoomNews = (roomKey, mode, rt = window.KPTURuntime) => tgdg('app_feed_room_news_set', {p_room_key:roomKey, p_mode:mode}, rt);
-// 그날 그 줄만 삭제('trashed')·되살리기('active').
-export const setRoomDay = (roomKey, day, state, rt = window.KPTURuntime) => tgdg('app_feed_room_day_set', {p_room_key:roomKey, p_day:day, p_state:state}, rt);
-// TG-안본것: 방·날을 열면 '봤음' 시각을 서버에 남긴다(DB 함수 app_feed_room_day_seen, 소유자·텔레그램 허용 작업공간만). 기기에는 남기지 않는다.
-export const markRoomDaySeen = (roomKey, day, rt = window.KPTURuntime) => tgdg('app_feed_room_day_seen', {p_room_key:roomKey, p_day:day}, rt);
-// 이 날 범위에서 '봤음' 시각이 있는 방·날(소유자 읽기). 칸이 아직 없거나(DB 적용 전) 읽지 못하면 던진다(부르는 쪽이 안 본 것 표시를 끈다).
-export async function readSeenDays(from, to, rt = window.KPTURuntime) {
-  const ws = workspaceOf(rt); // TG-불러오기속도: 한 번에(같은 600줄 한도)
-  const page = await rt.api(`/rest/v1/app_feed_room_days?workspace_id=eq.${encode(ws)}&day=gte.${encode(from)}&day=lte.${encode(to)}&seen_at=not.is.null&select=room_key,day,seen_at,updated_at&order=day.desc,room_key.asc&limit=${LIST_MAX}`);
-  if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-  return page;
-}
-export const createFolder = (name, rt = window.KPTURuntime) => tgdg('app_feed_folder_create', {p_name:name}, rt);
-export const renameFolder = (id, name, rt = window.KPTURuntime) => tgdg('app_feed_folder_rename', {p_id:id, p_name:name}, rt);
-export const deleteFolder = (id, rt = window.KPTURuntime) => tgdg('app_feed_folder_delete', {p_id:id}, rt);
+// 뉴스방으로 정하기(on = 기사 링크를 읽을 거리에 모음)·빼기. 판정·거절은 DB 함수(1:1·가족 방 거절 — docs/design/news-rooms.md). 돌려주는 값 {ok, news_at} 또는 {ok:false, error}.
+export const setRoomNews = (roomKey, on, rt = window.KPTURuntime) => tgdg('app_feed_room_news_set', {p_room_key:roomKey, p_mode:on ? 'links' : 'off'}, rt);
+// AI 방(AI와 이야기하는 방 — 약속을 찾지 않음)으로 정하기·빼기. 돌려주는 값 {ok, ai_at, moved(함께 빠지거나 돌아온 '기다리는 것' 줄 수)} 또는 {ok:false, error}.
+export const setRoomAi = (roomKey, on, rt = window.KPTURuntime) => tgdg('app_feed_room_ai', {p_room_key:roomKey, p_on:!!on}, rt);
 
 // ---------- TG-요약고치기: 사용자가 손으로 고친 요약은 AI 값과 따로 서버(app_feed_summary_edits, 소유자 읽기만)에 있고, 쓰기는 DB 함수 app_feed_summary_edit 하나뿐이다.
 // 읽기: [{target, vals}] 전부(소식 한 줄은 'item:<id>', 그날 요약은 'day:<방>|<날짜>'). 표가 아직 없거나 읽지 못하면 던진다(부르는 쪽이 고치기를 숨긴다).

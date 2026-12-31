@@ -8,7 +8,6 @@ import { openRowMenuOn } from './helpers/finger.mjs';
 import { repeatServer, repeatTrack as T, gotoRepeatDetail } from './helpers/repeat-server.mjs';
 import { habitNoteServer, habitNote } from './helpers/habit-note-server.mjs';
 import { fixture as callFixture, W1, W2 } from './helpers/call-feed-server.mjs';
-import { installTgServer, telegramRows } from './helpers/tg-room-day-server.mjs';
 
 // 저장·삭제보다 먼저 떠난 읽기의 옛 답이 늦게 와도 방금 바꾼 화면을 덮지 않는다(공용 길: runtime-client.js 쓰기 기록 · quick-act-core.mjs freshRead의 on).
 // 가짜 서버·가짜 이름만. 식물·옷장은 life-list-race.spec.mjs.
@@ -127,17 +126,4 @@ test('통화: 다시 읽는 사이 목록에서 삭제한 통화가 되살아나
   await page.locator('#cfDetail [data-cf-more]').click(); await page.locator('#cfMenu').getByRole('button', { name: /^삭제/ }).click();
   await expect(page.locator('#callsView [data-cf-status]')).toContainText('목록에서 삭제했어요'); await expect(row(W2)).toHaveCount(0); await answer();
   await expect(row(W1)).toBeVisible(); await expect(row(W2)).toHaveCount(0); expect(errors).toEqual([]);
-});
-
-test('텔레그램 소식: 다시 읽는 사이 삭제한 날 줄이 되살아나지 않는다', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 860 }); const errors = watch(page); await lateAnswers(page);
-  await openHome(page, { beforeLoad: async () => {
-    for (const t of ['app_tg_senders', 'app_tg_day_senders']) await page.route(u => u.origin === SB && u.pathname === '/rest/v1/' + t, r => r.fulfill({ json: [] }));
-    await installTgServer(page, { items: telegramRows() });
-  } });
-  await clickView(page, 'telegram'); const row = page.locator('#telegramView [data-tg-rd="room-b|2026-10-06"]'); await expect(row).toBeVisible(); await settled(page);
-  const answer = await holdAnswer(page, /^POST .*\/app_feed_room_day_lines/, () => page.evaluate(() => { void window.KPTUTelegramFeed.reload(); }), { times: 9 });
-  await row.click({ button: 'right' }); await page.locator('[data-tg-ract="trash"]').click();
-  await expect(page.locator('#telegramView [data-tg-undobar]')).toContainText('삭제했어요'); await expect(row).toHaveCount(0); await answer();
-  await expect(page.locator('#telegramView [data-tg-rd="room-a|2026-10-06"]')).toBeVisible(); await expect(row).toHaveCount(0); expect(errors).toEqual([]);
 });

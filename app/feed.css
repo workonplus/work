@@ -1,4 +1,4 @@
-/* CALL-통화메뉴·TG-소식메뉴 4단계: 통화(#callsView, call-feed.js)·텔레그램 소식(#telegramView, telegram-feed.js) 화면.
+/* CALL-통화메뉴·TG-소식메뉴 4단계: 통화(#callsView, call-feed.js)·텔레그램 지난 요약(#telegramView, telegram-feed.js — 방·날 하나, 목록 없음) 화면.
    시안 docs/design/mockups/call-telegram-feed.html. 콤팩트한 줄, 작은 버튼(UI-버튼기준: 보조 --ds-compact-height, 채운 버튼은 [저장] 하나,
    누르는 범위는 ::after로 --kptu-touch-target). 색은 --kptu-*·--ds-* 토큰만 쓴다(방 색 6개는 기존 --ds-kind-*·--ds-file-* 톤다운 짝).
    PC(761px~)는 왼쪽 목록 1/3 · 오른쪽 상세 2/3(--ds-split-*, split-resize.js), 폰은 목록 → 상세 한 칸. */
@@ -18,11 +18,10 @@
 .feed-view .feed-k-row .feed-k{margin:0}
 .feed-view .feed-sum-row{display:flex;align-items:flex-start;gap:8px}
 .feed-view .feed-sum-row .feed-sum{flex:1 1 auto;min-width:0}
-.feed-view .feed-select{height:var(--ds-compact-height-sm);max-width:12em;margin:0;padding:0 4px;border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface);color:var(--kptu-ink);font:inherit;font-size:var(--ds-text-meta)}
 .feed-view .feed-more,.feed-view .feed-hov{position:relative;flex:none;width:var(--ds-compact-height);height:var(--ds-compact-height);min-height:0;margin:0;padding:0;border:0;border-radius:var(--ds-radius-control);background:transparent;color:var(--kptu-muted);font:inherit;font-size:var(--ds-text-button);line-height:1;cursor:pointer}
 .feed-view .feed-more::after,.feed-view .feed-hov::after{content:"";position:absolute;inset:-6px}
 .feed-view .feed-more:hover,.feed-view .feed-more[aria-expanded="true"]{background:var(--kptu-surface-subtle)}
-.feed-view :is(.feed-more,.feed-hov,.feed-text-btn,.feed-small,.feed-call,.feed-pinbar):focus-visible{outline:2px solid var(--kptu-info);outline-offset:-2px}
+.feed-view :is(.feed-more,.feed-hov,.feed-text-btn,.feed-small,.feed-call):focus-visible{outline:2px solid var(--kptu-info);outline-offset:-2px}
 .feed-view .feed-small{position:relative;flex:none;height:var(--ds-compact-height);min-height:0;margin:0;padding:0 var(--ds-compact-pad-x);border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface);color:var(--kptu-ink);font:inherit;font-size:var(--ds-compact-text);cursor:pointer}
 .feed-view .feed-small::after{content:"";position:absolute;inset:-6px 0}
 .feed-view .feed-small.primary{border-color:var(--ds-primary-fill,var(--kptu-primary));background:var(--ds-primary-fill,var(--kptu-primary));color:var(--ds-primary-fill-ink,var(--kptu-on-primary))}
@@ -46,7 +45,7 @@
 /* 상세 */
 .feed-view .feed-detail-head{display:flex;align-items:center;gap:8px;min-height:var(--ds-compact-height)}
 .feed-view .feed-detail-name{font-size:var(--ds-text-section);font-weight:var(--ds-weight-medium)}
-.feed-view .feed-detail{max-width:760px}
+.feed-view .feed-detail,#tgDetail{max-width:760px}
 .feed-view .feed-detail p{margin:0 0 6px}
 .feed-view .feed-detail-title{margin:2px 0 0;font-size:15px;font-weight:var(--ds-weight-medium);line-height:1.4}
 .feed-view .feed-meta{font-size:var(--ds-text-meta);color:var(--kptu-muted)}
@@ -75,36 +74,12 @@
 .feed-view .feed-link-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .feed-view .feed-link-actions .feed-status{flex:1 1 auto;margin:0}
 
-/* 텔레그램: 고정 띠·가운데 날짜·방 한 줄(TG-방날짜묶기, 시안 mockups/tg-room-day-group.html) */
-.feed-view .feed-pinbar{display:flex;align-items:center;gap:6px;width:100%;min-height:var(--ds-compact-height);margin:0 0 2px;padding:4px 10px;border:0;border-radius:var(--ds-radius-control);background:var(--kptu-warning-soft);color:var(--kptu-warning);font:inherit;font-size:var(--ds-text-meta);text-align:left;cursor:pointer;box-sizing:border-box}
-.feed-view .feed-pt{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.feed-view .feed-cnt{flex:none;font-size:11px}
-.feed-view .feed-day-center{text-align:center;padding:10px 0 4px}
-/* TG-방고정(시안 A): 날짜 줄 위 맨 위 '고정한 방' 칸. 바탕 없이 아래 선 하나로 구분, 핀은 작게. */
-.feed-view .feed-pinrooms{margin:0 0 2px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
-.feed-view .feed-pinrooms .feed-rd:last-child{border-bottom:0}
-.feed-view .feed-pinmark{margin-right:3px;font-size:10px;vertical-align:1px}
-.feed-view .feed-pday{margin-left:6px;font-size:11px;font-weight:normal;color:var(--kptu-muted)}
-.feed-view .feed-rd{position:relative;display:flex;align-items:flex-start;gap:8px;padding:5px 4px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
-.feed-view .feed-rd.is-selected{background:var(--ds-select-bg);box-shadow:var(--kptu-shadow-select)}
-.feed-view .feed-dot{flex:none;display:flex;align-items:center;justify-content:center;width:22px;height:22px;margin-top:2px;border-radius:50%;font-size:11px;font-weight:var(--ds-weight-medium)}
-.feed-view .feed-rdb{display:block;flex:1 1 auto;min-width:0;margin:0;padding:0;border:0;background:transparent;color:var(--kptu-ink);font:inherit;text-align:left;cursor:pointer}
-.feed-view .feed-rdb:focus-visible{outline:2px solid var(--kptu-info);outline-offset:-2px}
 .feed-view .feed-hov{position:absolute;top:4px;right:4px;display:none;width:24px;height:24px;border:var(--ds-line-width) solid var(--kptu-border);background:var(--kptu-surface)}
 .feed-view .feed-rn{display:block;margin-bottom:1px;font-size:12px;font-weight:var(--ds-weight-medium);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.feed-view .feed-rl{display:block;font-size:var(--ds-text-row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.feed-view .feed-rl:empty{display:none}
 .feed-view .feed-ft{display:flex;gap:10px;margin-top:1px;font-size:11px;color:var(--kptu-muted)}
-.feed-view .feed-older{padding:6px 0;text-align:center}
-.feed-view .feed-rd .feed-small{align-self:center}
 .feed-view .feed-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:var(--ds-text-row);line-height:1.45}
 .feed-view .feed-di.is-open .feed-tx{display:block;-webkit-line-clamp:unset;overflow:visible}
-.feed-view .feed-r1 .feed-dot{background:var(--ds-file-hwp-soft);color:var(--ds-file-hwp-ink)}.feed-view .feed-r1 .feed-rn{color:var(--ds-file-hwp-ink)}
-.feed-view .feed-r2 .feed-dot{background:var(--ds-kind-basket-soft);color:var(--ds-kind-basket-ink)}.feed-view .feed-r2 .feed-rn{color:var(--ds-kind-basket-ink)}
-.feed-view .feed-r3 .feed-dot{background:var(--ds-kind-journal-soft);color:var(--ds-kind-journal-ink)}.feed-view .feed-r3 .feed-rn{color:var(--ds-kind-journal-ink)}
-.feed-view .feed-r4 .feed-dot{background:var(--ds-file-pdf-soft);color:var(--ds-file-pdf-ink)}.feed-view .feed-r4 .feed-rn{color:var(--ds-file-pdf-ink)}
-.feed-view .feed-r5 .feed-dot{background:var(--ds-kind-diary-soft);color:var(--ds-kind-diary-ink)}.feed-view .feed-r5 .feed-rn{color:var(--ds-kind-diary-ink)}
-.feed-view .feed-r6 .feed-dot{background:var(--ds-kind-other-soft);color:var(--ds-kind-other-ink)}.feed-view .feed-r6 .feed-rn{color:var(--ds-kind-other-ink)}
+.feed-view .feed-r1 .feed-rn{color:var(--ds-file-hwp-ink)}.feed-view .feed-r2 .feed-rn{color:var(--ds-kind-basket-ink)}.feed-view .feed-r3 .feed-rn{color:var(--ds-kind-journal-ink)}.feed-view .feed-r4 .feed-rn{color:var(--ds-file-pdf-ink)}.feed-view .feed-r5 .feed-rn{color:var(--ds-kind-diary-ink)}.feed-view .feed-r6 .feed-rn{color:var(--ds-kind-other-ink)}
 .feed-view .feed-detail-name{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .feed-view .feed-detail-name .feed-rn{display:inline;margin:0;font-size:var(--ds-text-section)}
 .feed-view .feed-open{position:relative;flex:none;margin:0;padding:0 2px;border:0;background:transparent;color:var(--kptu-primary-ink);font:inherit;font-size:var(--ds-text-meta);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -133,12 +108,6 @@
 .feed-view .feed-at{flex:none;width:36px;font-size:11px;color:var(--kptu-muted);font-variant-numeric:tabular-nums}
 .feed-view .feed-who{flex:none;width:22px;color:var(--kptu-muted)}
 .feed-view .feed-rt{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
-
-/* 삭제했어요·되살렸어요 + [되돌리기] 한 줄. 아래 탭 바로 위(탭에 가리지 않게). */
-.feed-view .feed-undo{position:fixed;z-index:40;left:50%;bottom:calc(var(--kptu-mobile-tab-height,0px) + 12px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:6px 12px;border-radius:var(--kptu-radius-md);background:var(--kptu-ink);color:var(--kptu-surface);font-size:var(--ds-text-meta);box-shadow:var(--kptu-shadow-float);white-space:nowrap}
-.feed-view .feed-undo-btn{position:relative;min-height:0;margin:0;padding:0 2px;border:0;background:transparent;color:inherit;font:inherit;font-weight:var(--ds-weight-medium);text-decoration:underline;cursor:pointer}
-.feed-view .feed-undo-btn::after{content:"";position:absolute;inset:-12px -8px}
-.feed-view .feed-undo-btn:focus-visible{outline:2px solid var(--kptu-info);outline-offset:2px}
 
 /* 메뉴(통화 ⋯·소식 ⋯·길게 누르기·오른쪽 클릭이 같은 판) */
 .feed-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:4px;border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float);z-index:1600;overflow:auto}
@@ -173,17 +142,16 @@
   #appView .feed-view .feed-split{display:grid;grid-template-columns:minmax(var(--ds-split-list-min),var(--ds-split-list)) minmax(0,var(--ds-split-detail));grid-template-rows:auto;align-items:start;column-gap:var(--kptu-space-3)}
   /* UI-선택표시톤다운 ②: 긴 제목은 '…'로 줄고(.feed-title) 꼬리표는 약칭이라, 가로 스크롤 막대가 생기지 않게 가로 넘침은 자른다(clip: 스크롤 틀을 만들지 않음). */
   #appView .feed-view .feed-list{grid-column:1;grid-row:1;min-width:0;overflow-x:clip}
-  /* UI-전수디자인점검 F23: 고른 것이 없어 오른쪽 칸이 숨으면(call-feed.js·telegram-feed.js paint) 목록이 두 칸을 다 쓴다. 안내문 상자는 두지 않는다. */
+  /* UI-전수디자인점검 F23: 고른 것이 없어 오른쪽 칸이 숨으면(call-feed.js paint) 목록이 두 칸을 다 쓴다. 안내문 상자는 두지 않는다. */
   #appView .feed-view .feed-split:has(> .feed-pane[hidden]) > .feed-list{grid-column:1 / -1}
   #appView .feed-view .feed-pane{grid-column:2;grid-row:1;min-width:0;padding:var(--kptu-space-3);border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-box);background:var(--kptu-surface)}
 }
 
-/* CALL-목록상세정리: 폰에서 '‹ 통화'·'‹ 업무 통화'·'‹ 소식'이 보일 때는 맨 위 화면 이름('통화')을 감춰 한 줄만 남긴다(바구니 상세와 같은 방식, ui-standard.css). */
+/* CALL-목록상세정리: 폰에서 '‹ 통화'·'‹ 업무 통화'·'‹ 뒤로'이 보일 때는 맨 위 화면 이름('통화')을 감춰 한 줄만 남긴다(바구니 상세와 같은 방식, ui-standard.css). */
 @media(max-width:760px){
   html:where([data-kptu-view="calls"]):has(#callsView:not(.hidden) :is([data-cf-back],[data-cf-box="work"])) #appView > .mobile-shell-header,
-  html:where([data-kptu-view="telegram"]):has(#telegramView:not(.hidden) :is([data-tg-back]:not([data-tg-roomback]),[data-tg-shelf-back])) #appView > .mobile-shell-header{ display:none; }
-  /* S70-57: 방 상세(‹ 소식에 data-tg-roomback)는 머리 줄을 남긴다 — 그 줄의 맨 위 칸이 '텔레그램 소식에서 찾기'(그 방 찾기)다. */
-  /* UI-화면정리 C(B① 위쪽 빈 띠): 이름을 감춘 머리줄이 빈 채로 남고 그 아래에 '‹ 통화'·'‹ 소식' 줄이 따로 있어 위쪽 70~80px이 비었다.
+  html:where([data-kptu-view="telegram"]):has(#telegramView:not(.hidden) [data-tg-back]) #appView > .mobile-shell-header{ display:none; }
+  /* UI-화면정리 C(B① 위쪽 빈 띠): 이름을 감춘 머리줄이 빈 채로 남고 그 아래에 '‹ 통화'·'‹ 뒤로' 줄이 따로 있어 위쪽 70~80px이 비었다.
      UI-머리줄겹침(2026-10-30): 빈 위 머리줄을 위에서 접고(display:none), '‹' 줄은 음수 여백 없이 제자리에서 첫 줄이 된다(위에 다른 칸이 있으면 그 아래). */
   #appView .feed-view .feed-pane > .feed-detail-head:first-child,
   #appView .feed-view .feed-list > .feed-head:first-child:has(> .back-text){ margin:0 0 12px; min-height:var(--kptu-touch-target,44px); }
@@ -212,7 +180,7 @@
 .feed-view .feed-sumedit-line{display:flex;align-items:center;gap:4px;margin:3px 0}
 .feed-view .feed-decide-btns{align-items:center;gap:0;padding-right:2px}
 
-/* TG-발언자이름: 원문 줄의 말한 사람(이름 > 나 > A), A 아래 작은 [이름 붙이기], 이름 상자, 보낸 사람 이름 목록. 크기·색은 기존 토큰만(UI-버튼기준). */
+/* TG-발언자이름: 원문 줄의 말한 사람(이름 > 나 > A), A 아래 작은 [이름 붙이기], 이름 상자. 크기·색은 기존 토큰만(UI-버튼기준). */
 .feed-view .feed-raw-wide .feed-who{width:68px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .feed-view .feed-who.is-named{color:var(--kptu-primary-ink)}
 .feed-view .feed-who.is-self{color:var(--kptu-muted)}
@@ -223,32 +191,11 @@
 .feed-view .feed-whotag:focus-visible{outline:2px solid var(--kptu-info);outline-offset:1px}
 .feed-view .feed-sbox{display:grid;gap:6px;margin:4px 0 8px;padding:8px 10px;border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface)}
 .feed-view .feed-sbox-title{margin:0;font-size:var(--ds-text-row);font-weight:var(--ds-weight-medium)}
-.feed-view .feed-sbox-note{margin:0;font-size:11px;line-height:1.5;color:var(--kptu-muted)}
 .feed-view .feed-sbox .feed-edit-input{width:100%}
 .feed-view .feed-scope{justify-self:start;padding:1px 6px;border-radius:4px;background:var(--kptu-primary-soft);color:var(--kptu-primary-ink);font-size:11px}
 .feed-view .feed-scope.is-one{background:var(--kptu-surface-subtle);color:var(--kptu-muted)}
 .feed-view .feed-chips{display:flex;flex-wrap:wrap;gap:4px}
-.feed-view .feed-grp{padding:8px 0 2px;font-size:11px;color:var(--kptu-faint,var(--kptu-muted))}
-.feed-view .feed-person{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:var(--ds-line-width) solid var(--kptu-border);font-size:var(--ds-text-row)}
-.feed-view .feed-person .feed-more{align-self:center;margin-left:auto}
-.feed-view .feed-person.is-un .feed-pnm{color:var(--kptu-muted)}
-.feed-view .feed-pnm{min-width:0;flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.feed-view .feed-psrc{flex:none;padding:0 5px;border-radius:4px;background:var(--kptu-primary-soft);color:var(--kptu-primary-ink);font-size:11px}
-.feed-view .feed-psrc.is-hand{background:var(--kptu-surface-subtle);color:var(--kptu-muted)}
-.feed-view .feed-pmt{flex:none;margin-left:auto;font-size:11px;color:var(--kptu-muted);white-space:nowrap}
-.feed-view .feed-person .feed-whotag{flex:none;display:inline-block}
-.feed-view .feed-person .feed-pmt+.feed-more,.feed-view .feed-person .feed-whotag+.feed-more{margin-left:0}
 
-/* 텔레그램 4-나: 칸 줄(전체·폴더·+ 폴더·보관함), 줄 밀기 버튼, 행 ⋯ */
-.feed-view .feed-chiprow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ds-chip-row-gap,4px);margin:0 0 4px;padding:2px 0}
-/* UI-칩줄두줄(10/31): 칸 줄은 옆으로 밀지 않고 두 줄 + [더보기 ▾](공용 chip-rows.js). 칩 모양은 공용 ④ button.ds-chip(PILL-A '칩모양 가') — 여기는 자리·색만. */
-.feed-view .feed-chiprow .feed-chip.is-box{margin-left:auto}
-.feed-view .feed-chiprow .feed-folder-more{width:var(--ds-compact-height-sm,24px);height:var(--ds-compact-height-sm,24px)}
-.feed-view .feed-swipe{position:relative;background:var(--kptu-surface)}
-.feed-view .feed-swipe>.feed-rd{z-index:1;background:var(--kptu-surface);touch-action:pan-y}
-.feed-view .feed-swipe>.feed-rd.is-selected{background:var(--ds-select-bg);box-shadow:var(--kptu-shadow-select)}
-@media(min-width:761px) and (hover:hover){.feed-view .feed-swipe>.feed-rd:hover .feed-hov{display:block}}
-@media(min-width:761px){.feed-view .feed-swipe>.feed-rd:focus-within .feed-hov,.feed-view .feed-swipe>.feed-rd .feed-hov[aria-expanded="true"]{display:block}}
 /* TG-요약고치기: 그날 요약 상자의 ✎ + 복사 단추 묶음, 고치기 상자, '고침' 표시 */
 .feed-view .feed-k-btns{display:inline-flex;align-items:center;gap:2px}
 .feed-view .feed-edited{font-size:11px;font-weight:normal;color:var(--kptu-muted)}
@@ -260,24 +207,6 @@
 .feed-view .feed-se-actions .feed-status{flex:1 1 auto;margin:0;min-width:0}
 .feed-view .feed-se-orig{order:-1;margin-right:auto;font-size:11px;white-space:nowrap}
 
-/* TG-방별보기: 칸 줄 맨 앞 [날짜별 | 방별] 작은 두 칸 단추, 방별 상세의 날짜 묶음(날짜 머리 · 그날 요약 · 소식 줄). */
-/* UI-보기탭한모양(S52-17): [날짜별|방별]은 공용 ⑤ 보기 바꾸기(.ds-seg). 여기는 자리만. */
-#telegramView .feed-vsw{margin-right:4px}
-#telegramView .feed-rday + .feed-rday{margin-top:6px;border-top:var(--ds-line-width) solid var(--kptu-border)}
-#telegramView .feed-rday-head{margin:0;font-weight:var(--ds-weight-medium,500)}
-/* S67-45 TG-방상세요약먼저: 방 상세는 날마다 요약만, 상자 오른쪽 위 작은 [소식 n]·[원문 n]으로 그날 소식 줄·원문을 펼친다. 위쪽 찾은 소식 줄(찾을 글자는 맨 위 칸, S70-57). */
-#telegramView .feed-rexp{color:var(--kptu-link);font-size:var(--ds-text-meta);white-space:nowrap}
-#telegramView .feed-rexp[aria-expanded="true"]{color:var(--kptu-ink);font-weight:var(--ds-weight-medium)}
-#telegramView .feed-found{margin:0 0 6px;padding-bottom:2px;box-shadow:inset 0 -1px 0 var(--kptu-border)}
-#telegramView .feed-found-n{margin:2px 0;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
-#telegramView .feed-found-row{display:flex;align-items:baseline;gap:8px;width:100%;padding:6px 4px;color:var(--kptu-ink);font-size:var(--ds-text-row);text-align:left;box-shadow:inset 0 1px 0 var(--kptu-border)}
-#telegramView .feed-found-row .feed-at{flex:none;width:auto;white-space:nowrap;font-size:var(--ds-text-meta);color:var(--kptu-muted);font-variant-numeric:tabular-nums}
-#telegramView .feed-found-row .feed-tx{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#telegramView .feed-found-row.is-found{box-shadow:inset 0 1px 0 var(--kptu-border),inset 2px 0 0 var(--kptu-link)}
-#telegramView .feed-di.is-found{box-shadow:inset 2px 0 0 var(--kptu-link)}
-#telegramView .feed-rm.is-found{padding-left:6px;box-shadow:inset 2px 0 0 var(--kptu-link)} /* 원문 줄은 왼쪽 여백이 없어 선이 글자를 덮지 않게 들인다 */
-/* PC 목록 칸(1/3)은 좁아 [날짜별 | 방별]까지 한 줄에 다 들어가지 않을 수 있다: 칸 안 가로 스크롤 대신 다음 줄로 넘긴다(UI-칸안스크롤하나로). 폰은 지금처럼 옆으로 민다. */
-@media (min-width:761px){#telegramView .feed-chiprow{flex-wrap:wrap;overflow-x:visible;row-gap:4px}}
 /* TG-원문폰배치: 원문 메시지·시각별 요약·통화 전문 줄. PC(761px 이상)는 왼쪽 칸 그대로.
    폰(760px 이하, 폴드 접힘·펼침 공통)은 '시각 · 이름'을 작은 한 줄로 올리고 글은 화면 폭 전체. 긴 원문은 6줄로 접고 [더보기]. 크기·색은 기존 토큰만(UI-버튼기준). */
 .feed-view .feed-rt-more{display:none}
@@ -299,16 +228,5 @@
   .feed-view .feed-script p{flex-direction:column;gap:0}
   .feed-view .feed-script b{max-width:none;font-size:11px}
 }
-/* TG-요청강조: 나한테 온 요청이 있는 줄만 노란 띠(왼쪽 3px)·아주 연한 노랑 바탕·노란 꼬리표. 노란 띠는 이 줄에만 쓴다. 담당조직·일정은 회색 작은 꼬리표. */
-.feed-view .feed-swipe>.feed-rd.is-ask,.feed-view .feed-rd.is-ask{background:color-mix(in srgb,var(--kptu-warning-soft) 45%,var(--kptu-surface));box-shadow:inset 3px 0 0 var(--kptu-warning)}
-.feed-view .feed-swipe>.feed-rd.is-ask.is-selected,.feed-view .feed-rd.is-ask.is-selected{background:var(--ds-select-bg);box-shadow:inset 3px 0 0 var(--kptu-warning),var(--kptu-shadow-select)}
-.feed-view .feed-di.is-ask{box-shadow:inset 3px 0 0 var(--kptu-warning)}
-.feed-view .feed-di.is-ask .feed-di-row{padding-left:6px}
-.feed-view .feed-ask{display:block;margin-top:1px;font-size:11px;line-height:1.4;color:var(--kptu-warning);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.feed-view .feed-mark{padding:0 4px;border-radius:4px;background:var(--kptu-surface-subtle);color:var(--kptu-muted)}
-.feed-view .feed-chiprow .feed-chip.is-ask{color:var(--kptu-warning)}
-/* TG-안본것: 안 연 방·날은 이름 옆 작은 점, 연 것은 글자만 살짝 흐림(띠·꼬리표 색은 그대로). */
-.feed-view .feed-unseen{display:inline-block;width:6px;height:6px;margin-left:5px;border-radius:50%;background:var(--kptu-info);vertical-align:2px}
-.feed-view .feed-rd.is-seen .feed-rn,.feed-view .feed-rd.is-seen .feed-rl{opacity:.62}
 /* S52-39 NEWS-원문복사선택: 소식 ⋯ [원문 모두 선택]이 원문만 고르게, 원문 안 작은 단추 글자([더보기]·[이름 붙이기])는 선택·복사에 들지 않는다. */
 .feed-view [data-tg-raw] :is(.feed-rt-more,.feed-whotag){user-select:none;-webkit-user-select:none}

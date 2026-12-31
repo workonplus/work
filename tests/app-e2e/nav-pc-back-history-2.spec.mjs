@@ -7,7 +7,6 @@ import {readFileSync,mkdirSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {openHome} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
-import {installTgServer,telegramRows} from './helpers/tg-room-day-server.mjs';
 import {bootLibrary,libFolder} from './helpers/library-folder-server.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {baseState,mockApp,signIn} from './helpers/filter-chip-fixture.mjs';
@@ -60,51 +59,6 @@ test('폰 412 아스날: 리뷰는 겹 하나 — 뒤로 = 목록, 고른 경기
  expect(await page.evaluate(()=>history.state?.kptuPick||null)).toBe(null);
  await page.goBack();
  await expect(page.locator('#arsenalRoot [data-ars-review]')).toBeHidden();await expect(page.locator('#arsenalView')).toBeVisible();
- expect(errors).toEqual([]);
-});
-
-// ── 텔레그램 날짜별 ──
-const A6='room-a|2026-10-06',B6='room-b|2026-10-06',A5='room-a|2026-10-05';
-async function openTelegram(page,width){
- await page.setViewportSize({width,height:860});
- await openHome(page,{beforeLoad:async()=>{
-  for(const path of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+path,r=>r.fulfill({json:[]}));
-  await installTgServer(page,{items:telegramRows(),writes:[],calls:[]});
- }});
- await page.evaluate(()=>window.KPTURouter.go('calendar'));await expect(page.locator('#calendarView')).toBeVisible();
- await page.evaluate(()=>window.KPTURouter.go('telegram'));
- await expect(page.locator('#telegramView [data-tg-rd]').first()).toBeVisible();
-}
-const tgRow=(page,key)=>page.locator(`#telegramView [data-tg-rd="${key}"]`);
-const tgOpen=(page,key)=>tgRow(page,key).locator('.feed-rdb');
-const tgPicked=(page,key)=>expect(tgRow(page,key)).toHaveClass(/is-selected/);
-
-test('PC 1280 텔레그램 날짜별: A → B → C 에서 ‹ = B, ‹ = A, ‹ = 목록만, ‹ = 그 전 화면, › = 목록 → A, 주소 rday',async({page})=>{
- const errors=watchErrors(page);
- await openTelegram(page,1280);
- const detail=page.locator('#tgDetail');
- await expect(detail).toBeHidden();
- for(const key of [A6,B6,A5]){await tgOpen(page,key).click();await tgPicked(page,key)}
- await expect(page).toHaveURL(/[?&]rday=room-a%3A2026-10-05(?:&|$)|[?&]rday=room-a:2026-10-05(?:&|$)/);
- await topBack(page).click();await tgPicked(page,B6);await shot(page,'2-telegram-day-back-B');
- await page.goBack();await tgPicked(page,A6);
- await topBack(page).click();await expect(detail).toBeHidden();await expect(page).not.toHaveURL(/[?&]rday=/);
- await topBack(page).click();await expect(page.locator('#calendarView')).toBeVisible();
- await topForward(page).click();await expect(page.locator('#telegramView')).toBeVisible();await expect(detail).toBeHidden();
- await topForward(page).click();await tgPicked(page,A6);await expect(detail.locator('[data-tg-daybox]')).toBeVisible();
- // 새로고침해도 같은 날이 열린다(주소 rday).
- await page.reload();await tgPicked(page,A6);
- expect(errors).toEqual([]);
-});
-
-test('폰 412 텔레그램 날짜별: 상세는 겹 하나 — 뒤로 = 목록, 고른 날 기록은 쌓지 않는다',async({page})=>{
- const errors=watchErrors(page);
- await openTelegram(page,412);
- await tgOpen(page,A6).click();
- await expect(page.locator('#tgDetail [data-tg-back]')).toBeVisible();
- expect(await page.evaluate(()=>history.state?.kptuPick||null)).toBe(null);
- await page.goBack();
- await expect(page.locator('#tgDetail [data-tg-back]')).toBeHidden();await expect(page.locator('#telegramView')).toBeVisible();
  expect(errors).toEqual([]);
 });
 

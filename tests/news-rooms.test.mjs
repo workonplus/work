@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {isPost, postTitle, postKind, newsPostItems, markPostLinks, takeRoomPosts, NEWS_POSTS_FN, NEWS_POSTS_MAX, POST_TITLE_CHARS} from '../supabase/functions/collector-feed/news-rooms.ts';
-import {roomBody, isRoomKey, roomSources, withRooms, keysWithRooms} from '../app/news-rooms.js';
+import {readRoomBody, isRoomKey, roomSources, withRooms, keysWithRooms} from '../app/news-rooms.js';
 import {bodyView} from '../app/now-model.mjs';
 
 const LONG = '합성 교섭이 오늘 다시 열렸습니다. 지어낸 요구안 다섯 가지를 전하고 다음 주까지 답을 달라고 했습니다. 함께해 주신 모든 분께 고맙습니다. 지어낸 다음 소식도 이 방에서 전하겠습니다.';
@@ -64,11 +64,13 @@ test('글로 모을 메시지에만 있는 주소에 post 표시, 짧은 메시�
   assert.equal(markPostLinks(items, [m(2, '짧음 https://a.example.org/2')], clean), items);
 });
 
-test('본문: 수집함 글자를 줄마다 글자 문단으로. HTML은 글자 그대로 남고, 없으면 못 읽음', () => {
-  const b = roomBody('첫 줄\n\n<img src=x onerror=alert(1)>\r\n셋째 https://union.example.org/1');
-  assert.deepEqual(b.blocks.map(x => x.text), ['첫 줄', '<img src=x onerror=alert(1)>', '셋째 https://union.example.org/1']);
-  assert.ok(b.blocks.every(x => x.t === 'p')); assert.equal(bodyView(b).state, 'ok');
-  assert.equal(bodyView(roomBody(null)).state, 'failed');
+test('본문은 앱에 없다: 뉴스방 글이면 못 읽음(원래 주소로), 다른 글이면 null. 대화 사본은 묻지 않는다', async () => {
+  const asked = [], had = globalThis.window;
+  globalThis.window = {KPTURuntime: {api: async path => { asked.push(path); return path.includes('id=eq.room-post') ? [{id: 'room-post'}] : []; }}};
+  try {
+    assert.equal(bodyView(await readRoomBody('room-post')).state, 'failed'); assert.equal(await readRoomBody('site-post'), null);
+  } finally { globalThis.window = had; }
+  assert.ok(asked.every(p => p.startsWith('/rest/v1/app_outside_articles?')));
   // 글자 그리기는 esc와 http(s) 링크만(now-detail.js proseText 한 곳).
   const src = readFileSync(new URL('../app/now-detail.js', import.meta.url), 'utf8');
   assert.match(src, /return `<p>\$\{proseText\(b\.text\)\}<\/p>`/); assert.match(src, /isRoomKey\(cur\.head\.sourceKey\)\) return ''/);

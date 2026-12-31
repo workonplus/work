@@ -4,6 +4,20 @@
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
 
 export const NO_DUE_WAIT_DAYS = 3;
+// 텔레그램의 메시지 하나를 바로 여는 주소(요청 5420, docs/design/tg-ai-off.md 7절). 지난 요약의 [텔레그램에서 열기](tg-day-model.mjs)도 이것을 쓴다.
+// 슈퍼그룹·채널 번호(-100…)만 메시지 주소가 있다. 작은 그룹·1:1 방은 메시지를 가리키는 주소가 없어 ''.
+export function messageUrl(room, message) {
+  const at = /^-100(\d{1,15})$/.exec(String(room ?? '')), id = String(message ?? '');
+  return at && /^[1-9]\d{0,11}$/.test(id) ? `https://t.me/c/${at[1]}/${id}` : '';
+}
+// 약속이 나온 텔레그램 자리. 새 줄 wait:tg:r:<방>:<날>:<메시지 번호> → {room, day, url: 텔레그램에서 그 메시지를 여는 주소('' = 그런 주소가 없는 방)},
+// 옛 줄 wait:tg:<묶음>:<차례> → {feedRef}(지난 요약의 그 소식). 통화 줄·모양이 다른 것은 null.
+export function waitingSource(ref) {
+  const s = String(ref || ''), r = /^wait:tg:r:([A-Za-z0-9_.:-]{1,100}):(\d{4}-\d{2}-\d{2}):([A-Za-z0-9_.:-]{1,40})$/.exec(s);
+  if (r) return {room: r[1], day: r[2], url: messageUrl(r[1], r[3])};
+  const old = /^wait:(tg:[0-9a-f]{32}:\d{1,3})$/.exec(s);
+  return old ? {feedRef: old[1]} : null;
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const WAIT_SELECT = 'id,origin,who_name,what,due_day,said_day,source_ref,status,remind_at,created_at';
@@ -34,7 +48,9 @@ export const waitingLateCount = (items, now = new Date()) => (items || []).filte
 export function waitingLine(item, now = new Date()) {
   const today = seoulDateKey(now), from = lateFrom(item), over = daysBetween(from, today) + 1;
   const meta = !isLate(item, now) ? `${md(keyDays(from, -1))}까지 기다림` : `${item.due ? `기한 ${md(item.due)}` : `${md(item.said)}에 말함`} · ${over}일 지남`;
-  return {body: `${item.who} · ${item.what}`, meta};
+  // 텔레그램 새 줄은 어느 방·언제 말한 것인지 함께(누를 수 없는 줄도 이것으로 찾아간다). 날이 이미 앞에 있으면 방만.
+  const at = item.room ? `${item.room}${meta.startsWith(md(item.said)) ? '' : ` ${md(item.said)}`}` : '';
+  return {body: `${item.who} · ${item.what}`, meta: at ? `${meta} · ${at}` : meta};
 }
 // 상태 고치기 몸통(화면이 고칠 수 있는 칸만: status·remind_at·decided_at·updated_at).
 export function waitingPatch(act, nowIso, remindAt = null) {

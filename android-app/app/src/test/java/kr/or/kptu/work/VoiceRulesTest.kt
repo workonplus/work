@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** REC-말로남기기(요청 #4213): 받아쓰기 창 결과 → 웹2 다리 글, 이어 듣기(요청 #5457) 다리 글. 앱은 녹음하지 않는다(마이크 권한은 받아쓰기에만). */
+/** REC-말로남기기(요청 #4213): 받아쓰기 창 결과 → 웹2 다리 글, 이어 듣기(요청 #5457) 다리 글. 앱은 녹음하지 않는다(마이크 권한은 받아쓰기와 영어 말하기에만). */
 class VoiceRulesTest {
     @Test
     fun cancelSendsNothingAndTextIsJson() {
@@ -44,9 +44,10 @@ class VoiceRulesTest {
     }
 
     @Test
-    fun microphoneIsOnlyForDictationAndNothingIsRecorded() {
-        // 2026-12-09 '녹음은 앱 밖에서만'(녹음 파일) 그대로. 2026-12-30(요청 #5457)부터 마이크 권한은 안드로이드 받아쓰기 하나에만 쓴다:
-        // 권한을 다루는 코드는 VoiceLive 한 파일이고, 앱 코드 어디에도 소리를 받거나 파일로 만드는 부품·마이크 서비스가 없다.
+    fun microphoneIsOnlyForDictationAndSpeakingPracticeAndTheAppRecordsNothing() {
+        // 2026-12-09 '녹음은 앱 밖에서만'(녹음 파일) 그대로. 2026-12-30(요청 #5457)부터 마이크 권한은 안드로이드 받아쓰기에 쓴다.
+        // 하나 더(2026-12-30 사용자 결정 영어 말하기, 2026-12-31 폰 앱에서도): 웹 화면이 문제 하나의 답(1분 안쪽)을 말할 때 빌려 준다(WebMic, 조건은 MicRulesTest).
+        // 권한을 다루는 코드는 이 두 파일뿐이고, 앱 코드 어디에도 소리를 받거나 파일로 만드는 부품·마이크 서비스가 없다.
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertEquals(1, Regex("RECORD_AUDIO").findAll(manifest).count())
         for (bad in listOf("FOREGROUND_SERVICE_MICROPHONE", "foregroundServiceType=\"microphone", "CAPTURE_AUDIO")) assertFalse(bad, manifest.contains(bad))
@@ -56,7 +57,8 @@ class VoiceRulesTest {
         for (file in code) {
             val text = file.readText()
             for (bad in listOf("android.media.MediaRecorder", "AudioRecord", "AudioPlaybackCapture", "onAudioFramesCaptured", "EXTRA_AUDIO_SOURCE")) assertFalse("${file.name}: $bad", text.contains(bad))
-            if (file.name != "VoiceLive.kt") for (only in listOf("permission.RECORD_AUDIO", "createSpeechRecognizer", "createOnDeviceSpeechRecognizer")) assertFalse("${file.name}: $only", text.contains(only))
+            if (file.name != "VoiceLive.kt") for (only in listOf("createSpeechRecognizer", "createOnDeviceSpeechRecognizer")) assertFalse("${file.name}: $only", text.contains(only))
+            if (file.name !in setOf("VoiceLive.kt", "WebMic.kt")) assertFalse(file.name, text.contains("permission.RECORD_AUDIO"))
         }
         val live = File("src/main/java/kr/or/kptu/work/VoiceLive.kt").readText()
         // 받은 소리(버퍼)를 쓰지 않고, 폰의 소리 크기를 건드리지 않고, 뒤에서 듣는 서비스로 만들지 않는다.
@@ -65,10 +67,8 @@ class VoiceRulesTest {
     }
 
     @Test
-    fun webPagesNeverGetTheMicrophoneAndListeningStopsWhenAway() {
+    fun listeningStopsWhenAway() {
         val main = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
-        assertTrue(main.contains("override fun onPermissionRequest(request: PermissionRequest) = request.deny()"))
-        assertFalse(main.contains("request.grant("))
         assertTrue(Regex("""override fun onPause\(\) \{\s+resumed = false\s+voiceLive\.onAway\(\)""").containsMatchIn(main))
         assertTrue(Regex("""override fun onDestroy\(\) \{\s+alive = false\s+voiceLive\.close\(\)""").containsMatchIn(main))
         assertTrue(Regex("""voiceReply = null\s+voiceLive\.onPageGone\(\)""").containsMatchIn(main))
@@ -103,6 +103,6 @@ class VoiceRulesTest {
         assertEquals(" KPTUVoice/1", VoiceRules.UA)
         assertEquals(" KPTUVoice/2", VoiceRules.UA_LIVE)
         // HLTH-걷기(요청 4321번): 걷기 다리 표시가 받아쓰기 표시 다음에(github 판만), 아이콘 바꾸기 표시(BRAND-복둥닷컴)가 판 표시 앞에 들어간다.
-        assertTrue(main.contains("\${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}\${if (BuildConfig.HEALTH) HealthRules.UA else \"\"}\${AppIconRules.UA}\${BuildConfig.UA_MARK}"))
+        assertTrue(main.contains("\${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}\${if (BuildConfig.HEALTH) HealthRules.UA else \"\"}\${if (BuildConfig.WEB_MIC) MicRules.UA else \"\"}\${AppIconRules.UA}\${BuildConfig.UA_MARK}"))
     }
 }
