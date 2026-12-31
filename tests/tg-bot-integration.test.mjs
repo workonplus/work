@@ -230,12 +230,30 @@ test('통합: 만들고 나온 [열기]는 모두 그 기록의 주소다 — �
 });
 test('정적: [열기] 주소는 open-path.mjs에서 만든다 — 기능 파일이 앱 첫 화면이나 손으로 쓴 주소를 싣지 않는다', () => {
   const dir = new URL('../supabase/functions/_shared/tg-bot/', import.meta.url);
-  const allowed = { 'core.mjs': ['?view=profile'], 'alert-engine.mjs': ['?view=basket'], 'features/reports.mjs': ['?view=meetings', '?view=meetings&meeting='], 'open-path.mjs': ['?view='] };
+  const allowed = { 'core.mjs': ['?view=settings&pane='], 'alert-engine.mjs': ['?view=basket'], 'features/reports.mjs': ['?view=meetings', '?view=meetings&meeting='], 'open-path.mjs': ['?view='] };
   for (const name of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.mjs'))) {
     const code = readFileSync(new URL(name, dir), 'utf8').replace(/\/\/.*$/gm, '');
     assert.doesNotMatch(code, /[aA]ppUrl\((?:ctx, )?''\)/, name);
     for (const [found] of code.matchAll(/\?view=[a-z]*(?:&[a-z]+=)*/g)) assert.ok(allowed[name]?.includes(found), `${name}: ${found}`);
   }
+});
+
+test('정적: 서버 함수가 보내는 내 프로필·설정 주소는 그 화면에 있는 장을 적는다(요청 5505번 — 옛 자리·장 없는 첫 화면으로 보내지 않는다)', () => {
+  const root = new URL('../supabase/functions/', import.meta.url);
+  const router = readFileSync(new URL('../app/app-router.js', import.meta.url), 'utf8');
+  const panes = (view) => [...new RegExp(`${view}:\\{param:'pane',values:\\[([^\\]]+)\\]`).exec(router)[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  const known = { profile: panes('profile'), settings: panes('settings') };
+  const found = [];
+  for (const name of readdirSync(root, { recursive: true }).map(String).filter((f) => /\.(mjs|js|ts)$/.test(f))) {
+    const code = readFileSync(new URL(name, root), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
+    assert.doesNotMatch(code, /내 프로필 ?[>›]/, `${name}: 옮긴 장의 옛 이름`);
+    assert.doesNotMatch(code, /searchParams\.set\('view', ?'(profile|settings)'\)/, `${name}: 주소는 한 글로 적는다`);
+    for (const [, view, pane] of code.matchAll(/\?view=(profile|settings)(?:&pane=([a-z]+))?/g)) {
+      assert.ok(known[view].includes(pane), `${name}: ?view=${view}&pane=${pane}`);
+      found.push(`${view}/${pane}`);
+    }
+  }
+  assert.deepEqual([...new Set(found)].sort(), ['profile/status', 'settings/push', 'settings/tgbot', 'settings/tgsend']);
 });
 
 test('통합: 고르기를 기다리는 동안 명령과 같은 낱말 하나는 답이다(저장·노트). 뒤에 글이 있거나 기다리는 것이 없으면 명령이다', async () => {

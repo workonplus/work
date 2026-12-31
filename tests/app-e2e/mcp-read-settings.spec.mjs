@@ -221,7 +221,7 @@ test('칸: 설정 행에 area_reading이 있으면 마지막 줄 저장한 글(�
   await openProfile(page);
   const p = panel(page);
   await expect(p.locator('[data-mr-enabled]')).toBeVisible({timeout: 15000});
-  expect(await p.locator('[data-mr-area]').evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  expect(await p.locator('[data-mr-area]').evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family', 'reading']);
   const rd = p.locator('[data-mr-area="reading"]');
   await expect(rd).toBeChecked();
   await expect(p.locator('.sl-row:has([data-mr-area="reading"])')).toContainText('저장한 글');
@@ -286,21 +286,17 @@ test('칸: DB에 area_reading 칸이 아직 없어도 연결 칸은 그대로 �
   expect(state.errors).toEqual([]);
 });
 
-// TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 운영자 기능 telegram이 있는 계정만 '텔레그램 수집함' 줄(기본 켬).
-test('칸: 기능 telegram이 있으면 처음 보일 때부터 여섯째 줄 텔레그램 수집함(기본 켬), 끄면 area_telegram만 저장', async ({page}) => {
+// 요청 #5420(docs/design/tg-ai-off.md 7절): 대화 사본을 앱에 두지 않아 찾기 도구와 함께 '텔레그램 수집함' 스위치를 내렸다.
+test('칸: 기능 telegram이 있는 계정에도 텔레그램 수집함 스위치가 없고 다른 영역은 그대로 저장된다', async ({page}) => {
   const state = await boot(page, {features: ['telegram']});
   await openProfile(page);
   const p = panel(page);
-  const areas = p.locator('[data-mr-area]');
   await expect(p.locator('[data-mr-enabled]')).toBeVisible({timeout: 15000});
-  expect(await areas.evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
-  const tg = p.locator('[data-mr-area="telegram"]');
-  await expect(tg).toBeChecked();
-  await expect(p.locator('.sl-row:has([data-mr-area="telegram"])')).toContainText('텔레그램 수집함');
-  await tg.uncheck();
+  expect(await p.locator('[data-mr-area]').evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family']);
+  await expect(p).not.toContainText('텔레그램 수집함');
+  await p.locator('[data-mr-area="diary"]').uncheck();
   await expect.poll(() => state.patches.length).toBe(1);
-  expect(state.patches).toEqual([{area_telegram: false}]);
-  await expect(tg).not.toBeChecked();
+  expect(state.patches).toEqual([{area_diary: false}]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   expect(state.errors).toEqual([]);
 });

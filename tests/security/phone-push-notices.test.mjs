@@ -75,6 +75,9 @@ const MJ='d2026-11-06';
 const jobFri={workspace_id:WS,status:'done',meeting_id:null,trashed_at:null,finished_at:'2026-11-06T06:40:00.000Z'};
 test('done-items: open paths stay inside the app; next week and ledger promise kinds are gone',()=>{
  assert.equal(D.openPath('meeting_done',MJ),`/work/app/?view=reports&notice=meeting_done.${MJ}`);
+ // 요청 5505번: 시험 알림은 설정의 알림 설정, 수집 멈춤은 내 프로필의 사용 현황 장으로 바로.
+ assert.equal(D.openPath('test','t1'),'/work/app/?view=settings&pane=push&notice=test.t1');
+ assert.equal(D.openPath('collect_stall','c1'),'/work/app/?view=profile&pane=status&notice=collect_stall.c1');
  assert.equal(D.openPath('quiet_digest','2026-11-06'),'/work/app/?notice=quiet_digest.2026-11-06');
  for(const k of D.NOTICE_LOG_KINDS)assert.match(D.openPath(k,'x:1'),/^\/work\/app\/\?[A-Za-z0-9_=&%.-]+$/,k);
  assert.equal(D.NOTICE_LOG_KINDS.includes('next_week'),false);assert.equal(D.NOTICE_LOG_KINDS.includes('commitment'),false);
@@ -143,7 +146,7 @@ test('recent: last 7 days, sent or shown only, newest first, kind/ref/time/open 
  const out=await (await h.user('recent')).json();
  assert.deepEqual(out,{ok:true,items:[
   {kind:'meeting_done',ref_key:MJ,at:'2026-11-06T06:10:00.000Z',opened:true,pushed:false,open:`/work/app/?view=reports&notice=meeting_done.${MJ}`},
-  {kind:'test',ref_key:'t1',at:'2026-11-06T06:00:00.000Z',opened:false,pushed:true,open:'/work/app/?view=profile&notice=test.t1'},
+  {kind:'test',ref_key:'t1',at:'2026-11-06T06:00:00.000Z',opened:false,pushed:true,open:'/work/app/?view=settings&pane=push&notice=test.t1'},
  ]});
  const call=h.state.calls.find(c=>c.table==='app_push_log');
  assert.match(call.query,/sent_at=gte\.2026-10-30T07:00:00\.000Z/);assert.match(call.query,/limit=50/);

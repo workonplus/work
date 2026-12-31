@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createHandler, TOOLS, WRITE_TOOLS, ATTACH_TOOLS, LIBRARY_TOOLS, LIFE_TOOLS, MEAL_TOOLS, PHOTO_TOOLS, TG_SEND_TOOLS, LEGACY_NAMES, SERVER_INFO, INSTRUCTIONS, NOTICE, TG_NOTICE,
+  createHandler, TOOLS, WRITE_TOOLS, ATTACH_TOOLS, LIBRARY_TOOLS, LIFE_TOOLS, MEAL_TOOLS, PHOTO_TOOLS, TG_SEND_TOOLS, LEGACY_NAMES, SERVER_INFO, INSTRUCTIONS, NOTICE,
   protectedResourceMetadata, envelope, writeResult, mapRpcFailure, findTool, dbToolName,
 } from '../../supabase/functions/mcp-read/core.mjs';
 
@@ -37,11 +37,11 @@ test('Claude에 보이는 글자(도구 목록 전체·서버 안내·서버 이
   const init = await (await createHandler({ env, fetchImpl: fake([]) })(post({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18' } }))).json();
   assert.doesNotMatch(JSON.stringify(init.result), OLD);
   assert.equal(init.result.serverInfo.title, '복둥닷컴');
-  for (const text of [INSTRUCTIONS, NOTICE, TG_NOTICE, JSON.stringify(SERVER_INFO)]) assert.doesNotMatch(text, OLD);
+  for (const text of [INSTRUCTIONS, NOTICE, JSON.stringify(SERVER_INFO)]) assert.doesNotMatch(text, OLD);
   assert.equal(protectedResourceMetadata('r', 'a').resource_name, '복둥닷컴');
   // 결과 봉투·쓰기 결과·오류 안내.
-  assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'tg_search')).content[0].text, OLD);
-  assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'tg_get')).content[0].text, OLD);
+  assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'ledger_search')).content[0].text, OLD);
+  assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'reading_get')).content[0].text, OLD);
   assert.doesNotMatch(writeResult({ result: { ok: true } }).content[0].text, OLD);
   for (const code of ['RATE_LIMITED', 'DISCONNECTED', 'AREA_OFF', 'WRITE_OFF', 'CHANGED', 'TOO_LARGE', 'DRIVE_NOT_CONNECTED', 'x']) {
     assert.doesNotMatch(mapRpcFailure(500, { message: code }).join(' '), OLD, code);

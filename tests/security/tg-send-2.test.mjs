@@ -382,7 +382,7 @@ test('휴대폰 알림: WORK ON+에서만 확인되는 초안만, 정해진 제�
   const w = phoneWorld();
   const r = (await (await w.handler(req('mcp-prepare', DELEGATED, prepareBody))).json()).result;
   assert.equal(r.notified, true);assert.equal(r.next, 'app');assert.equal(w.pushes.length, 1);
-  assert.deepEqual(w.pushes[0].message.data, { kind: 'test', title: '텔레그램 보낼 글 확인 · 2명', open: '/work/app/?view=profile&pane=tgsend' });
+  assert.deepEqual(w.pushes[0].message.data, { kind: 'test', title: '텔레그램 보낼 글 확인 · 2명', open: '/work/app/?view=settings&pane=tgsend' });
   assert.doesNotMatch(JSON.stringify(w.pushes), /홍길동|가상 공지|사람101/);
   assert.ok(w.device[0][1].includes(`workspace_id=eq.${WS}`));assert.equal(w.device[0][2], `Bearer ${SERVICE}`);
   assert.equal(w.db.calls.filter((c) => c.url.endsWith('app_tg_send_preview_put')).at(-1).body.p_preview.notified, true);
