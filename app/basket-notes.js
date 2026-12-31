@@ -1491,8 +1491,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!note || pinLock.noteHidden(note)) return;
     const anchor = (trigger?.isConnected ? trigger : null) || detail.querySelector('[data-note-more]') || host;
     const id = note.id, cur = () => notes.find(n => n.id === id) || note;
-    // 요청 5543번: 형광펜·댓글 목록을 받은 뒤에 연다('함께 넣기' 칸이 처음부터 최종 모양 — 늦게 켜지며 바뀌지 않게).
-    void loadNoteMarks().then(() => openNoteSharePanel(anchor, {
+    // 요청 5543번: 형광펜·댓글 목록과 링크의 켬 값을 받은 뒤에 연다('함께 넣기' 칸이 처음부터 최종 모양 — 늦게 켜지며 바뀌지 않게).
+    void Promise.all([loadNoteMarks(), notePub.loadMarks()]).then(() => openNoteSharePanel(anchor, {
       view:pick => shareViewOf(cur(), pick),
       onSend:(value, pick = {}) => {
         if (value === 'text') {

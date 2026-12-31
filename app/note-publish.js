@@ -29,13 +29,15 @@ export function createNotePublish({rt = window.KPTURuntime} = {}) {
     const ids = (Array.isArray(pairs) ? pairs : []).map(p => p?.page_id).filter(id => typeof id === 'string');
     // 휴지통에 든 페이지는 RLS가 숨긴다 → 보이지 않는 짝은 '없음'(다시 게시하면 새로 만든다).
     const pages = ids.length ? await api(`/rest/v1/app_share_pages?workspace_id=eq.${w}&id=in.(${ids.map(q).join(',')})&select=id,status`) : [];
-    // 켬 칸은 따로 읽는다: 칸이 없는 서버에서도 위 짝 읽기(링크 켬·끔)는 그대로 된다.
-    let flags = null;
-    try { flags = await api(`/rest/v1/app_note_share_pages?workspace_id=eq.${w}&select=page_id,share_highlights,share_comments`); } catch { flags = null; }
-    marksReady = Array.isArray(flags);
-    marks = new Map((flags || []).filter(r => typeof r?.page_id === 'string').map(r => [r.page_id, {highlights:r.share_highlights === true, comments:r.share_comments === true}]));
     states = pubStates(pairs, pages); ready = true;
     return states;
+  }
+  // 켬 칸은 공유 창을 열 때만 읽는다(노트 화면을 처음 열 때 요청을 늘리지 않게). 칸이 없는 서버면 실패하고, 창은 고르는 칸을 흐리게만 둔다 — 링크 켬·끔은 그대로 된다.
+  async function loadMarks() {
+    let flags = null;
+    try { flags = await api(`/rest/v1/app_note_share_pages?workspace_id=eq.${q(ws())}&select=page_id,share_highlights,share_comments`); } catch { flags = null; }
+    marksReady = Array.isArray(flags);
+    marks = new Map((flags || []).filter(r => typeof r?.page_id === 'string').map(r => [r.page_id, {highlights:r.share_highlights === true, comments:r.share_comments === true}]));
   }
   const stateOf = noteId => states.get(noteId)?.state || PUB_NONE;
   const isOn = noteId => stateOf(noteId) === PUB_ON;
@@ -175,5 +177,5 @@ export function createNotePublish({rt = window.KPTURuntime} = {}) {
     if (!Array.isArray(rows) || rows.length !== 1 || rows[0][col] !== !!on) throw new Error('링크 설정을 바꾸지 못했어요.');
     marks.set(cur.pageId, {highlights:rows[0].share_highlights === true, comments:rows[0].share_comments === true});
   }
-  return {load, isReady:() => ready, stateOf, isOn, onCount, publish, copy, link, stop, syncPhotos, marksOf, setMarks};
+  return {load, loadMarks, isReady:() => ready, stateOf, isOn, onCount, publish, copy, link, stop, syncPhotos, marksOf, setMarks};
 }
