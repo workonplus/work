@@ -122,6 +122,16 @@ test('AI가 답하지 못하면 다시 할 단추가 있고, 직접 적어도 �
   expect(s.asks.at(-1).items[0].text).toBe('I typed this answer.');
 });
 
+// 화면의 날짜(고정 시계)를 하루 뒤로. 답의 시각 t는 녹음이 끝난 때라 저마다 다르다.
+const DAY1 = Date.parse(STUDY_NOW), DAY2 = DAY1 + 864e5, nextDay = page => page.clock.setFixedTime(new Date(DAY2)), times = s => s.rows.filter(r => r.topic === 'speaking').sort((a, b) => a.body.t - b.body.t || a.body.no - b.body.no).map(r => [r.body.no, r.body.t]);
+test('날짜를 넘겨 [같은 문제 다시]를 하면 새 답은 그날 기록', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, { mic: { fast: 40 } }, '?view=study&st=speak');
+  await st(page).locator('[data-st-kind="op"]').click(); await expect.poll(() => times(s), { timeout: 10000 }).toEqual([[11, DAY1]]);
+  await nextDay(page); await st(page).getByRole('button', { name: '같은 문제 다시' }).click();
+  await expect.poll(() => times(s), { timeout: 10000 }).toEqual([[11, DAY1], [11, DAY2]]);
+  await st(page).locator('[data-st-quit]').click(); await expect(st(page).locator('details summary')).toHaveText([/^1월 5일 · 1문제/, /^1월 4일 · 1문제/]); expect(errors).toEqual([]);
+});
+
 test('저장이 안 되면 알리고 다시 저장하면 남는다', async ({ page }) => {
   const { s, row } = await open(page, PHONE); s.fail = true;
   await st(page).locator('[data-st-go]').click();
@@ -189,6 +199,14 @@ test.describe('폰 앱', () => {
     await expect(st(page).locator('.st-one textarea')).toHaveCount(2); await expect(st(page)).toContainText('3번에서 멈췄어요');
     await st(page).locator('[data-st-rest]').click(); await expect(st(page).locator('.st-run-head')).toContainText('3번');
     await st(page).locator('[data-st-quit]').click(); await expect(page.locator('.kptu-ask:visible')).toContainText('모의를 그만할까요?'); expect(errors).toEqual([]);
+  });
+
+  test('날짜를 넘겨 이어서 하면 앞 답은 녹음한 날, 새 답은 이어서 한 날', async ({ page }) => {
+    let down = true; const ai = { study_hear: b => (down ? { code: 'upstream' } : { texts: b.clips.map(() => 'This is my sample answer.') }) };
+    await fakeShell(page); const { s, errors } = await open(page, PHONE, { mic: { fast: 40 }, ai }, SPEAK);
+    await st(page).locator('[data-st-go]').click(); await cutAt(page, 7); await expect(st(page).getByRole('button', { name: '받아쓰기 다시' })).toBeVisible(); expect(times(s)).toEqual([]);
+    down = false; await nextDay(page); await st(page).locator('[data-st-rest]').click(); // 앞 답도 이튿날에야 받아쓴다
+    await expect.poll(() => times(s), { timeout: 15000 }).toEqual([[3, DAY1], [7, DAY2], [11, DAY2]]); expect(errors).toEqual([]);
   });
 
   test('다시 묻지 않게 거절했으면 폰 설정으로 가는 단추가 있다', async ({ page }) => {

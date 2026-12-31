@@ -72,7 +72,7 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
       if (!await count('준비', x.prep)) return;
       mic.beep(); await sleep(300); if (my !== run) return;
       const finish = mic.record(paint), kept = await count('녹음 중', x.ans, true); if (!kept) { void finish(); return; }
-      phase.textContent = '녹음 끝'; const r = await finish(); if (my !== run) return; x.r = r; x.cut = x.r.sec >= x.ans - .3 && (x.r.end ?? 0) >= x.ans - .6; x.text = ''; await sleep(400); if (my !== run) return;
+      phase.textContent = '녹음 끝'; const r = await finish(); if (my !== run) return; x.r = r; x.t = Date.now(); x.cut = x.r.sec >= x.ans - .3 && (x.r.end ?? 0) >= x.ans - .6; x.text = ''; await sleep(400); if (my !== run) return;
     }
     quiet(); result(my);
   }
@@ -126,9 +126,9 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
     void hearAll();
   }
   const marked = g => el('div', {class: 'st-card'}, el('b', {textContent: `${g.max}점 중 ${g.score}점`}), el('p', {textContent: g.good}), g.cut.length > 0 && el('ul', {class: 'st-ul'}, g.cut.map(t => el('li', {textContent: t}))), g.fix.map(([a, b]) => el('p', {}, el('span', {class: 'is-warn', textContent: a}), ' → ', el('b', {textContent: b}))), g.better && [el('h4', {textContent: '이렇게 말하면'}), el('p', {class: 'st-story', lang: 'en', textContent: g.better}), window.speechSynthesis && button('들어 보기', 'secondary', () => { window.speechSynthesis.cancel(); void say(g.better); })]);
-  // 답 하나 = 한 줄. 같은 답의 저장은 차례로(판 번호가 부딪히지 않게).
+  // 답 하나 = 한 줄. 시각(t)은 녹음이 끝난 때다(다시 한 답·이어서 한 답도 저마다, 받아쓰기가 늦어도 그대로). 같은 답의 저장은 차례로(판 번호가 부딪히지 않게).
   function keep(x) {
-    const body = {t: x.t ||= Date.now(), type: x.type, no: x.no, ans: x.ans, qid: x.qid, q: x.q, text: x.text, start: x.r.start, end: x.r.end, pause: x.r.pause, cut: x.cut, g: x.g || null};
+    const body = {t: x.t, type: x.type, no: x.no, ans: x.ans, qid: x.qid, q: x.q, text: x.text, start: x.r.start, end: x.r.end, pause: x.r.pause, cut: x.cut, g: x.g || null};
     x.key ||= `${body.t.toString(36)}-${x.no}-${Math.random().toString(36).slice(2, 6)}`;
     x.saving = (x.saving || Promise.resolve()).then(async () => { const row = rows.get(x.key), next = row ? await putRow('speaking', row, body) : await addRow('speaking', x.key, body); rows.set(x.key, next); past = [{...body, row: next}, ...past.filter(p => p.row.item !== x.key)]; }).catch(() => notify('답 기록을 저장하지 못했어요'));
     return x.saving;
