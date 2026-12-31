@@ -184,7 +184,7 @@ async function expectSpot(page, { name, sel, want, gap = null, at = null, labels
   const r = await rightClickAt(page, x, y);
   const now = r.result === 'app' ? 'app' : 'browser';
   const expected = gap ? 'browser' : want;
-  expect(now, `${name}: ${gap ? '알려진 빈 곳(' + gap + ') — 고쳤으면 SPOTS에서 gap을 지운다' : '기대 ' + want}`).toBe(expected);
+  expect(now, `${name}: ${gap ? '알려진 빈 곳(' + gap + ') — 고쳤으면 SPOTS에서 gap을 지운다' : '기대 ' + want}(잰 값 ${r.result} — blocked = 기본 메뉴는 막았는데 앱 메뉴가 안 뜸)`).toBe(expected);
   if (labels && !gap) expect(r.labels, name + ' 메뉴 항목').toEqual(labels);
   await closeMenus(page);
   return r;
@@ -234,7 +234,6 @@ const SPOTS = {
   ],
   // BIZ-머리한줄(S71-23): 첫 줄(PC 화면 안 #reportTop)은 ⋯ 대신 [+](data-ctx-screen-item '추가') — 빈 곳 우클릭은 그 단추 메뉴.
   '사업 관리': [{ name: '사업 관리 머리 줄', sel: '#reportTop', want: 'app', labels: ['추가'], at: 700 }],
-  '텔레그램 소식': [{ name: '텔레그램 머리 줄', sel: '#telegramView .feed-head', want: 'app' }],
   '아스날': [{ name: '아스날 경기 글', sel: '#arsenalView .ars-verdict', want: 'app', gap: 'S70-16 고른 글 메뉴(읽기 글) + 화면 머리 ⋯ 없음' }],
 };
 
@@ -249,7 +248,6 @@ const HOME_VIEWS = [
   ['저장한 글', 'reading', '#readingView'],
   ['조직 관리', 'team', '#teamView'],
   ['사업 관리', 'meetings', '#meetingsView'],
-  ['텔레그램 소식', 'telegram', '#telegramView'],
   ['아스날', 'arsenal', '#arsenalView'],
 ];
 
@@ -332,6 +330,17 @@ for (const s of READ_CTX_SCREENS) test('S70-28 읽는 글 1280: ' + s.name, asyn
     if (s.first) expect(r.labels[0], sel).toBe(s.first);
     for (const no of s.never) expect(r.labels, sel).not.toContain(no);
   }
+});
+
+// 글이 보이면 우클릭 메뉴도 이미 준비돼 있다: 화면을 연 뒤 앱 모듈을 더 받지 못하게 막아도 첫 우클릭에 메뉴가 뜬다.
+// (전에는 첫 우클릭 때 메뉴 모듈을 받아, 느린 기기·연결에서 기본 메뉴만 막히고 앱 메뉴는 한참 뒤에 떴다.)
+for (const s of READ_CTX_SCREENS.filter(s => s.want === 'app')) test('S70-28 읽는 글 첫 우클릭은 새로 받는 것 없이 1280: ' + s.name, async ({ page }) => {
+  await instrument(page);
+  await s.open(page);
+  const late = [];
+  await page.route(u => /\/app\/.*\.m?js$/.test(u.pathname), r => { late.push(new URL(r.request().url()).pathname); return r.abort(); });
+  const r = await expectSpot(page, { name: `${s.name} ${s.spots[0]}`, sel: s.spots[0], want: 'app' }).catch(e => { throw new Error(`${e.message}\n늦게 받은 모듈: ${late.join(', ') || '없음'}`); });
+  if (s.first) expect(r.labels[0]).toBe(s.first);
 });
 
 // A(S70-28): 빈 곳 메뉴 항목을 고르면 그 머리 줄 단추를 그대로 누른 것과 같다(같은 단추에서 만든 목록).

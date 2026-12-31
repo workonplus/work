@@ -45,6 +45,8 @@ test('지난 기록: 업무·개인 통화(상대·제목), 텔레그램(이름�
   const tg = rows.find(r => r.key.startsWith('telegram:r1'));
   assert.deepEqual(tg.people, ['p1']);
   assert.equal(tg.text, '철도 지부장방 · 집회 공지 / 장소 변경');
+  const blank = collectRecords({people:[{id:'x', name:'가상인'}], senders:{senders:[{id:'s', name:'가상인'}], links:[{sender_id:'s', room_key:'r9', day:'2026-10-20', label:'A'}]}, rooms:new Map([['r9', {room_label:'가상 방'}]])});
+  assert.deepEqual(blank.map(r => [r.text, r.open]), [['가상 방', null]], '요약이 없는 새 날은 방 이름만, 누르지 않는 줄');
   assert.deepEqual(tg.open, {view:'telegram', room:'r1', day:'2026-10-23', item:'t2'});
   assert.deepEqual(rows.find(r => r.key === 'personal:pc1').open, {view:'calls', id:'pc1'});
   assert.equal(rows.find(r => r.key === 'meeting:m1').text, '정책협의 3차');
@@ -111,7 +113,7 @@ test('화면 연결: 맨 아래 작은 탭 4개(주요 인물 첫 탭), renderer
   assert.match(ui, /from '\.\/feed-data\.js'/);
   assert.match(ui, /from '\.\/tg-sender-data\.js'/);
   assert.match(read('app/call-feed.js'), /window\.KPTUCallFeed = \{reload:\(\) => load\(\), open:openCall, show:showCall\}/);
-  assert.match(read('app/telegram-feed.js'), /window\.KPTUTelegramFeed = \{reload:\(\) => load\(\), show:showDay\}/);
+  assert.match(read('app/telegram-feed.js'), /window\.KPTUTelegramFeed = \{show:showDay\}/);
   assert.doesNotMatch(ui, /waitingCommitmentsPath|KPTULedgerBrowse|'ledger'/);
 });
 

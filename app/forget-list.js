@@ -57,8 +57,8 @@ import {FIRM_LABEL, draftOf, metaLine, noteLine} from './family-notes-model.mjs'
 import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.js';
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
-import {readWaiting, setWaiting} from './forget-waiting.js';
-import {waitingGroups, waitingLine, isLate} from './forget-waiting-model.mjs';
+import {readWaiting, readWaitingRooms, setWaiting} from './forget-waiting.js';
+import {waitingGroups, waitingLine, waitingSource, isLate} from './forget-waiting-model.mjs';
 import {hasFeature, fullApp} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT, PROMISE_MENU, PROMISES_CHANGED} from './forget-promise-model.mjs';
 
@@ -165,7 +165,9 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const upcGroup = upc.length ? {html: groupHtml({key: 'upcoming', kind: 'upcoming', label: '다가오는 것', count: upc.length, rows: upc, open: !shutMem.get('upcoming')})} : null;
     // FORGETWORK ①-c: 기다리는 것 — 지난 것은 [받음][됐어][다시 알림], 아직인 것은 흐리게(버튼 [받음][됐어]만). 머리 숫자 = 지난 것만(홈과 같은 셈).
     const wg = waitingGroups(waiting.filter(w => hit(w.who, w.what)));
-    const wRow = (w, late) => rowHtml({id: `w:${w.id}`, ...waitingLine(w), busy: busy.has(`w:${w.id}`), dots: false, src: '', open: /^wait:tg:(r|[0-9a-f]{32}):/.test(w.ref) ? {attrs: `data-wait-open="${esc(w.id)}"`} : null,
+    // 누르면: 새 텔레그램 줄 = 텔레그램의 그 메시지(그런 주소가 없는 방이면 누르지 않는 줄), 옛 줄 = 지난 요약의 그 소식.
+    const waitOpen = w => { const at = waitingSource(w.ref); return at?.url ? {href: at.url, attrs: 'data-wait-link title="텔레그램에서 열기"'} : at?.feedRef ? {attrs: `data-wait-open="${esc(w.id)}"`} : null; };
+    const wRow = (w, late) => rowHtml({id: `w:${w.id}`, ...waitingLine(w), busy: busy.has(`w:${w.id}`), dots: false, src: '', open: waitOpen(w),
       acts: late ? [['wait-received', '받음'], ['wait-dropped', '됐어'], ['wait-remind', '다시 알림']] : [['wait-received', '받음'], ['wait-dropped', '됐어']],
       attrs: `data-forget-src="waiting"${late ? '' : ' data-wait-pending'}`});
     const wRows = [...wg.late.map(w => wRow(w, true)), ...wg.wait.map(w => wRow(w, false))];
@@ -222,7 +224,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   async function loadWaiting() {
     const workspace = ws();
     if (wWs !== workspace) { wWs = workspace; wLoaded = false; }
-    const state = {failed: false}, got = workspace ? await readWaiting(rt, state) : [];
+    const state = {failed: false}, rows = workspace ? await readWaiting(rt, state) : [], rooms = await readWaitingRooms(rows, rt);
+    const got = rows.map(w => ({...w, room: rooms.get(waitingSource(w.ref)?.room) || ''}));
     if (workspace !== ws()) return;
     waiting = got; wFailed = state.failed; wLoaded = true; paint();
     if (got.length) void loadAskPick().catch(() => {}); // 못 받았으면 누를 때 다시 받는다
@@ -378,7 +381,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       }});
     } catch { busy.delete(key); say('바꾸지 못했어요. 다시 눌러 주세요'); }
   }
-  // 줄 누르기 = 약속이 나온 대화(요청 5420).
+  // 옛 줄 누르기 = 약속이 나온 지난 요약의 소식(요청 5420). 새 줄은 텔레그램 링크라 여기 오지 않는다.
   async function openWait(id) {
     const w = waiting.find(x => x.id === id);
     let ok = false; try { ok = !!w && await (await import('./forget-waiting-open.js')).openWaitingSource(rt, w); } catch { /* 아래 한 줄로 알린다 */ }

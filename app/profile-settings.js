@@ -21,20 +21,20 @@ const $=sel=>document.querySelector(sel);
 // 줄을 누르면 그 화면(?view=profile&pane=…, 라우터 한 겹), 뒤로가기·‹는 내 프로필로. 줄은 공용 설정 줄 부품(settings-list.mjs)이 그린다.
 // 화면 하나에 한 장(data-ps-page)만 보이고, 어떤 장이 보일지는 이 파일의 show() 하나가 정한다(라우터의 sub와 같음).
 // 각 장 안은 지금처럼 각 모듈이 그리고 바로 서버에 저장한다(아래 load*). 맨 아래 큰 [저장]은 없다: 이름도 바꾸면 바로 저장.
-const PAGES=['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','account','status'];
-const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'AI 연결',tgsend:'텔레그램 보내기',tgbot:'텔레그램 봇 연결',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
+const PAGES=['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','tgroom','weekly','account','status'];
+const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'AI 연결',tgsend:'텔레그램 보내기',tgbot:'텔레그램 봇 연결',tgroom:'텔레그램 방·이름',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
 const titleOf=key=>PAGE_TITLE[key];
 // 모듈이 알려 주는 첫 화면 요약(오른쪽 회색 글). show=false면 그 줄을 그리지 않는다(드라이브 연결 없음·Claude 연결 행 없음·사용 현황 줄 없음 — 서버 답이 정함).
 // known=false: 아직 서버 답을 못 받음(그동안은 주소로 바로 연 그 장을 닫지 않는다).
 // 첫 화면의 줄은 기능 목록(대개 앱을 켤 때 이미 받음)만 알면 곧바로 다 그린다. 오른쪽 회색 요약은 서버 답이 오는 대로 그 줄 안에서만 채운다(줄 수·자리는 그대로).
 // 전에는 요약 열 개를 모두 받을 때까지 화면을 비워 두어, 하나만 늦어도 몇 초씩 빈 화면이었다(12/28 사용자 "내 프로필도 느려").
 // TGBOT PR4: [텔레그램 봇 연결 ›]은 서버 허용 표에 tg_bot이 있고 tg-bot 함수가 상태를 답하는 작업공간에만(tg-bot-settings.js가 정함).
-const HIDEABLE=['drive','mcp','tgsend','tgbot','status','weekly'];
-const SUMMARY_KEYS=['home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','status'];
+const HIDEABLE=['drive','mcp','tgsend','tgbot','tgroom','status','weekly'];
+const SUMMARY_KEYS=['home','edit','push','backup','drive','mcp','tgsend','tgbot','tgroom','weekly','status'];
 const freshSummaries=()=>Object.fromEntries(SUMMARY_KEYS.map(k=>[k,{show:!HIDEABLE.includes(k),text:'',known:false}]));
 const summaries=freshSummaries();
 // 답이 오기 전에 줄을 둘지: 그 줄을 여는 기능 키가 있으면 둔다(서버가 같은 키로 막는다). 키를 모르거나 전체 기능이 아닌 사람의 드라이브·Claude 연결·사용 현황은 답을 기다려 한 번에 그린다.
-const ROW_FEATURE={tgsend:'tg_send',tgbot:'tg_bot',weekly:'weekly_report'};
+const ROW_FEATURE={tgsend:'tg_send',tgbot:'tg_bot',tgroom:'telegram',weekly:'weekly_report'};
 let mine=null,hasKey=()=>false;
 const rowShown=key=>{const s=summaries[key];if(s?.kept)return true;if(!s||s.known||!HIDEABLE.includes(key))return s?.show!==false;return Array.isArray(mine)&&hasKey(mine,ROW_FEATURE[key]||'full_app')};
 const rowsSettled=()=>HIDEABLE.every(k=>summaries[k].known||(Array.isArray(mine)&&(ROW_FEATURE[k]||hasKey(mine,'full_app'))));
@@ -53,7 +53,7 @@ function keepIconRow(root){
   iconRow=slot;
   void import('./app-icon-picker.js').then(m=>m.mountAppIconPicker(slot.querySelector('[data-ps-icon-pick]'),{onSummary:()=>renderRoot()})).catch(e=>{iconRow=null;console.error('profile icon',e?.name||'Error')});
 }
-// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›][텔레그램 소식 ›].
+// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›].
 // 계정 메뉴(폰 [메뉴] 창·PC 계정 메뉴)에는 없고 여기에만 있다. 줄 목록은 메뉴 모델 한 곳(menu-model.mjs PROFILE_VIEWS)이 정하고,
 // 서버 허용 표(app_my_features)에 그 키가 있는 사람에게만 줄이 있다(숨김이 아니라 목록에서 빼기 — 화면·데이터는 서버가 같은 표로 거절).
 // feeds=null: 아직 기능 목록을 못 받음. 그동안 첫 화면을 그리지 않는다(받은 뒤 한 번에 — 묶음이 나중에 끼어들지 않게). 못 읽으면 빈 목록으로 그린다.
@@ -66,7 +66,7 @@ async function loadFeeds(){
   }catch{feeds=[]}
   renderRoot();
 }
-// 운영자 전용 항목 배경색(2026-12-09): 운영자 기능 키로만 켜지는 줄(통화·텔레그램 소식·블로그)에 공용 표시(ops-mark.mjs)를 붙인다.
+// 운영자 전용 항목 배경색(2026-12-09): 운영자 기능 키로만 켜지는 줄(통화·블로그)에 공용 표시(ops-mark.mjs)를 붙인다.
 const feedAttrs=v=>({'data-ps-goto':v.view,...(ops?.isOpsEntry(v)?{class:ops.OPS_CLASS}:{})});
 const pageHtml=key=>`<div class="sl-page ps-page" data-ps-page="${key}" hidden aria-label="${titleOf(key)}"><div class="sl-page-head"><button type="button" class="icon-btn sl-back" data-ps-back aria-label="뒤로">‹</button><h2 class="sl-page-title">${titleOf(key)}</h2></div>${pageBody(key)}</div>`;
 const pageBody=key=>PAGE_BODY[key]||'';
@@ -80,6 +80,7 @@ const PAGE_BODY={
   mcp:'<div id="psMcpReadPanel"></div><div id="psAiClientsPanel"></div>',
   tgsend:'<div id="psTgSendPanel"></div>',
   tgbot:'<div id="psTgBotPanel"></div>',
+  tgroom:'<div id="psTgRoomPanel"></div>',
   weekly:'<div id="psWeeklyFolderPanel"></div>',
   account:'<div id="psAccountPanel"><div class="ps-account-actions" data-ps-account-rows></div><div data-ps-widget></div><div data-ps-phone-words></div><div data-ps-phone-face></div><div data-ps-voice></div><div data-ps-account-delete></div></div>',
   status:'<div class="ps-status" id="psStatusPanel"></div>',
@@ -97,7 +98,7 @@ function renderRoot(){
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
     +sl.groupHtml([iconRowHtml(),nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
-    +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot'))],{title:'자료'})
+    +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot')),show('tgroom')&&nav('tgroom',text('tgroom'))],{title:'자료'})
     +sl.groupHtml([show('weekly')&&nav('weekly',text('weekly'))],{title:'업무'})
     +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'소식'})
     +sl.groupHtml(feeds.filter(v=>v.view==='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'블로그'})
@@ -176,6 +177,7 @@ async function load(){
   void loadMcpRead();
   if(!tgFirst)void loadTgSend();
   void loadTgBot();
+  void loadTgRoom();
   void loadHomeOff();
   void loadEdGrips();
   const [profile]=await reading;
@@ -240,6 +242,8 @@ function takeBotBack(){
   }catch{}
 }
 const loadTgBot=()=>{const back=botBack;botBack=null;return loadPart('tgbot','#psTgBotPanel',host=>import('./tg-bot-settings.js').then(m=>m.mountTgBotSettings(host,{rt,onSummary:summaryTo('tgbot')})),part=>part.load({back}))};
+// 요청 5420(2026-12-31 사용자 결정): '텔레그램 방·이름' 장(뉴스방·AI 방 정하기, 보낸 사람 이름)은 tg-room-settings.js. 운영자 기능 telegram이 있는 작업공간에만 줄이 있다.
+const loadTgRoom=()=>loadPart('tgroom','#psTgRoomPanel',host=>import('./tg-room-settings.js').then(m=>m.mountTgRoomSettings(host,{rt,onSummary:summaryTo('tgroom')})));
 // 요청 3838 LB5: '주간 보고 폴더' 장(weekly-folder-settings.js — LB4와 같은 서버 칸 weekly_folder). 못 불러오면 줄 없이 첫 화면을 그린다.
 // OPS-생활주간운영자만(요청 4882번): 주간 보고는 운영자 기능 키 weekly_report가 있는 작업공간만 — 키가 없다는 답이면 이 장을 붙이지 않고 줄도 없다
 // (목록에서 빼기, 서버 칸은 그대로). 답을 못 읽었으면(null) 지금처럼 붙인다(메뉴와 같은 규칙).

@@ -2,9 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {lineOf, rdKey, splitRdKey, liveLines, groupLines, neighborDays, daysNeedingTitles, titleIndex, lineText, mergeParts, daySummary,
-  openTarget, COPY_NOTE, firstWindow, olderWindow, reachedEnd, chunksOf, LIST_WINDOW,
-  cleanFolderName, FOLDER_NAME_MAX, archivedRooms, withRoomState, swipeIntent, swipeEdge, SWIPE_ACTIONS, ACTION_LABEL} from '../app/tg-day-model.mjs';
+import {lineOf, rdKey, splitRdKey, mergeParts, daySummary, openTarget, COPY_NOTE} from '../app/tg-day-model.mjs';
 
 const L = (room, day, o = {}) => lineOf({room_key:room, room_label:`가상 ${room}`, day, last_at:`${day}T05:00:00Z`, item_count:2, raw_count:5, headline:'', ...o});
 
@@ -15,33 +13,6 @@ test('방·날 열쇠와 줄 정리: 틀린 줄은 버리고 숫자·종류를 �
   assert.equal(lineOf(null), null); assert.equal(lineOf({room_key:'r', day:'10/06'}), null); assert.equal(lineOf({room_key:'', day:'2026-10-06'}), null);
   const l = lineOf({room_key:'r1', day:'2026-10-06', item_count:'3', raw_count:-4, chat_kind:'x', headline:' 한\n줄 '});
   assert.equal(l.item_count, 3); assert.equal(l.raw_count, 0); assert.equal(l.chat_kind, null); assert.equal(l.headline, '한 줄'); assert.equal(l.room_label, 'r1');
-});
-
-test('평소 목록: 보관한 방·지운 날은 빼고, 날짜 내림차순 안에서 늦게 온 방 먼저', () => {
-  const lines = [L('a', '2026-10-05'), L('b', '2026-10-06', {last_at:'2026-10-06T01:00:00Z'}), L('c', '2026-10-06', {last_at:'2026-10-06T09:00:00Z'}), L('d', '2026-10-06', {archived_at:'2026-10-01T00:00:00Z'}), L('e', '2026-10-06', {day_hidden_at:'2026-10-07T00:00:00Z'})];
-  const live = liveLines(lines);
-  assert.deepEqual(live.map(l => l.room_key), ['a', 'b', 'c']);
-  assert.deepEqual(groupLines(live).map(g => [g.day, g.rows.map(r => r.room_key)]), [['2026-10-06', ['c', 'b']], ['2026-10-05', ['a']]]);
-  const inFolder = withRoomState(lines, new Map([['b', {folder_id:'f1', archived_at:null}]]));
-  assert.deepEqual(liveLines(inFolder, {folder:'f1'}).map(l => l.room_key), ['b'], '폴더를 고르면 그 폴더의 방만');
-  assert.deepEqual(liveLines(inFolder).map(l => l.room_key), ['a', 'b', 'c'], '전체는 폴더와 상관없이 모두');
-});
-
-test('‹ ›: 그 방의 앞뒤 날만, 지운 날은 건너뛴다', () => {
-  const lines = [L('a', '2026-10-01'), L('a', '2026-10-03', {day_hidden_at:'x'}), L('a', '2026-10-04'), L('a', '2026-10-08'), L('b', '2026-10-05')];
-  assert.deepEqual(neighborDays(lines, 'a', '2026-10-04'), {prev:'2026-10-01', next:'2026-10-08'});
-  assert.deepEqual(neighborDays(lines, 'a', '2026-10-08'), {prev:'2026-10-04', next:''});
-  assert.deepEqual(neighborDays(lines, 'a', '2026-10-01'), {prev:'', next:'2026-10-04'});
-  assert.deepEqual(neighborDays(lines, 'a', '2026-10-05'), {prev:'2026-10-04', next:'2026-10-08'}, '그 날 줄이 없어도 앞뒤를 찾는다');
-});
-
-test('요약이 없는 날: 제목 모음으로 줄 글을 채운다(AI 한 줄이 있으면 그것)', () => {
-  const lines = [L('a', '2026-10-06', {headline:'오늘 한 줄'}), L('a', '2026-10-05'), L('b', '2026-10-05'), L('c', '2026-10-04', {day_hidden_at:'x'})];
-  assert.deepEqual(daysNeedingTitles(lines), ['2026-10-05']);
-  const idx = titleIndex([{room_key:'a', day:'2026-10-05', title:'제목 하나'}, {room_key:'a', day:'2026-10-05', title:'제목 하나'}, {room_key:'a', day:'2026-10-05', title:'', summary:'요약 둘'}, {room_key:'a', day:'2026-10-05', title:'제목 셋'}, {room_key:'b', day:'2026-10-05', title:' '}]);
-  assert.equal(lineText(lines[0], idx), '오늘 한 줄');
-  assert.equal(lineText(lines[1], idx), '제목 하나 · 요약 둘', '두 개까지, 같은 제목은 한 번');
-  assert.equal(lineText(lines[2], idx), '');
 });
 
 test('묶음 요약 합치기: 첫 메시지 시각 순으로 이어 붙이고 headline은 가장 이른 것, 4줄까지 보이고 나머지는 접는다', () => {
@@ -96,69 +67,12 @@ test('[텔레그램에서 열기]: 방 주소 → 번호 링크 → 앱 첫 화�
   assert.match(COPY_NOTE, /방 이름을 복사했어요/);
 });
 
-test('읽기 범위: 첫 14일, 이전 창, 120일 한계, 7일씩 나눔', () => {
-  assert.deepEqual(firstWindow('2026-10-14'), {from:'2026-10-01', to:'2026-10-14'});
-  assert.equal(LIST_WINDOW, 14);
-  assert.deepEqual(olderWindow('2026-10-01', '2026-10-14'), {from:'2026-09-17', to:'2026-09-30'});
-  assert.equal(olderWindow('2026-06-17', '2026-10-14'), null);
-  assert.equal(olderWindow('2026-06-20', '2026-10-14').from, '2026-06-17', '한계(오늘 포함 120일)에서 자른다');
-  assert.equal(reachedEnd('2026-10-01', '2026-10-14'), false); assert.equal(reachedEnd('2026-06-17', '2026-10-14'), true);
-  assert.deepEqual(chunksOf('2026-10-01', '2026-10-14'), [['2026-10-01', '2026-10-07'], ['2026-10-08', '2026-10-14']]);
-  assert.deepEqual(chunksOf('2026-10-01', '2026-10-03'), [['2026-10-01', '2026-10-03']]);
-});
-
 test('화면 코드: 브라우저 저장소·옛 덮어쓰기 없음, 요약 읽기는 DB 함수와 읽기 표만', () => {
   const view = readFileSync(new URL('../app/telegram-feed.js', import.meta.url), 'utf8'), data = readFileSync(new URL('../app/feed-data.js', import.meta.url), 'utf8');
   assert.doesNotMatch(view, new RegExp(['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'Mutation' + 'Observer'].join('|')));
   assert.match(data, /app_feed_room_day_lines/);
   assert.doesNotMatch(data, /method:\s*'(PATCH|DELETE|PUT)'[^}]*app_feed_(rooms|folders|room_days)/);
   assert.doesNotMatch(view, /data-tg-room\b|roomsOfLines|state\.room\b/, '옛 모든 방 고르기는 없다');
-  assert.match(data, /app_feed_room_set/); assert.match(data, /app_feed_room_day_set/);
+  assert.match(data, /app_feed_room_news_set/); assert.doesNotMatch(data, /app_feed_(folder_|room_(set|pin|day_set|day_seen)|set_state)/, '목록과 함께 없앤 쓰기');
 });
 
-test('폴더 이름: 줄바꿈은 띄어쓰기로, 비면 EMPTY, 20자 넘으면 LONG', () => {
-  assert.deepEqual(cleanFolderName('  가상\n폴더\t하나  '), {ok:true, name:'가상 폴더 하나'});
-  assert.equal(cleanFolderName('   ').error, 'EMPTY'); assert.equal(cleanFolderName(null).error, 'EMPTY');
-  assert.equal(FOLDER_NAME_MAX, 20);
-  assert.equal(cleanFolderName('가'.repeat(20)).ok, true); assert.equal(cleanFolderName('가'.repeat(21)).error, 'LONG');
-});
-
-test('보관함: 보관한 방만, 최근 날 순, 지운 날은 최근 날로 치지 않는다', () => {
-  const lines = [L('a', '2026-10-05'), L('a', '2026-10-07', {day_hidden_at:'x'}), L('b', '2026-10-06'), L('c', '2026-10-01')];
-  const rooms = new Map([['a', {room_label:'가상 a', folder_id:null, archived_at:'t'}], ['b', {room_label:'가상 b', folder_id:'f1', archived_at:'t'}], ['c', {room_label:'가상 c', folder_id:null, archived_at:null}], ['z', {room_label:'가상 z', folder_id:null, archived_at:'t'}]]);
-  const out = archivedRooms(rooms, lines);
-  assert.deepEqual(out.map(r => r.room_key), ['b', 'a', 'z']);
-  assert.equal(out[1].last.day, '2026-10-05'); assert.equal(out[2].last, null);
-  const live = liveLines(withRoomState(lines, rooms));
-  assert.deepEqual(live.map(l => l.room_key), ['c'], '보관한 방은 평소 목록에서 빠진다');
-});
-
-test('밀기: 분명한 가로 움직임만, 세로 스크롤·가장자리 시작은 무시', () => {
-  assert.equal(swipeIntent(5, 3), 'wait');
-  assert.equal(swipeIntent(30, 4), 'swipe'); assert.equal(swipeIntent(-30, 4), 'swipe');
-  assert.equal(swipeIntent(20, 20), 'scroll', '비스듬하면 스크롤'); assert.equal(swipeIntent(3, 40), 'scroll');
-  assert.equal(swipeIntent(30, 19), 'swipe'); assert.equal(swipeIntent(30, 21), 'scroll', '가로가 세로의 1.5배를 못 넘으면 스크롤');
-  assert.equal(swipeEdge(10, 400), true); assert.equal(swipeEdge(390, 400), false, '오른쪽 끝은 막지 않음(S68-53)'); assert.equal(swipeEdge(24, 400), false); assert.equal(swipeEdge(200, 400), false);
-});
-
-test('S70-65 밀기 칸(공용 줄 밀기): 날짜별 [폴더로][수정][삭제], 보관함 [꺼내기] — 왼쪽 밀기만', () => {
-  assert.deepEqual(SWIPE_ACTIONS.live, ['folder', 'edit', 'trash']);
-  assert.deepEqual(SWIPE_ACTIONS.archive, ['unarchive']);
-  assert.deepEqual(ACTION_LABEL, {folder:'폴더로', edit:'수정', archive:'보관', trash:'삭제', unarchive:'꺼내기'});
-});
-
-// TG-불러오기속도(S70-31): 화면을 열 때 부르는 읽기의 차례. 첫 목록은 방·날 줄을 그리는 데 꼭 필요한 것만 기다린다.
-// V92-STAB2: 목록 위 고정한 소식 띠(pins)도 첫 목록과 함께 — 늦게 끼어들면 목록이 아래로 밀린다.
-test('요청 계획: 첫 목록은 방·날 줄·방 상태·폴더·고친 요약·고정한 소식 띠만, 나머지는 함께 부르되 늦게 채움, 겹치는 이름 없음', async () => {
-  const {LOAD_PLAN} = await import('../app/tg-day-model.mjs');
-  assert.deepEqual([...LOAD_PLAN.first], ['lines', 'rooms', 'folders', 'edits', 'pins']);
-  for (const heavy of ['trashed', 'marks', 'titles', 'senders', 'asks', 'seen', 'orgs']) assert.ok(LOAD_PLAN.later.includes(heavy), heavy);
-  const all = [...LOAD_PLAN.first, ...LOAD_PLAN.later];
-  assert.equal(new Set(all).size, all.length);
-  assert.ok(Object.isFrozen(LOAD_PLAN) && Object.isFrozen(LOAD_PLAN.first) && Object.isFrozen(LOAD_PLAN.later));
-  // 화면 파일이 이 계획 그대로 읽기를 시작한다(이름마다 읽기가 하나씩 있다).
-  const src = (await import('node:fs')).readFileSync(new URL('../app/telegram-feed.js', import.meta.url), 'utf8');
-  for (const name of all) assert.match(src, new RegExp(`\\b${name}:\\(\\) =>`), name);
-  assert.match(src, /freshRead\(\(\) => \(reads = startReads\(from, today, archFrom\)\)\.first,/); // 첫 목록은 first만 기다린다(읽는 사이 쓰기가 있었으면 다시)
-  assert.match(src, /await firstRead;/);
-});

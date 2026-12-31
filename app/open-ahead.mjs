@@ -12,7 +12,7 @@ import {startWake} from './wake.mjs';
 import {myFeaturesOrNull, settledFeatures} from './my-features.js';
 import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
-export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
+export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'calls'];
 // 처음 열 때 큰 목록을 통째로 받는 화면(요청 4954, 12/29: 자료 약 5천 줄·통화 120일). 앱을 켤 때마다 받으면 켜기 한 번의 양이 몇 배가 되므로(잠깐 켰다 끄는 폰·새 판으로 다시 열기),
 // 앱을 이어서 BIG_STAY_MS 동안 보고 있을 때만 맨 뒤에 연다. 업무 자료는 그때도 첫 화면에 보이는 몫만 받고 전체는 들어갈 때 받는다(library-first.mjs). 그 전에 누르면 누른 길로 처음부터 읽는다. 목록을 통째로 받는 화면을 새로 만들면 여기에 넣는다(tests/app-e2e/egress-budget.spec.mjs가 켤 때 받는 양을 지킨다).
 export const BIG_VIEWS = ['library', 'calls'];

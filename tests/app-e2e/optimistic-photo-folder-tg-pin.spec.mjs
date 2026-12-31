@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
-import { installTgServer, telegramRows, F } from './helpers/tg-room-day-server.mjs';
 import { clickView } from './helpers/shell-navigation.mjs';
-// 요청 #3885 묶음 8(바로 반영): 사진 폴더 이름 바꾸기·옮기기, 텔레그램 방 [고정]은 누르면 100ms 안에 화면이 바뀌고 서버 저장은 뒤에서(흉내 서버 쓰기 2초 지연).
+// 요청 #3885 묶음 8(바로 반영): 사진 폴더 이름 바꾸기·옮기기는 누르면 100ms 안에 화면이 바뀌고 서버 저장은 뒤에서(흉내 서버 쓰기 2초 지연).
 // 서버가 거절하면 원래 모양으로 되돌리고 '저장하지 못했어요 [다시 시도]'. 가짜 서버·가짜 이름만 쓴다.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const SLOW = 2000, QUICK = 100;
@@ -67,55 +66,6 @@ test.describe('사진 폴더(PC 1280)', () => {
     await expect(page.getByText('저장하지 못했어요').first()).toBeVisible();
     await expect(page.getByRole('button', { name: '다시 시도' }).first()).toBeVisible();
     expect(srv.errors).toEqual([]);
-  });
-});
-
-// ---- 텔레그램 방 고정 ----
-const A6 = 'room-a|2026-10-06';
-async function tgBoot(page, { fail = false } = {}) {
-  await page.setViewportSize({ width: 1440, height: 860 });
-  const items = telegramRows(), writes = [], errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  const shared = { items, writes, folders: [{ id: F.work, name: '가상 업무' }], rooms: [], roomPins: true };
-  await openHome(page, { beforeLoad: async () => {
-    for (const path of ['app_tg_senders', 'app_tg_day_senders']) await page.route(u => u.origin === SB && u.pathname === '/rest/v1/' + path, r => r.fulfill({ json: [] }));
-    await installTgServer(page, shared);
-  } });
-  const seen = [];
-  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_feed_room_pin', async r => {
-    seen.push(Date.now()); await wait(SLOW);
-    if (fail) return r.fulfill({ status: 403, json: { message: 'denied' } });
-    return r.fallback();
-  });
-  await clickView(page, 'telegram');
-  await expect(page.locator('#telegramView [data-tg-rd]').first()).toBeVisible();
-  return { errors, seen, writes };
-}
-const pinKeys = view => view.locator('[data-tg-pinrooms] [data-tg-rd]').evaluateAll(els => els.map(e => e.dataset.tgRd));
-
-test.describe('텔레그램 방 고정(PC 1440)', () => {
-  test.use({ hasTouch: false });
-  test('[고정]: 서버가 2초 걸려도 곧바로 맨 위 칸에, 끝난 뒤에도 그대로', async ({ page }) => {
-    const f = await tgBoot(page);
-    const view = page.locator('#telegramView'), menu = page.locator('#tgRowMenu');
-    await view.locator(`[data-tg-rd="${A6}"] .feed-rl`).click({ button: 'right' });
-    await menu.getByRole('button', { name: '고정', exact: true }).click();
-    await expect.poll(() => pinKeys(view), { timeout: QUICK + 400 }).toEqual([A6]);
-    await page.waitForTimeout(SLOW + 600);
-    expect(f.seen.length).toBe(1);
-    expect(await pinKeys(view)).toEqual([A6]);
-    expect(f.errors).toEqual([]);
-  });
-  test('[고정]: 서버가 거절하면 맨 위 칸에서 빠지고 [다시 시도] 알림', async ({ page }) => {
-    const f = await tgBoot(page, { fail: true });
-    const view = page.locator('#telegramView'), menu = page.locator('#tgRowMenu');
-    await view.locator(`[data-tg-rd="${A6}"] .feed-rl`).click({ button: 'right' });
-    await menu.getByRole('button', { name: '고정', exact: true }).click();
-    await expect.poll(() => pinKeys(view), { timeout: QUICK + 400 }).toEqual([A6]);
-    await expect.poll(() => pinKeys(view), { timeout: SLOW + 3000 }).toEqual([]);
-    await expect(page.getByText('저장하지 못했어요').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: '다시 시도' }).first()).toBeVisible();
-    expect(f.errors).toEqual([]);
   });
 });
 
