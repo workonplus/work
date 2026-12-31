@@ -604,6 +604,15 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const photoTools = panel('ed-photo-tools', '사진 놓기');
   const photoJoin = btn('옆 사진과 나란히', {edPhoto: 'join'}), photoApart = btn('따로 놓기', {edPhoto: 'apart'});
   photoTools.append(photoJoin, photoApart);
+  // 고른 것에 따라 바뀌는 둘째 줄(표·사진): 폭에 들어가는 단추까지만 줄에 서고 나머지는 줄 끝 [⋯] 목록에 든다(fitSubRow). 단추를 더하려면 이 위에서 줄에 append만 하면 된다.
+  const SUB_MORE = ['tMore', 'pMore'];
+  const subRows = [[tableRow, 'tMore', '표 단추 더 보기'], [photoTools, 'pMore', '사진 단추 더 보기']].map(([row, name, label]) => {
+    const more = btn('⋯', {edCmd: name}, label);
+    more.title = label; more.classList.add('ed-sub-more'); more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false');
+    buttons[name] = more; OPENS[name] = name;
+    panels[name] = panel('ed-group-menu ed-etc-menu', label, true); panels[name].dataset.edPanel = name;
+    return {row, name, more, items: [...row.children], fitFor: ''};
+  });
   const suggest = document.createElement('div');
   suggest.className = 'ed-suggest'; suggest.hidden = true; suggest.setAttribute('role', 'status');
   const suggestText = document.createElement('span'); suggestText.textContent = '마크다운 기호가 보여요.';
@@ -631,7 +640,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const uploadEnds = file => { upGoing.delete(file); forgetUploads(); };
   const status = document.createElement('p');
   status.className = 'ed-status a11y-only'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-  const PANEL_ORDER = [...GROUP_KEYS, 'gMore', 'style', 'color', 'highlight', 'align', 'bullet', 'ordered', 'symDot', 'symNote', 'symArrow', 'symCircled', 'symBracket', 'grid', 'link'];
+  const PANEL_ORDER = [...GROUP_KEYS, 'gMore', 'style', 'color', 'highlight', 'align', 'bullet', 'ordered', 'symDot', 'symNote', 'symArrow', 'symCircled', 'symBracket', 'grid', 'link', ...SUB_MORE];
   // The full-width rows (table tools, offers, notes) sit in the flow; popovers are placed on the screen.
   bar.append(tools, tableRow, photoTools, suggest, note, ...PANEL_ORDER.map(k => panels[k]));
   const box = document.createElement('div');
@@ -3375,7 +3384,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // open under the panel opened from inside it, and a second press (or Esc) goes back to it.
   const hostOf = name => {
     const p = triggerOf(name)?.parentElement;
-    return [...GROUP_KEYS, 'gMore'].find(k => panels[k] === p) || null;
+    return [...GROUP_KEYS, 'gMore', ...SUB_MORE].find(k => panels[k] === p) || null;
   };
   const placeOpen = () => {
     if (!openName) return;
@@ -3746,7 +3755,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const b = e.target.closest('button');
     if (!b || !bar.contains(b) || b.disabled) return;
     const d = b.dataset;
-    if (d.edPhoto) { run(d.edPhoto === 'join' ? joinPhoto : apartPhoto); return; }
+    if (d.edPhoto) { closePanels(); run(d.edPhoto === 'join' ? joinPhoto : apartPhoto); return; }
     if (d.edCmd && OPENS[d.edCmd]) { const name = OPENS[d.edCmd]; openPanel(openName === name ? hostOf(name) : name); return; }
     if (d.edStyle) { run(() => setTextStyle(d.edStyle)); closePanels(); return; }
     if (d.edListMarker) { const kind = d.edListKind, marker = d.edListMarker; closePanels(); run(() => setListStyle(kind, marker)); return; }
@@ -3763,6 +3772,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (d.edCmd === 'form') { closePanels(); RUN.form(); return; }
     if (d.edCmd === 'noteLink') { closePanels(); noteLinkPart?.pick(); return; } // 초점은 목록의 찾기 칸으로(자판은 그대로)
     if (d.edCmd && RUN[d.edCmd]) { closePanels(); run(RUN[d.edCmd]); return; }
+    // [⋯] 목록에서 눌러도 같다: 되풀이해 누르는 것(행·열 넣기, 열 너비)은 목록이 열린 채, 한 번에 끝나는 것은 닫힌다(칸 막대와 같은 KEEP_OPEN).
+    if ((d.edTable || d.edColw) && !KEEP_OPEN.has(d.edTable || d.edColw)) closePanels();
     if (d.edTable) { run(() => tableCmd(d.edTable)); return; }
     if (d.edColw) { run(() => columnWidthCmd(d.edColw)); return; }
     if ('edConvert' in d) { void (pasteKey.getState(view.state) ? convertPasted() : convertWhole()); return; }
@@ -3877,6 +3888,29 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   }); };
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(queueFit) : null;
   resize?.observe(tools);
+  // 둘째 줄 맞춤: 줄이 나타나는 그 자리(paint)와 폭이 바뀐 그 프레임(ResizeObserver는 그리기 전에 부른다)에 바로 맞춰 단추 수가 눈앞에서 바뀌지 않는다.
+  // 손가락 폰(phoneTouchMedia)만 모두 줄에 두고 옆으로 민다. 좁은 창이라도 마우스면 [⋯]로 닿는다.
+  function fitSubRow(s) {
+    const {row, more, items, name} = s, width = row.clientWidth;
+    if (row.hidden || !width) { if (openName && (openName === name || hostOf(openName) === name)) closePanels(); return; }
+    const swipe = !!touchPhone?.matches, key = `${swipe} ${width} ${items.map(b => +b.hidden).join('')}`;
+    if (key === s.fitFor) return;
+    s.fitFor = key;
+    row.classList.toggle('is-swipe', swipe);
+    const before = row.childElementCount;
+    if (panels[name].childElementCount || more.parentElement) { row.replaceChildren(...items); panels[name].replaceChildren(); }
+    if (!swipe && row.scrollWidth > width) {
+      row.append(more);
+      const end = b => b.getBoundingClientRect().right, seen = items.filter(b => !b.hidden);
+      const tail = end(more) - end(seen[seen.length - 1]);
+      const limit = row.getBoundingClientRect().right - (parseFloat(getComputedStyle(row).paddingRight) || 0) - tail;
+      const cut = seen.find(b => end(b) > limit);
+      if (cut) panels[name].replaceChildren(...items.slice(items.indexOf(cut)));
+    }
+    if (row.childElementCount !== before && openName) closePanels();
+  }
+  const subResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => subRows.forEach(fitSubRow)) : null;
+  for (const s of subRows) subResize?.observe(s.row);
   let laidOut = false;
   function setGrouped(on) {
     if (on === grouped && laidOut) return;
@@ -3948,11 +3982,12 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const pic = photos ? chosenPhoto(st) : null;
     photoTools.hidden = !pic;
     if (pic) { photoJoin.hidden = !!pic.row; photoJoin.disabled = !pic.row && !canJoin(st); photoApart.hidden = !pic.row; }
+    subRows.forEach(fitSubRow);
     buttons.table.disabled = inTable;
     if (!inTable && !ctx.hidden) closeCtx(false);
     if (inTable) {
       const can = {merge: pm.mergeCells(st), split: pm.splitCell(st), rowDel: pm.deleteRow(st), colDel: pm.deleteColumn(st)};
-      for (const list of [tableRow, ctx]) for (const b of list.querySelectorAll('[data-ed-table]')) if (b.dataset.edTable in can) b.disabled = !can[b.dataset.edTable];
+      for (const list of [tableRow, panels.tMore, ctx]) for (const b of list.querySelectorAll('[data-ed-table]')) if (b.dataset.edTable in can) b.disabled = !can[b.dataset.edTable];
     }
     if (openName === 'symCircled') {
       const next = circledText();
@@ -4076,7 +4111,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     },
     insertPhoto: ({src, end = false} = {}) => insertPhotoNode(src, {end}),
     destroy() {
-      resize?.disconnect(); headWatch?.disconnect(); phone?.removeEventListener?.('change', syncLayout); cancelAnimationFrame(fitFrame); clearTimeout(noteTimer);
+      resize?.disconnect(); subResize?.disconnect(); headWatch?.disconnect(); phone?.removeEventListener?.('change', syncLayout); cancelAnimationFrame(fitFrame); clearTimeout(noteTimer);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', escape, true);
       window.removeEventListener('pointerup', syncSelection, true);
