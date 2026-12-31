@@ -33,7 +33,6 @@ export const PART_STYLES = Object.freeze({
   'biz-detail-window': ['./weekly-org-lines.css', './biz-summary.css'],
   'weekly-summary-table': ['./biz-summary.css'],
   'text-highlights': ['./news-mark-rows.css'],
-  'note-share-marks': ['./share-marks.css'],
   'photo-strip': ['./diary.css'],
   'photo-places': ['./photo-places.css'],
   'photo-plant': ['./life.css'],
