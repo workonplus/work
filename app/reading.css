@@ -32,7 +32,8 @@
 /* 요청 5504번: 직접 쓴 글은 노트 읽기와 같은 그림(ed-doc.css·markdown-view.css). [−][+]는 노트 화면의 내용 배율처럼 통째로 키운다 — 제목·표·글자 비율이 그대로. */
 #readingView .rd-prose.is-note{font-size:var(--ds-text-read);line-height:1.6;color:var(--kptu-ink);zoom:var(--txs,1)}
 #readingView .rd-prose.is-note:not(.md-body):not(:has(>.ed-doc)){white-space:pre-wrap}
-#readingView .rd-note-extras{margin-top:var(--kptu-space-3,12px)}
+/* 본문 아래 첨부 칸도 본문과 같은 폭 규칙([↔]·[−][+]) — 폭의 em이 본문 글자 크기와 같게. 파일 줄·단추의 글자는 제 크기 그대로. */
+#readingView .rd-note-extras{margin-top:var(--kptu-space-3,12px);font-size:calc(var(--ds-text-read) * var(--txs,1));max-width:var(--rd-w,44em)}
 #readingView .rd-note-extras>:empty{display:none}
 #readingView .note-files summary{list-style:none}
 #readingView .note-files summary::-webkit-details-marker{display:none}

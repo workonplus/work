@@ -89,7 +89,8 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime, room: guess = fa
     const fail = () => { place.querySelector('.ed-photo-room')?.remove(); place.classList.add('is-place'); slotFailed(place, load, 'photo'); };
     const load = () => {
       place.querySelector('.ed-photo-mark')?.remove();
-      const room = photoRoom(src, {guess}); if (room) { place.prepend(room); place.classList.remove('is-place'); }
+      // --ed-ar: 본문에 저장된 사진 가로÷세로('전체 보이기'로 둔 사진만 있다).
+      const room = photoRoom(src, {guess, ratio: Number(place.style.getPropertyValue('--ed-ar'))}); if (room) { place.prepend(room); place.classList.remove('is-place'); }
       slotLoading(place);
       diaryPhotoUrl(note.id, file.drive_file_id, 'large', {rt}).then(url => {
         if (!place.isConnected) return;
@@ -130,6 +131,19 @@ export function paintSubnoteRows(box, ids, subnote) {
   return box.querySelectorAll('.ed-subnote').length;
 }
 // embed: 기록 넣기 06 — 넣은 기록 칸에 줄 것(embed-view.js fillEmbeds의 ctx). 주는 화면(노트 읽기)만 칸을 그리고, 없으면 아무것도 그리지 않는다.
+// embed.toNote: 넣은 기록을 읽어 채우지 않는 화면(저장한 글, 요청 5504번) — 그 자리에 노트로 가는 한 줄만. 다른 기록은 읽지 않는다.
+// 글자는 data-line(::before로 그림)에만 둬 글 칸 글자(textContent — 밑줄·댓글 자리 계산)에 섞이지 않는다(text-highlights.js 댓글 줄과 같은 방식).
+const EMBED_LINE = '넣은 기록 · 노트에서 보기';
+function embedLines(doc, toNote) {
+  for (const slot of doc.querySelectorAll('.ed-embed[data-embed-kind]')) {
+    const line = document.createElement('button');
+    line.type = 'button'; line.className = 'row-act ed-embed-line ed-embed-tonote';
+    line.dataset.line = EMBED_LINE; line.setAttribute('aria-label', EMBED_LINE);
+    line.addEventListener('click', () => toNote());
+    slot.dataset.embedShow = 'line';
+    slot.append(line);
+  }
+}
 function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = null, room = false} = {}) {
   ensureStyles();
   // NOTE-유튜브보기: 노트·업데이트 읽기 화면은 유튜브 링크 아래 영상 칸(▶ 누를 때 재생).
@@ -142,7 +156,8 @@ function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = nu
   box.dataset.noteView = 'doc';
   fillPhotos(box, note, {rt, room});
   // 그리는 부품(embed-view.js)은 넣은 기록이 있는 노트를 처음 열 때 받는다(첫 사슬을 늘리지 않는다). 받는 동안 빈 틀은 모양에 맞는 높이를 먼저 잡는다(ed-doc.css).
-  if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
+  if (embed?.toNote) embedLines(doc, embed.toNote);
+  else if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
   if (tasks) void readTaskState(doc, tasks);
 }
 // IMG1: a markdown note without doc (written through the Claude connection) whose letters put one of its own photos on a line of its

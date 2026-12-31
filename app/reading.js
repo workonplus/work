@@ -624,6 +624,7 @@ function noteParts(prose) {
   const extras = el('div', 'rd-note-extras'), html = el('div', 'basket-html-views'), photos = el('div', 'note-photos'), files = el('div', 'note-files');
   html.setAttribute('role', 'region'); html.setAttribute('aria-label', 'HTML 첨부 화면'); photos.setAttribute('role', 'region'); photos.setAttribute('aria-label', '사진'); files.setAttribute('role', 'region'); files.setAttribute('aria-label', '첨부 파일');
   extras.append(html, photos, files);
+  extras.dataset.textSizeTarget = ''; extras.dataset.readWidthTarget = ''; // 본문과 같은 폭 규칙(reading.css)
   prose.classList.add('is-note');
   return (notePane = {note, prose, extras, html, photos, files, drawn: false});
 }
@@ -637,7 +638,7 @@ function paintNotePane(pane, painted) {
   if (!note.raw_text && !paint.hasDoc(note)) { prose.hidden = count > 0; if (!count) prose.append(el('p', 'rd-faint', emptyBody(true))); return; }
   keepOldText(prose, oldNoteText(note.raw_text));
   const done = () => { if (isCurrent()) painted(); };
-  paint.paintNoteBody(prose, note, {rt, room: true, isCurrent, onDoc: done, onText: done});
+  paint.paintNoteBody(prose, note, {rt, room: true, docOpts: {embed: {toNote: () => void openNote(note.id)}}, isCurrent, onDoc: done, onText: done});
 }
 // 노트를 고치고 돌아왔을 때: 열린 직접 쓴 글만 다시 받아, 판이 달라졌으면 새로 그린다.
 async function rereadNote() {

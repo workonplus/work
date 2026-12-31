@@ -31,12 +31,20 @@ const MARKS = [
   mark(2, '가상 링크\n\n[사진]\n\n사진 뒤', '앞 문단이에요. 굵은 글 그리고 ', ' 문단이에요.- 같은 말\n- 둘째'),
   mark(3, '같은 말', '- 둘째 항목\n- 셋째 항목\n- ', '이름 | 수\n가상 | 3[사진]마지막'),
 ];
+// 넣은 기록: 글 사이와 접기 안. 옛 글자 칸에는 '[넣은 기록]' 글자가 있었다.
+const embed = n => ({ type: 'record_embed', attrs: { kind: 'org_record', id: `e7900000-0000-4000-8000-00000000000${n}` } });
+const EMBED_NOTE = { attachments: [], raw_text: '기록 앞 문단이에요.\n\n[넣은 기록]\n\n기록 뒤 문단이에요.\n\n[넣은 기록]\n\n마지막 문단이에요.',
+  doc: { v: 'ed1', doc: { type: 'doc', content: [p(t('기록 앞 문단이에요.')), embed(1), p(t('기록 뒤 문단이에요.')), embed(2), p(t('마지막 문단이에요.'))] } } };
+const EMBED_MARKS = [
+  mark(1, '앞 문단이에요.\n\n[넣은 기록]\n\n기록 뒤', '기록 ', ' 문단이에요.[넣은 기록]마지막 문단이에요.'),
+  mark(2, '마지막 문단', '[넣은 기록]기록 뒤 문단이에요.[넣은 기록]', '이에요.'),
+];
 
-async function server(page, { badPhoto = false } = {}) {
-  const s = { opens: [], lists: [], photos: [], photoOk: !badPhoto, hold: null,
+async function server(page, { badPhoto = false, note = {}, marks = MARKS, hold = null, noteScreen = false } = {}) {
+  const s = { opens: [], lists: [], photos: [], photoOk: !badPhoto, hold, embedReads: 0,
     note: { id: NOTE, title: '가상 사진 글', raw_text: RAW, doc: DOC, metadata: {}, updated_at: at, attachments: [
       { drive_file_id: PHOTO, file_name: 'a.png', mime_type: 'image/png', size_bytes: 100 }, { drive_file_id: PHOTO2, file_name: 'b.png', mime_type: 'image/png', size_bytes: 100 },
-      { drive_file_id: FILE, file_name: '가상 자료.pdf', mime_type: 'application/pdf', size_bytes: 2048 }] } };
+      { drive_file_id: FILE, file_name: '가상 자료.pdf', mime_type: 'application/pdf', size_bytes: 2048 }], ...note } };
   const pic = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const x = c.getContext('2d'); x.fillStyle = '#9fb8a8'; x.fillRect(0, 0, 1200, 900); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
   const row = { id: ROW, url: null, title: null, site: null, saved_at: at, read_at: null, body_state: 'pending', body_at: null, business_area_id: null, updated_at: at, origin: 'note', note_id: NOTE, folder_id: null, news_article_id: null, outside_article_id: null };
   await page.route(SB + '/**', async route => {
@@ -55,7 +63,9 @@ async function server(page, { badPhoto = false } = {}) {
       (u.searchParams.get('id') ? s.opens : s.lists).push(sel);
       return ok([{ ...row, note: Object.fromEntries(cols.map(c => [c, s.note[c]])), ...(/\bbody\b/.test(sel.replace(/\([^)]*\)/, '')) ? { body: null } : {}) }]);
     }
-    if (table === 'app_news_highlights') return ok(MARKS);
+    if (table === 'rpc/app_embed_read') { s.embedReads++; return ok({ rows: [] }); }
+    if (noteScreen && table === 'app_notes' && method === 'GET') return ok([{ kind: 'note', created_at: at, occurred_at: at, ...s.note }]);
+    if (table === 'app_news_highlights') return ok(marks);
     if (table === 'app_memos' && method === 'GET') return ok([{ id: MEMO, target_type: 'reading', target_id: ROW, quote: '- 둘째 항목', body: '가상 댓글', created_at: at, updated_at: at }]);
     return route.fallback();
   });
@@ -69,7 +79,7 @@ async function open(page, width, opts) {
   const s = await server(page, opts);
   await page.evaluate(() => window.KPTURouter.go('reading'));
   if (width < 600) await page.locator(`#readingView [data-rd-open="${ROW}"]`).click();
-  await expect(prose(page)).toContainText('마지막 문단이에요.');
+  if (opts?.ready !== null) await expect(prose(page)).toContainText('마지막 문단이에요.');
   return s;
 }
 
@@ -152,4 +162,60 @@ for (const width of [412, 1280]) {
     await expect(box.locator('.ed-photo img.ed-photo-img')).toHaveCount(1);
     await expect(box).not.toContainText('마지막 문단이에요.');
   });
+
+  test(`저장한 글의 직접 쓴 글 ${width}: 넣은 기록 자리에 한 줄, 누르면 그 노트 · 뒤로 = 읽던 글, 옛 밑줄은 그대로`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const s = await open(page, width, { note: EMBED_NOTE, marks: EMBED_MARKS, noteScreen: true }), box = prose(page), line = box.getByRole('button', { name: '넣은 기록 · 노트에서 보기' });
+    await expect(line).toHaveCount(2);
+    await expect(line.first()).toBeVisible();
+    // 차례: 앞 문단 → 한 줄 → 뒤 문단. 눈에 보이는 글자가 있고 칸을 넘지 않는다.
+    const seen = await box.evaluate(n => { const q = t => [...n.querySelectorAll('p')].find(x => x.textContent.includes(t)).getBoundingClientRect(), b = n.querySelector('.ed-embed button'), r = b.getBoundingClientRect(); return { order: q('기록 앞').bottom <= r.top + 1 && r.bottom <= q('기록 뒤').top + 1, text: getComputedStyle(b, '::before').content, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    expect(seen.order).toBe(true);
+    expect(seen.text).toContain('넣은 기록');
+    expect(seen.over).toBeLessThanOrEqual(0);
+    // 한 줄은 글 칸 글자에 들지 않는다 → 넣은 기록을 건너 문 옛 밑줄과 그 뒤 밑줄이 같은 글에.
+    expect(await box.evaluate(n => n.textContent)).toBe('기록 앞 문단이에요.기록 뒤 문단이에요.마지막 문단이에요.');
+    await expect.poll(() => painted(page, 1)).toBe('앞 문단이에요.|기록 뒤');
+    expect(await painted(page, 2)).toBe('마지막 문단');
+    // 다른 기록의 내용은 묻지 않는다.
+    expect(s.embedReads).toBe(0);
+    await line.first().click();
+    await expect(page.locator('#basketView')).toBeVisible();
+    await expect(page.locator('#basketView [data-basket-read-text]')).toContainText('기록 뒤 문단이에요.');
+    await page.goBack();
+    await expect(page.locator('#readingView')).toBeVisible();
+    await expect(line).toHaveCount(2);
+    expect(errors).toEqual([]);
+  });
+
+  test(`저장한 글의 직접 쓴 글 ${width}: 기록만 넣은 노트도 비어 보이지 않는다`, async ({ page }) => {
+    await open(page, width, { note: { raw_text: '[넣은 기록]', doc: { v: 'ed1', doc: { type: 'doc', content: [embed(1)] } }, attachments: [] }, marks: [], ready: null });
+    await expect(prose(page).getByRole('button', { name: '넣은 기록 · 노트에서 보기' })).toBeVisible();
+  });
 }
+
+for (const width of [690, 1280]) {
+  test(`저장한 글의 직접 쓴 글 ${width}: [↔]·[−]가 본문 아래 첨부 칸에도 본문과 같은 폭으로`, async ({ page }) => {
+    await open(page, width);
+    const extras = page.locator('#readingView .rd-note-extras'), w = l => l.evaluate(n => Math.round(n.getBoundingClientRect().width));
+    const same = async () => expect(Math.abs(await w(extras) - await w(prose(page)))).toBeLessThanOrEqual(1);
+    const step = page.locator('#readingView [data-read-width-step]');
+    const before = await w(extras);
+    await same();
+    for (const now of ['wide', 'full', 'narrow']) { await step.click(); await expect(step).toHaveAttribute('data-read-width-now', now); await same(); }
+    expect(await w(extras)).toBeLessThan(before);
+    const narrow = await w(extras);
+    await page.locator('#readingView [data-text-size-step="-1"]').click();
+    await same();
+    if (width === 1280) expect(await w(extras)).toBeLessThan(narrow);
+  });
+}
+
+test('저장한 글의 직접 쓴 글: 가로÷세로가 저장된 세로 사진은 뜨기 전부터 그 비율로 자리를 잡는다', async ({ page }) => {
+  const tall = { type: 'image', attrs: { src: 'drive:' + PHOTO, width: 200, wrap: 'left', whole: 500 } };
+  await open(page, 412, { note: { raw_text: '[사진]\n\n마지막 문단이에요.', doc: { v: 'ed1', doc: { type: 'doc', content: [tall, p(t('마지막 문단이에요.'))] } } }, marks: [], hold: new Promise(() => {}) });
+  const room = prose(page).locator('.ed-photo-room');
+  await expect(room).toHaveCount(1);
+  expect(await room.evaluate(n => { const r = n.getBoundingClientRect(); return Math.round(r.width / r.height * 100); })).toBe(50);
+});
