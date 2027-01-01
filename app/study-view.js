@@ -7,7 +7,7 @@ import {createBackLayer} from './select-mode.js';
 import {cleanState, isDay} from './study-model.mjs';
 import {stateBox, askStudy} from './study-data.js';
 import {el} from './study/dom.js';
-import {marksReady, bindRead, revealRead, topicOfId} from './study/marks.js';
+import {marksReady, marksFailed, bindRead, revealRead, topicOfId} from './study/marks.js';
 import {GONE_LINE} from './memo-model.mjs';
 
 const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['plant', '식물보호'], ['speak', '영어 말하기']]);
@@ -33,7 +33,7 @@ export function mountStudy(root, rt = window.KPTURuntime) {
   async function part(name) {
     if (parts[name]) return parts[name];
     const [topic, clean, mod] = PARTS[name], box = stateBox(topic, clean, {rt, onFail: failSave});
-    const [mount] = await Promise.all([mod(), box.load(), name === 'speak' ? null : marksReady()]); if (name !== 'speak') bindRead(body); // 읽는 글의 형광펜·밑줄·댓글(study/marks.js). 글을 그리기 전에 받아 둔다
+    const [mount] = await Promise.all([mod(), box.load()]);
     const host = el('div'), opts = {box, today: todayKey, askStudy: b => askStudy(b, {rt}), onRun, notify};
     return parts[name] = {box, host, screen: mount(host, opts)};
   }
@@ -43,7 +43,9 @@ export function mountStudy(root, rt = window.KPTURuntime) {
     tab = name; drawTabs(); const fresh = !parts[name];
     if (fresh) body.innerHTML = waitHtml({rows: 6, h: 36});
     try {
-      const p = await part(name); if (my !== seq) return;
+      // 읽는 글의 형광펜·밑줄·댓글(study/marks.js): 글을 그리기 전에 받는다. 못 읽었으면 들어올 때마다 다시 읽고, 그래도 못 읽으면 한 줄로 알린다(표시가 지워진 것처럼 보이지 않게).
+      const [p] = await Promise.all([part(name), name === 'speak' ? null : marksReady()]); if (my !== seq) return;
+      if (name !== 'speak') { bindRead(body); if (marksFailed() && !running) smallNotice('형광펜·밑줄·댓글을 불러오지 못했어요 · 남긴 것은 그대로 있고, 공부를 다시 열면 다시 읽어요', {error: true, record: false}); }
       if (!fresh && !running) await p.box.load().catch(() => {}); if (my !== seq) return;
       body.replaceChildren(p.host); if (!running) p.screen.home();
     } catch { if (my !== seq) return; body.innerHTML = failHtml({retry: 'data-st-retry'}); body.querySelector('[data-st-retry]').onclick = () => { void open(name); }; }
