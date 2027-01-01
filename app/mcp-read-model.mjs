@@ -190,10 +190,10 @@ export const TOOL_LABELS = Object.freeze({
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
 export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록', report: word('사업 보고'),
-  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료', meal: '식사 기록'});
+  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료', meal: '식사 기록', marks: '형광펜·댓글'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
-export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document', 'meal']);
+export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document', 'meal', 'marks']);
 // 식사·식물 기록(16절)·입은 옷 사진(19절) 올리기: 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
 const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림', outfit: '입은 옷 사진 올림'});
 export const isLifeRow = r => r?.action === 'attach' && Object.hasOwn(LIFE_LABELS, r?.kind || '');
@@ -217,6 +217,7 @@ export function writeFiles(r) {
 }
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);
+  if (r?.kind === 'marks') return ''; // 형광펜·댓글 줄에는 글자 수가 없다(기록 함수가 빈 값을 상한 숫자로 적는다)
   // 글자 수가 없는 줄(통화·가족 줄 — 사람 칸·상태만 고침)은 빈칸(null을 0자로 보이지 않게).
   const num = v => v == null ? NaN : Number(v);
   const b = num(r?.chars_before), a = num(r?.chars_after);
