@@ -28,21 +28,22 @@ const hlRow = (n, id, quote, title, extra = {}) => ({ id: H(n), workspace_id: 'w
 const memoRow = (n, id, quote, body, title) => ({ id: M(n), workspace_id: 'w', target_type: 'study', target_id: id, target_title: title, body, quote, kind: null, created_at: '2027-01-02T01:00:00Z', updated_at: '2027-01-02T01:00:00Z' });
 
 /** 밑줄 표 흉내(메모리). 다시 불러와도 남는다(서버 저장). */
-async function routeMarks(page, hl = []) {
-  const s = { hl: structuredClone(hl), posts: [], patches: [], deletes: [] }; let n = 50;
+async function routeMarks(page, hl = [], failReads = 0) {
+  const s = { hl: structuredClone(hl), posts: [], patches: [], deletes: [], failReads }; let n = 50;
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_news_highlights', r => {
     const req = r.request(), m = req.method(), id = (new URL(req.url()).searchParams.get('id') || '').replace(/^eq\./, ''), body = req.postDataJSON?.() ?? null;
     if (m === 'POST') { const row = { mark_kind: null, mark_color: null, mark_style: null, source_part: null, ...body, id: H(++n), created_at: '2027-01-04T01:00:00Z', updated_at: '2027-01-04T01:00:00Z' }; s.posts.push(body); s.hl.unshift(row); return r.fulfill({ status: 201, json: [row] }); }
     if (m === 'PATCH') { s.patches.push({ id, ...body }); s.hl = s.hl.map(h => (h.id === id ? { ...h, ...body } : h)); return r.fulfill({ json: s.hl.filter(h => h.id === id) }); }
     if (m === 'DELETE') { s.deletes.push(id); s.hl = s.hl.filter(h => h.id !== id); return r.fulfill({ status: 204, body: '' }); }
+    if (s.failReads > 0) { s.failReads--; return r.fulfill({ status: 500, json: { message: 'fake failure' } }); }
     return r.fulfill({ json: structuredClone(s.hl) });
   });
   return s;
 }
-async function open(page, [width, height], { query = '?view=study', rows = [], hl = [], memos = [], menu = { menuLayout: null } } = {}) {
+async function open(page, [width, height], { query = '?view=study', rows = [], hl = [], memos = [], menu = { menuLayout: null }, failReads = 0 } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = studyServer(page, { rows }); await fakeMic(page); let marks, notes;
-  await openHome(page, { ...menu, query, now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: async () => { await srv.install(); marks = await routeMarks(page, hl); notes = await routeMemos(page, { memos }); } });
+  await openHome(page, { ...menu, query, now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: async () => { await srv.install(); marks = await routeMarks(page, hl, failReads); notes = await routeMemos(page, { memos }); } });
   return { ...srv, marks, notes, errors };
 }
 /** 글 칸 안의 글을 고른다(글자 자리로). */
@@ -143,5 +144,16 @@ for (const [label, width, height] of [SIZES[1], SIZES[3]]) test(`${label}: 노�
   await (await marksTab(page, 'comment')).click(); const line = page.locator(`${MEMOS_BOX} [data-memo-line="${M(1)}"]`); await expect(line).toContainText('가상 댓글: 다시 볼 곳'); await expect(line).toContainText('공부');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/collect-memos-${width}.png` });
   await line.locator('[data-memo-open]').click(); await expect(lessonZone(page).locator('.hl-memo-line')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test('밑줄을 처음에 못 읽으면 한 줄로 알리고, 과목을 다시 열면 다시 읽어 칠한 것이 돌아온다 (412)', async ({ page }) => {
+  const tip = TIPS[0][1].slice(0, 6), hl = [hlRow(1, TIP, tip, '식물보호 · 외울 문장')];
+  const { marks, errors } = await open(page, [412, 915], { query: '?view=study&st=plant', hl, failReads: 99 }); // 다시 해 보는 것까지 모두 실패
+  const zone = st(page).locator('[data-st-read="plant/tips"]'); await expect(zone).toContainText(tip); await expect(zone.locator('mark.hl-mark')).toHaveCount(0);
+  await expect(page.locator('#kptuNotice')).toContainText('형광펜·밑줄·댓글을 불러오지 못했어요'); // 지워진 것이 아니라 못 읽은 것
+  await st(page).locator('[data-st-tab="history"]').click(); await expect(at(page, 'go')).toContainText('오늘 공부 시작');
+  marks.failReads = 0; // 서버가 돌아왔다
+  await st(page).locator('[data-st-tab="plant"]').click(); await expect(zone.locator('mark.hl-pen')).toHaveText(tip); // 다시 읽었다
   expect(errors).toEqual([]);
 });

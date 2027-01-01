@@ -6,17 +6,22 @@ import {el} from './dom.js';
 import {studyId, studyTopicOf, whyName} from '../study-model.mjs';
 
 const TOPIC_NAMES = Object.freeze({history: '한국사', ncs: 'NCS', plant: '식물보호'});
-let lib = null, loading = null;
-/** 공용 부품과 내 밑줄·댓글을 받는다(공부 칸을 처음 그리기 전에 한 번 — 글이 그려진 뒤에 표시가 늦게 붙어 줄이 밀리지 않게). 못 받아도 공부는 그대로 된다. */
+let lib = null, mods = null, reading = null, failed = false;
+/** 공용 부품과 내 밑줄·댓글을 받는다(공부 칸을 그리기 전에 — 글이 그려진 뒤에 표시가 늦게 붙어 줄이 밀리지 않게). 못 받아도 공부는 그대로 된다.
+ *  못 읽은 것은 남겨 두지 않는다: 공부에 다시 들어오거나 과목을 바꿀 때마다 부르고, 그때 아직 못 읽었으면 다시 읽는다(읽은 뒤에는 가진 것을 쓴다). 답: 읽었으면 참. */
 export function marksReady() {
-  return loading ||= (async () => {
+  return reading ||= (async () => {
     try {
-      const [h, b, m] = await Promise.all([import('../text-highlights.js'), import('../text-select-bar.js'), import('../memo-store.js')]);
-      await Promise.all([h.loadHighlights().catch(() => {}), m.loadMemos().catch(() => {})]);
-      lib = {h, b, m};
-    } catch { loading = null; }
+      mods ||= await Promise.all([import('../text-highlights.js'), import('../text-select-bar.js'), import('../memo-store.js')]);
+      const [h, b, m] = mods; lib = {h, b, m};
+      const got = await Promise.allSettled([h.loadHighlights(), m.loadMemos()]); // 이미 읽었으면 가진 것을 바로 준다
+      failed = got[0].status === 'rejected';
+    } catch { failed = true; }
+    reading = null; return !failed;
   })();
 }
+/** 밑줄을 아직 못 읽었나(그러면 칠한 것이 안 보인다 — 지워진 것이 아니다). */
+export const marksFailed = () => failed;
 const parse = zone => { const key = zone.dataset.stRead || '', at = key.indexOf('/'); return {topic: key.slice(0, at), name: key.slice(at + 1)}; };
 const idOf = zone => { const {topic, name} = parse(zone); return studyId(topic, name); };
 // 공부 칸에서 읽는 노트(notes.js): 글 칸 = [data-st-note="<노트 번호>"]. 출처는 노트 그대로라(종류 note) 노트 화면에서 남긴 밑줄·댓글이 그대로 보이고, 여기서 남긴 것도 노트 화면에 보인다.
