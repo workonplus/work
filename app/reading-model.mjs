@@ -24,13 +24,18 @@ export const isId = v => typeof v === 'string' && UUID.test(v);
 // SAVEDWRITE ①(요청 4607번, 설계 docs/design/saved-write.md, 사용자 결정 12/17 "전부 추천대로"): 내가 직접 쓴 글 = 노트 한 장을 가리키는 줄
 // (DB 20261217193000 — origin 'note', note_id, 주소 없음). 제목·본문은 노트가 원본이라 목록은 노트의 제목·글자를 함께 읽는다(PostgREST 끼워 읽기, 노트 owner RLS 그대로).
 // 줄 모양은 주소 글과 같고 두 번째 자리(사이트)만 '직접 씀'(C①). 원문 받아 오기·원래 페이지·공유 링크는 없다(주소가 없으므로).
-export const NOTE_COLS = 'note_id,note:app_notes(title,raw_text)';
+export const NOTE_COLS = 'note_id,note:app_notes(title,raw_text,folder_id:metadata->folder_id,folder:metadata->folder)';
 // 요청 5504번: 그 글을 열 때만 한 번 — 노트 화면과 같은 본문을 그리는 데 드는 칸(서식 본문·첨부·마크다운 표시). 목록은 위 글자만.
 export const NOTE_FULL_COLS = 'note_id,note:app_notes(id,title,raw_text,doc,attachments,metadata,updated_at)';
 export const NOTE_SITE = '직접 씀';
 export const isNoteRow = row => row?.origin === 'note' && isId(row?.note_id);
 // 노트 글자(끼워 읽은 노트가 휴지통에 갔거나 아직 못 읽었으면 '').
 export const noteText = row => (isNoteRow(row) && typeof row?.note?.raw_text === 'string' ? row.note.raw_text : '');
+// 잠금 판정에 쓸 그 노트의 폴더 두 칸(source-lock.js noteShut).
+// 글을 연 줄은 노트의 metadata째, 목록 줄은 폴더 두 칸만 있다. 폴더를 못 받은 줄이면 null(모름).
+export const notePlace = row => { const n = row?.note; return !n ? null : n.metadata ? {metadata: n.metadata} : 'folder_id' in n ? {metadata: {folder_id: n.folder_id, folder: n.folder}} : null; };
+// 잠근 폴더의 노트인 줄을 그릴 때 쓰는 모양: 제목·글·사업영역 없이 '잠김'(노트 화면의 잠긴 줄과 같음). 읽음·날짜·폴더는 그대로.
+export const lockedRow = row => ({...row, title: null, business_area_id: null, note: {title: '잠김', raw_text: ''}});
 const noteTitle = row => oneLine(row?.note?.title, TITLE_MAX) || oneLine(String(noteText(row)).split('\n').find(t => t.trim()) || '', TITLE_MAX);
 
 // 손으로 넣은 주소 → {ok, url} / {ok:false, message}. http는 https로 바꿔 받는다(공유로 온 주소와 같게, 원문은 https로만 읽음).

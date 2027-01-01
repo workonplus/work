@@ -12,13 +12,13 @@ export const unitSeg = on => `<span class="ds-seg rr-seg" role="group" aria-labe
 
 // ---- 표지 한 장: 모음 칸과 보는 모드 첫 화면이 같은 부품 ----
 // 모음 칸(big 아님)의 사진은 화면에 가까워지면 붙인다(data-rk-photo). 첫 화면은 큰 사진, 받는 동안은 사진 부품이 받아 둔 작은 사진을 먼저 보인다.
-export function coverHtml(cover, period, {big = false} = {}) {
+export function coverHtml(cover, period, {big = false, locked = false} = {}) {
   const {title, sub, lines} = coverText(cover, period, {big}), T = big ? 'h1' : 'span', h = cover.hero;
   const pic = h ? `<span class="rk-pic" ${big ? 'data-rr-photo' : 'data-rk-photo'}="${esc(h.ref)}"${big ? ' data-rr-big' : ''}${posAttr(h.pos)} ${big ? `aria-label="${esc(dayName(h.day))} 사진"` : 'aria-hidden="true"'}></span>` : '';
   const inner = `${pic}<span class="rk-in"><span class="rk-top"><b>${esc(issueName(period))}</b><i>${esc(issueSpan(period))}</i></span><span class="rk-tx"><${T} class="rk-ti"${big ? ' data-rr-title' : ''}>${esc(title)}</${T}>`
     + `${sub ? `<span class="rk-su">${esc(sub)}</span>` : ''}${lines.length ? `<span class="rk-st">${lines.map(t => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</span></span>`;
   const cls = `rk-cover is-${period.kind} rk-c${coverColor(period)}${h ? '' : ' is-plain'}`;
-  return big ? `<header class="${cls} is-big" data-rr-cover>${inner}</header>` : `<button type="button" class="icon-btn ${cls}" data-rk-open="${period.kind}.${period.from}">${inner}</button>`;
+  return big ? `<header class="${cls} is-big" data-rr-cover>${inner}</header>` : `<button type="button" class="icon-btn ${cls}" data-rk-open="${period.kind}.${period.from}"${locked ? ' data-rk-locked data-lock-here="notes"' : ''}>${inner}</button>`;
 }
 
 // ---- 모음 ----
@@ -30,7 +30,7 @@ export function listHtml({items, filter, today, failed = false}) {
   const left = wait.length ? `<div class="rk-left"><span>확정 안 한 것 ${wait.length}</span>${wait.slice(0, 3).map(x => `<button type="button" class="row-act" data-rk-wait="${x.key}">${esc(periodName(x.period))}</button>`).join('')}</div>` : '';
   return head + left + (list.length ? keepGroups(list, filter).map(g => {
     const y = g.year !== year ? `<h2 class="rk-year">${year = g.year}년</h2>` : '';
-    return `${y}${g.month ? `<h3 class="rk-month">${g.month}월</h3>` : ''}<div class="rk-grid${g.month ? g.items.length < 4 ? ' is-few' : '' : ' is-months'}">${g.items.map(x => coverHtml(x.kept, x.period)).join('')}</div>`;
+    return `${y}${g.month ? `<h3 class="rk-month">${g.month}월</h3>` : ''}<div class="rk-grid${g.month ? g.items.length < 4 ? ' is-few' : '' : ' is-months'}">${g.items.map(x => coverHtml(x.kept, x.period, {locked:x.locked})).join('')}</div>`;
   }).join('') : emptyHtml('확정한 돌아보기 없음'));
 }
 

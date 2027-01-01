@@ -87,6 +87,8 @@ export function normalizeTrashRows(data, kind = TRASH_KIND) {
         deleted_at: row.deleted_at || null,
         child_count: Math.max(0, Number(row.child_count) || 0),
         file_count: Math.max(0, Number(row.file_count) || 0),
+        // 지운 노트의 폴더 두 칸(잠근 폴더 판정용, DB 20270214000000). 칸이 없는 서버면 null = 모름.
+        place: rowKind === 'note' && 'folder_id' in row ? {metadata: {folder_id: row.folder_id ?? null, folder: row.folder ?? null}} : null,
         note_kind: rowKind === 'note' ? (row.note_kind === 'note' ? 'note' : 'basket') : '',
         link_count: Math.max(0, Number(row.link_count) || 0),
         prev_status: rowKind === 'share_page' ? (['draft', 'published', 'archived'].includes(row.prev_status) ? row.prev_status : '') : '',

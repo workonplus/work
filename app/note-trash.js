@@ -9,6 +9,7 @@
 import {ftTrashRowHtml, ftFocusHtml} from './folder-tree-ui.mjs';
 import {TRASH_STATE, restoredText} from './project-trash-model.mjs';
 import {createTrashBox} from './trash-box.js';
+import {trashNoteShut} from './source-lock.js';
 
 export const NOTE_TRASH = 'note-trash';
 export const NOTE_TRASH_NAME = '휴지통';
@@ -22,7 +23,7 @@ export function createNoteTrash({box, esc, rt = globalThis.window?.KPTURuntime, 
   // 줄 모양(시안 '마', 11/28): 제목·날짜 + 그림 단추 ↶ 되살리기·휴지통X 영구 삭제(공용 trash-row.js). 되살리기는 휴지통에서 꺼내기(ui-words.md).
   // 폰은 줄을 왼쪽으로 밀어도 같은 [되살리기][영구 삭제](다른 휴지통 줄과 같은 밀기 칸). 영구 삭제는 줄마다 묻는다.
   // 되살리면 다른 화면(사업영역·담당조직 기록 줄 등)도 다시 읽게 — 노트를 지우고 되돌릴 때와 같은 공용 알림.
-  const tb = createTrashBox({box, kind:'note', pickRows:noteTrashRows, unit:'노트', listLabel:'휴지통에 있는 노트', restoredMsg:restoredText('note').replace('글을', '노트를'),
+  const tb = createTrashBox({box, kind:'note', pickRows:noteTrashRows, locked:trashNoteShut, unit:'노트', listLabel:'휴지통에 있는 노트', restoredMsg:restoredText('note').replace('글을', '노트를'),
     emptyKey:NOTE_TRASH, layer:'note-trash-pick', rt, onChange, scope,
     onRestored:ids => { window.dispatchEvent(new Event('kptu:basket-links-changed')); onRestored(ids[0]); }});
   const {load, count} = tb;
