@@ -2,8 +2,10 @@
 //  - 노트는 화면이 가진 글(요청 없음), 그 밖은 rpc/app_embed_read 한 번(50개씩, 전체 글은 3개씩). 권한은 서버(부른 사람의 RLS)가 정한다.
 //  - 받은 것은 이 화면 메모리에만 60초 둔다(기기에 저장하지 않는다). 원본에 다녀오면 forgetEmbed로 그 칸만 버린다.
 //  - 잠긴 노트는 묻지 않는다. 서버 답의 폴더 칸으로 잠금을 다시 판정해 잠겼으면 받은 글을 버린다(embed-model.mjs guardRow).
+//  - 사업 보고·조직 기록은 그 거울 노트가 잠근 폴더에 있으면 같은 글이므로 똑같이 버린다(아래 hideMirrors, 판정은 mirror-lock.js). 칸을 그리는 모든 화면·보내기 파일이 readEmbeds를 지난다.
 import {embedKey, embedPlan, embedsOf, localRow, guardRow, askChunks, photoHome} from './embed-model.mjs';
 import {featuresNow, myFeaturesOrNull} from './my-features.js';
+import {askMirrors, mirrorHidden, mirrorKnown, notesHiddenNow, MIRRORED} from './mirror-lock.js';
 
 // 새 기능은 운영자만(요청 요청 5071): 서버 허용 표의 full_app 키가 있는 작업공간에서만 칸을 그리고 넣는 입구를 낸다. 아직 모르면 그리지 않는다.
 // 화면 숨김은 보안이 아니다 — 서버 함수(app_embed_read·app_embed_pick)가 같은 키로 거절한다(DB 20261227041000).
@@ -52,6 +54,18 @@ async function addPhotos(rt, out) {
   }));
 }
 
+// 돌려주기 직전의 마지막 잠금 판정(받아 둔 답·막 온 답 모두). 거울 노트를 못 읽어 모르면 'fail'([다시]가 있는 닫힌 모양) — 모르는 채 열지 않는다.
+async function hideMirrors(rt, out, hidden) {
+  const mine = [...out].map(([key, row]) => { const at = key.indexOf('.'); return {key, row, type: key.slice(0, at), ref: key.slice(at + 1)}; });
+  const ok = await askMirrors(mine.filter(m => m.row.state === 'live' || m.row.state === 'trash'), rt);
+  for (const {key, row, type, ref} of mine) {
+    if (row.state !== 'live' && row.state !== 'trash') continue;
+    if (mirrorHidden(type, ref, hidden)) out.set(key, {state: ok || mirrorKnown(type, ref) ? 'lock' : 'fail'});
+    else if (row.state === 'trash' && MIRRORED.includes(type) && notesHiddenNow()) out.set(key, {state: 'trash', title: '', ...(row.via ? {via: row.via} : {})}); // 휴지통 기록은 거울 노트도 휴지통이라 폴더를 모른다: 제목은 보이지 않는다
+    else out.set(key, guardRow(row, hidden));
+  }
+}
+
 // refs: [{kind, id, full?, head?}] → Map(종류.id → 줄). 줄 state: live·trash·gone·lock·self·unknown·fail.
 // ctx: {selfId, notes, hidden(note), hasBody(note), titleOf(note)}. 서버에 물은 것 가운데 실패한 묶음은 state 'fail'(다른 칸은 그대로).
 export async function readEmbeds(refs, {selfId = '', notes = null, hidden = () => false, hasBody, titleOf, rt = rtOf(), now = Date.now} = {}) {
@@ -80,11 +94,12 @@ export async function readEmbeds(refs, {selfId = '', notes = null, hidden = () =
     } catch { for (const p of chunk) if (!rank.has(embedKey(p.kind, p.id))) out.set(embedKey(p.kind, p.id), {state: 'fail'}); }
   }));
   await addPhotos(rt, out);
+  await hideMirrors(rt, out, hidden);
   return out;
 }
 
 // 07 고르기 목록: 조직 기록·사업 보고·저장한 글(글 없음, 종류마다 최근 20개). 같은 물음은 60초 안에 다시 묻지 않는다.
-// 직접 쓴 글 줄이 잠근 폴더의 노트를 가리키면 뺀다(노트 목록과 같은 판정).
+// 직접 쓴 글 줄이 잠근 폴더의 노트를 가리키거나, 보고·조직 기록의 거울 노트가 잠근 폴더에 있으면 뺀다(노트 목록과 같은 판정).
 export async function pickRecords(q = '', kind = '', {hidden = () => false, rt = rtOf(), now = Date.now} = {}) {
   const key = `${scope(rt)}|${kind}|${String(q).replace(/\s+/g, '').toLowerCase()}`, had = picks.get(key);
   let rows = had && now() - had.at < KEEP_MS ? had.rows : null;
@@ -94,5 +109,6 @@ export async function pickRecords(q = '', kind = '', {hidden = () => false, rt =
     rows = got.rows; picks.set(key, {at: now(), rows});
     if (picks.size > 40) picks = new Map([...picks].slice(-20));
   }
-  return rows.filter(r => !(r.note_id && hidden({metadata: {folder_id: r.folder_id ?? null, folder: r.folder ?? null}})));
+  await askMirrors(rows, rt);
+  return rows.filter(r => !mirrorHidden(r.type, r.ref, hidden) && !(r.note_id && hidden({metadata: {folder_id: r.folder_id ?? null, folder: r.folder ?? null}})));
 }

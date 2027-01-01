@@ -11,7 +11,7 @@ import {readerEmbeds} from './embed-read.js';
 import {elementSnapshot, snapshotFile} from './note-board-export.js';
 
 const PAGE_W = 760, WAIT_MS = 10000;
-const WAITING = '.ed-embed[data-embed-state="wait"]';
+const WAITING = '.ed-embed[data-embed-state="wait"]', MISSED = '.ed-embed[data-embed-state="fail"]';
 const photosLeft = box => box.querySelector('[data-img-state="loading"]') || [...box.querySelectorAll('img')].some(img => !img.complete);
 
 // 글 칸(box)에 그린다. 차례는 읽기 화면과 같다: 본문(하위 노트 줄 포함) → 고른 형광펜·댓글 → 넣은 기록(넣은 기록의 글에 형광펜이 잘못 앉지 않게 마지막).
@@ -49,7 +49,7 @@ export async function noteFile(kind, note, {host, rt, fileName, pick = null, kid
     await drawBody(box, note, {rt, pick, kids, subTitle, embedCtx});
     // 넣은 기록과 글 속 사진이 다 뜰 때까지(못 뜬 사진은 빈 자리) — 10초 안.
     for (const end = Date.now() + WAIT_MS; Date.now() < end && (box.querySelector(WAITING) || photosLeft(box));) await new Promise(r => setTimeout(r, 150));
-    if (box.querySelector(WAITING)) throw new Error('넣은 기록을 다 읽지 못했어요.'); // 빠진 채로 보내지 않는다
+    if (box.querySelector(`${WAITING},${MISSED}`)) throw new Error('넣은 기록을 다 읽지 못했어요.'); // 빠진 채로 보내지 않는다
     // 이슈 5549번: 화면에서 가로로 밀어 보는 넓은 표는 파일에서 밀 수 없으니(PDF) 그만큼 종이를 넓혀 오른쪽 칸까지 담는다.
     const over = Math.max(0, ...[...box.querySelectorAll('.ed-table-wrap,.ed-photo-row')].map(el => el.scrollWidth - el.clientWidth));
     if (over > 1) wrap.style.width = `${PAGE_W + over}px`;

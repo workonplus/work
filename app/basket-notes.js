@@ -58,7 +58,7 @@ import { folderPathHtml } from './folder-path.mjs';
 import { createSelectMode } from './select-mode.js';
 import { bindSelectKeys, bindEscClear, renameTarget, confirmDelete, deleteNeedsConfirm } from './select-keys.js'; // UI-목록공용키(S70-18)·K1 지우기 한 규칙(I-6)
 import { notify, askConfirm, askText, askActions } from './small-notice.js';
-import { quickAct, freshRead } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
+import { quickAct, freshRead, RETRY_LABEL } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
 import { requestNewsItem } from './news-request.mjs';
 import { openOnScreen } from './source-open.js';
 import { createNoteNewsMarks, isNewsAt, NEWS_HL, NEWS_SAVED, NEWS_NAMES, SAVED_KEY } from './note-news-marks.js';
@@ -1568,7 +1568,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     try {
       const {noteFile} = await import('./note-send-file.js');
       file = await noteFile(kind, note, {host, rt, fileName:noteFileName(note.title, kind), pick, kids:kidsOf(note), subTitle, embedCtx});
-    } catch { notify(NOTE_SHARE_NOTE.failed, {error:true, record:false}); }
+    } catch { notify(NOTE_SHARE_NOTE.failed, {error:true, record:false, actions:[{label:RETRY_LABEL, run:({close}) => { close(); void shareNoteAs(kind, note, pick); }}]}); }
     finally { noteFileBusy = false; }
     if (file) await shareNoteFile(file);
   }

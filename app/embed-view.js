@@ -12,6 +12,7 @@ import {readEmbeds, forgetEmbed, rememberTitle, embedTitle} from './embed-read.j
 import {embedKey, lookOf, goneText, dayText, trashKind, kindName, embedPlan, localRow} from './embed-model.mjs';
 import {restoreFromTrashKind} from './trash-rpc.js';
 import {notify} from './small-notice.js';
+import {notesHiddenNow} from './mirror-lock.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const states = new WeakMap(); // 칸 → {kind, id, look, show, row, ctx, depth}
@@ -111,7 +112,7 @@ function bind(root) { if (bound.has(root)) return; bound.add(root); root.addEven
 function adopt(slot, ctx, depth) {
   const kind = slot.dataset.embedKind || '', id = (slot.dataset.embedId || '').toLowerCase(), look = lookOf(slot.dataset.embedLook);
   const had = states.get(slot);
-  const s = {kind, id, look, show: had && had.kind === kind && had.id === id && had.look === look ? had.show : undefined, row: null, ctx, depth};
+  const s = {kind, id, look, show: had && had.kind === kind && had.id === id && had.look === look ? had.show : undefined, row: null, ctx, depth, hid: notesHiddenNow()};
   states.set(slot, s);
   // 묻지 않아도 아는 것(자기 자신·잠긴 노트·화면이 가진 노트·모르는 종류)은 기다림 없이 바로 최종 모양으로 그린다.
   const c = readCtx(ctx), [plan] = embedPlan([{kind, id}], c);
@@ -120,6 +121,13 @@ function adopt(slot, ctx, depth) {
   paint(slot);
   return !s.row;
 }
+
+// 떠 있는 동안 노트 잠금이 걸리거나 풀리면 이미 그린 칸도 다시 판정해 그린다(넣은 글 안의 칸은 바깥 칸과 함께). 쓰던 편집기·읽던 노트는 그대로 둔다.
+window.addEventListener('kptu:feature-lock-changed', () => {
+  const now = notesHiddenNow(), again = [...document.querySelectorAll('.ed-embed[data-embed-state]')].filter(el => { const s = states.get(el); return s && !s.depth && s.row && s.hid !== now; });
+  const ask = again.filter(el => adopt(el, states.get(el).ctx, 0));
+  for (const el of ask) void load([el]);
+});
 
 // ctx: {selfId(), notes(), hidden(note), hasBody(note), titleOf(note), open(kind, id, trigger), menu(slot, button)?, restored(kind, id)?}
 // 화면 가까이 온 칸만 읽는다(한 번에 모아 요청 하나). all: 화면에 보이지 않는 칸도 바로 모두(보내기 파일 — 화면 밖에서 그린다).

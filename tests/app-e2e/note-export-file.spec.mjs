@@ -33,6 +33,7 @@ async function start(page, { doc = null, text = '', memos = [], notes = [], embe
   await get('app_notes', [note, ...others]); await get('app_note_folders', []); await get('app_news_highlights', []);
   await page.route(SB + '/rest/v1/app_record_links?**', r => new URL(r.request().url()).searchParams.has('note_id') ? r.fulfill({ json: [] }) : r.fallback());
   await routeMemos(page, { memos: memos.map(([body, quote], i) => ({ id: `73000000-0000-4000-8000-00000000000${i}`, workspace_id: 'w', target_type: 'note', target_id: N1, target_title: '가상 노트', body, quote, kind: null, created_at: `2026-10-2${i}T01:00:00Z`, updated_at: at })) });
+  await page.evaluate(() => window.KPTUViewLoader.load('basket')); // 화면 묶음을 받는 시간이 아래 '보임' 기다림에 섞이지 않게(record-links-fixture.mjs openNotes와 같음)
   await page.evaluate(() => window.KPTURouter.go('basket', { source: 'delegated' }));
   await chooseBasketKind(page, 'note');
   await page.locator('[data-note-view="list"]').click();
@@ -191,9 +192,17 @@ test('HTML: 글 없이 하위 노트만 있는 노트', async ({ page }) => {
   await expect(v.locator('[data-nb-export] .ed-subnote')).toHaveText(['가상 하위 하나', '가상 하위 둘']);
 });
 
-test('넣은 기록을 못 읽으면 파일에도 못 불러왔다고 적힌다(조용히 빠지지 않는다)', async ({ page }) => {
-  await start(page, { doc: docOf(para('앞 문단'), embed('meeting', M1, 'full')), embeds: r => r.fulfill({ status: 500, json: {} }) });
-  const v = await openFile(page, await send(page, 'html'));
-  await expect(v.locator('[data-nb-export] .ed-embed')).toContainText('불러오지 못했어요');
-  await expect(v.locator('[data-nb-export] button')).toHaveCount(0);
+test('넣은 기록을 못 읽으면 파일을 내보내지 않고 실패로 알리며, [다시 시도]로 다 담긴 파일이 나온다', async ({ page }) => {
+  let down = true;
+  await start(page, { doc: docOf(para('앞 문단'), embed('meeting', M1, 'full')), embeds: (r, refs) => down ? r.fulfill({ status: 500, json: {} }) : r.fulfill({ json: { rows: refs.map(x => ({ type: x.type, ref: x.ref, ...(answer[x.ref] || { state: 'gone' }) })) } }) });
+  const files = []; page.on('download', d => files.push(d));
+  await openNoteRowMenu(page, N1, { root: '#noteRows' });
+  await page.locator('#noteDocMenu [data-note-share]').click();
+  await page.locator('#noteShareSheet [data-ns-send="html"]').click();
+  await expect(page.locator('#kptuNotice')).toContainText('파일을 만들지 못했어요');
+  expect(files).toHaveLength(0);
+  down = false;
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#kptuNotice button', { hasText: '다시 시도' }).click()]);
+  const v = await openFile(page, readFileSync(await dl.path()));
+  await expect(v.locator('[data-nb-export]')).toContainText('회의 전체 글');
 });

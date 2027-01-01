@@ -8,6 +8,7 @@ import {linkKey, rowTitle, linkErrorText, SIMILAR_KINDS} from './link-model.mjs'
 import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, pickKinds, fullNow, fullKnown, forget, dressEvents, readEventLines, staleEvents} from './link-store.js';
 import {tiesChanged} from './link-ties.js';
 import {lockedTitle} from './source-lock.js';
+import {MIRROR_EVENT} from './mirror-lock.js';
 import {createChoiceSheet, orgRow} from './choice-sheet.js';
 import {notify, NOTICE_DELETE_MS} from './small-notice.js';
 import {chevHtml} from './fold-chevron.mjs';
@@ -19,7 +20,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const mounted = new Map(); // 칸 → 연결 줄. 화면이 다시 그려져 떨어져 나간 칸은 다음 붙이기·알림 때 뗀다(prune).
 const live = () => { for (const [host, line] of mounted) if (!host.isConnected) { line.detach(); mounted.delete(host); } return [...mounted.values()]; };
 // 듣는 귀는 이 모듈에 하나씩만(칸마다 붙이지 않는다).
-window.addEventListener('kptu:feature-lock-changed', () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
+for (const type of ['kptu:feature-lock-changed', MIRROR_EVENT]) window.addEventListener(type, () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
 window.addEventListener('kptu:ties-changed', e => { for (const line of live()) if (line.self !== e.detail?.from) line.reload(); });
 window.addEventListener('kptu:calendar-changed', e => { staleEvents(e.detail?.id); for (const line of live()) line.retitle(); }); // 이 앱에서 일정을 저장·삭제함
 let similarModule = null; // link-similar.js — 처음 누를 때 부른다
