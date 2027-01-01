@@ -13,7 +13,15 @@ export const clampCut=el=>!!el&&!el.classList.contains('is-open')&&el.scrollHeig
 // text as headings and tables (the shared markdown view); closing puts the plain line back. The stored text is never changed.
 const plainKids=new WeakMap();
 let mdView=null;
-const restorePlain=el=>{const kids=plainKids.get(el);if(!kids)return;plainKids.delete(el);if(el.dataset.writtenRaw)el.textContent='';else mdView?.showPlainText(el,'');el.replaceChildren(...kids);};
+const restorePlain=el=>{markInBody(el,null);const kids=plainKids.get(el);if(!kids)return;plainKids.delete(el);if(el.dataset.writtenRaw)el.textContent='';else mdView?.showPlainText(el,'');el.replaceChildren(...kids);};
+// 편 줄의 본문에 그린 사진은 작은 그림 줄에서 표시(data-in-body, base-ui.css가 감춤). 본문에 없는 붙임 사진은 그대로. note=null이면 표시를 거둔다.
+function markInBody(el,note){
+  const strip=el.closest('[data-basket-link]')?.querySelector('[data-record-photos]');if(!strip)return;
+  const drawn=new Set(note?(JSON.stringify(note.doc??'')+(note.raw_text||'')).match(/drive:[A-Za-z0-9_-]+/g)?.map(s=>s.slice(6)):[]);
+  const tiles=[...strip.querySelectorAll('[data-photo-tile]')];
+  for(const tile of tiles)tile.toggleAttribute('data-in-body',drawn.has(tile.dataset.photoTile));
+  strip.toggleAttribute('data-in-body',tiles.length>0&&tiles.every(tile=>drawn.has(tile.dataset.photoTile)));
+}
 // data-note-src="note|basket:id": 글에 사진·넣은 기록 자리가 있는 노트 글 — 펴면 노트 읽기와 같은 그리기(note-read-body.js)로 그 자리에 보인다. 다 그린 뒤 한 번에 바꾸고, 못 읽으면 글자 그대로.
 async function showNote(el){
   if(!el.classList.contains('is-open')){restorePlain(el);autoLink(el);return;}
@@ -21,9 +29,9 @@ async function showNote(el){
   const [kind,id]=el.dataset.noteSrc.split(':'),box=document.createElement('div');box.className='kptu-rec-note';
   const isCurrent=()=>el.isConnected&&el.classList.contains('is-open');
   try{
-    await (await import('./note-read-body.js')).drawNoteSource(box,{kind,id},'',{isCurrent});
+    const note=await (await import('./note-read-body.js')).drawNoteSource(box,{kind,id},'',{isCurrent});
     if(!isCurrent()||plainKids.has(el)||!box.hasChildNodes())return;
-    plainKids.set(el,[...el.childNodes]);el.replaceChildren(box);
+    plainKids.set(el,[...el.childNodes]);el.replaceChildren(box);markInBody(el,note);
   }catch{/* 글자 그대로 */}
 }
 async function showMarkdown(el){

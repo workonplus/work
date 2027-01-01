@@ -455,7 +455,7 @@
     --ds-project-orange:#eda05a;--ds-project-orange-soft:#7a5530;
     --ds-project-purple:#b39ae8;--ds-project-purple-soft:#5b4a80;
     --ds-project-pink:#ec8fb9;--ds-project-pink-soft:#7d4560;
-    --ds-project-yellow:#e8c650;--ds-project-yellow-soft:#77672a;
+    --ds-project-yellow:#e8c650;--ds-project-yellow-soft:#7a6a2c;
     /* 표 칸 음영(ed-schema.mjs CELL_SHADES): 파스텔 한 줄·회색 한 줄. keep = 그 위 글자색·링크를 원래 색으로 남기는 몫(나머지는 그 칸 글자색), orange = 음영 위의 주황(밝은 화면 주황은 옅어 한 단계 진하게) — 읽히는 대비는 tests/ed-table-shade.test.mjs. */
     --ds-shade-yellow:#4a4326;--ds-shade-apricot:#4d3a2b;--ds-shade-pink:#4c333a;--ds-shade-purple:#3f3751;--ds-shade-blue:#313e56;--ds-shade-sky:#2a444d;--ds-shade-mint:#2b463b;--ds-shade-green:#3b4729;
     --ds-shade-gray1:#2e2e2a;--ds-shade-gray2:#3b3b37;--ds-shade-gray3:#4a4a45;--ds-shade-gray4:#575751;--ds-shade-gray5:#6c6c66;

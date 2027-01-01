@@ -267,6 +267,8 @@ body:has(.kptu-undo-notice) :is(.toast,.kptu-notice):where(:not(.hidden,[hidden]
 .kptu-rec-fold:not([data-rec-open]) .kptu-clamp{max-height:calc(var(--kptu-rec-lh) * 2)}
 .kptu-rec-fold[data-rec-foldable] .kptu-clamp{cursor:pointer}
 .kptu-rec-note{line-height:1.6}
+.kptu-rec-fold [data-record-files] [data-in-body]{display:none}
+.kptu-rec-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .kptu-rec-fold-btn{position:relative;display:grid;place-items:center;box-sizing:border-box;width:32px;height:var(--kptu-rec-lh);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-muted);font-size:13px;line-height:1;cursor:pointer}
 .kptu-rec-fold-btn{z-index:1}
 .kptu-rec-fold-btn::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-9px}

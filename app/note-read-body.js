@@ -43,4 +43,5 @@ export async function drawNoteSource(box, source, raw, {from = null, isCurrent =
     if (recordLocked({note_kind: 'note', note_folder: note.metadata})) { box.textContent = LOCKED_RECORD_TEXT; return; }
   }
   await drawNoteText(box, note, {from, isCurrent});
+  return note;
 }

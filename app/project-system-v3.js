@@ -20,7 +20,7 @@ import {saveIfSame,versionGuard,paintConflict,askShowNew,changedOnly,sameValue} 
 import {inWeeklySummary,canToggleSummary,weeklySummaryMetadata} from './business-area-model.mjs'; // V93-BR5: 사업영역마다 주간 보고 사업요약표 넣기·빼기
 import {recordLines} from './note-preview.mjs';
 import {createInlineEditBack} from './edit-back-inline.js';
-import {readRecordPages,readLinkRecords,recordShownText,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo,recordNoteSrcAttr} from './basket-link-records.js';
+import {readRecordPages,readLinkRecords,recordShownHtml,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo,recordNoteSrcAttr} from './basket-link-records.js';
 import {recordFilesHtml,paintRecordFiles,bindRecordFiles,renameInRecordRows,applyRenamedLines,recordPhotosOpen} from './record-files.js';
 import {isPictureDoc,splitPictures} from './photo-fold-model.mjs'; // LIB-사진숨김: 사진은 [자료] 줄에서 빼고 칩 줄 끝 '사진 n'
 import {docKindHtml,photoTilesHtml,bindPhotoTileMenus} from './photo-fold.js';
@@ -450,7 +450,7 @@ function itemRecord(w){return recordButton(w.id,keyOf(w.created_at),esc(w.title|
 // from (잊지 말기·업데이트·노트). No source mark, the line goes nowhere, and its ⋯ is the one record menu [수정][메모][삭제] (basket-link-records.js
 // recordMenuHtml, the same as 조직 관리 기록). [삭제] removes this record (the link) only; the original stays as it is.
 const LINK_NOTE_KINDS=['basket','note'];
-function basketRecord(b,{open=false}={}){const text=recordShownText(b);return `<div class="ps3-rec ps3-rec-basket" data-basket-link="${esc(b.id)}"><div class="ps3-rec-line"><time>${esc(day(keyOf(b.occurred_at)))}</time><span class="ps3-rec-text kptu-clamp"${recordNoteSrcAttr(b)}>${esc(text)}</span></div><button type="button" class="ps3-rec-more" data-ps3-record-menu="basket:${esc(b.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="ps3RecordMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>${recordFilesHtml(b,{open})}</div>`}
+function basketRecord(b,{open=false}={}){return `<div class="ps3-rec ps3-rec-basket" data-basket-link="${esc(b.id)}"><div class="ps3-rec-line"><time>${esc(day(keyOf(b.occurred_at)))}</time><span class="ps3-rec-text kptu-clamp"${recordNoteSrcAttr(b)}>${recordShownHtml(b)}</span></div><button type="button" class="ps3-rec-more" data-ps3-record-menu="basket:${esc(b.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="ps3RecordMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>${recordFilesHtml(b,{open})}</div>`}
 // ORG-기록첨부(S50-22): 연결 줄 아래 그 업데이트의 그림(작게, 누르면 크게)·파일(이름 줄, 누르면 열기) — 담당조직 기록과 같은 부품(record-files.js).
 // UI-기록줄균일(S70-85): 기록 줄 = 본문 두 줄 높이 고정 + 펼칠 것이 있는 줄만 ⋯ 아래 꺾쇠, 본문 글자를 누르면 그 자리에서 펴고 접기(text-clamp.js 공용,
 // 조직 관리 기록과 같은 부품). 펼칠 것이 없는 줄의 글자를 누르면 지금처럼 그 기록을 연다. 그리기 뒤마다 ps3PaintFiles가 잰다.

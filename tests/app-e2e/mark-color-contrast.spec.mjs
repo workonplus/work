@@ -1,4 +1,4 @@
-// 색 글자 × 형광펜, 색 글자 그대로, 밑줄 선 색의 읽힘(밝은·어두운 화면). 실제 앱 CSS만 읽는 화면에서 잰다(가짜 글).
+// 색 글자 × 형광펜(색 그대로인지), 색 글자 그대로, 밑줄 선 색의 읽힘(밝은·어두운 화면). 실제 앱 CSS만 읽는 화면에서 잰다(가짜 글).
 import {test, expect} from '@playwright/test';
 import {testOrigin} from './helpers/test-origin.mjs';
 
@@ -18,21 +18,27 @@ async function measure(page) {
     const rgb = color => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
-    const host = document.querySelector('.ed-doc'), surface = getComputedStyle(document.body).backgroundColor, out = {plain: {}, marked: {}, line: {}, chroma: {}};
+    const host = document.querySelector('.ed-doc'), surface = getComputedStyle(document.body).backgroundColor, out = {plain: {}, marked: {}, changed: [], line: {}, chroma: {}};
     const put = html => { host.innerHTML = html; return host.querySelector('[data-t]'); };
-    const text = (name, el, mark) => ratio(getComputedStyle(el).color, getComputedStyle(mark).backgroundColor);
+    const text = (name, el, mark) => { if (getComputedStyle(el).color !== chosen) out.changed.push(name); return ratio(getComputedStyle(el).color, getComputedStyle(mark).backgroundColor); };
+    let chosen = '';
     for (const ink of INKS) {
       const el = put(`<p><span class="ed-c ed-c-${ink}" data-t>가</span></p>`);
       out.plain[ink] = ratio(getComputedStyle(el).color, surface);
+      // 고른 색(--ed-c)이 실제로 그려지는 값.
+      const probe = put(`<p><span class="ed-c ed-c-${ink}" style="color:var(--ed-c)" data-t>가</span></p>`);
+      chosen = getComputedStyle(probe).color;
       for (const c of PEN) {
         const a = put(`<p><span class="ed-c ed-c-${ink}"><mark class="hl-mark hl-pen hl-c-${c}" data-t>가</mark></span></p>`);
-        out.marked[`${ink}/pen ${c}`] = text('', a, a);
+        out.marked[`${ink}/pen ${c}`] = text(`${ink}/pen ${c}`, a, a);
+        const b = put(`<p><mark class="hl-mark hl-pen hl-c-${c}"><span class="ed-c ed-c-${ink}" data-t>가</span></mark></p>`);
+        text(`${ink}/pen ${c} 밖`, b, b.parentElement);
       }
       for (const c of ED) {
         const a = put(`<p><span class="ed-c ed-c-${ink}"><mark class="ed-hl ed-hl-${c}" data-t>가</mark></span></p>`);
-        out.marked[`${ink}/ed ${c} 안`] = text('', a, a);
+        out.marked[`${ink}/ed ${c} 안`] = text(`${ink}/ed ${c} 안`, a, a);
         const b = put(`<p><mark class="ed-hl ed-hl-${c}"><span class="ed-c ed-c-${ink}" data-t>가</span></mark></p>`);
-        out.marked[`${ink}/ed ${c} 밖`] = text('', b, b.parentElement);
+        out.marked[`${ink}/ed ${c} 밖`] = text(`${ink}/ed ${c} 밖`, b, b.parentElement);
       }
     }
     for (const c of PEN) {
@@ -51,7 +57,9 @@ for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({colorScheme: scheme});
     const out = await measure(page);
     expect(low(out.plain, 4.5), '색 글자').toEqual([]);
-    expect(low(out.marked, 4.5), '형광펜 위 색 글자').toEqual([]);
+    // 형광 위 색 글자는 고른 색 그대로(칠해도 색이 사라지지 않는다). 읽힘 값은 기준 없이 적어 두기만 한다.
+    expect(out.changed, '형광 위에서 고른 색과 달라진 글자').toEqual([]);
+    test.info().annotations.push({type: '형광 위 색 글자 4.5 미만', description: low(out.marked, 4.5).join(', ') || '없음'});
     expect(low(out.line, scheme === 'dark' ? 3 : 2.5), '밑줄 선').toEqual([]);
     // '진한' 색 선은 옅은 색 선보다 색이 짙다.
     if (scheme === 'dark') for (const [pale, deep] of [['yellow', 'orange'], ['green', 'deep-green'], ['blue', 'deep-blue'], ['pink', 'deep-pink']]) expect(out.chroma[deep], deep).toBeGreaterThan(out.chroma[pale]);

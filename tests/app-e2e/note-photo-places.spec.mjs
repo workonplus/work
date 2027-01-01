@@ -198,17 +198,21 @@ for (const width of [412, 1280]) {
     await page.evaluate(async id => { await window.KPTUViewLoader.load('team'); await window.KPTURouter.go('team'); await window.KPTUWorkplace.load?.(); await window.KPTUWorkplace.open(id); }, O);
     for (const id of [NA, NB]) {
       const row = page.locator(`#wdUpdates [data-basket-link-note="${id}"]`), line = row.locator('[data-link-summary-text]');
-      await expect(line).toContainText('[사진]');
+      const strip = row.locator('[data-record-photos]');
+      await expect(line).not.toContainText('[사진]');
+      await expect(strip).toBeVisible();
       await row.locator('[data-rec-fold]').click();
       await photoSeen(page, line);
+      await expect(strip).toBeHidden();
       await line.locator('.ed-photo[data-ed-zoom]').click();
       await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
       await page.goBack();
       await expect(page.locator('[data-basket-photo-view]')).toHaveCount(0);
       await expect(line.locator('.ed-photo-img')).toHaveCount(1);
       await row.locator('[data-rec-fold]').click();
-      await expect(line).toContainText('[사진]');
+      await expect(line).not.toContainText('[사진]');
       await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+      await expect(strip).toBeVisible();
     }
     expect(f.errors).toEqual([]);
   });
@@ -221,9 +225,12 @@ test('사업 기록 목록 412: 줄을 펴면 그 자리에 사진, 접으면 �
   await page.locator(`#projectGrid .ps3-plist [data-ps3-project="${P1}"]`).click();
   await expectProjectDetail(page, P1);
   const row = page.locator('#ps3Body [data-ps3-records]>[data-basket-link]'), line = row.locator('.ps3-rec-text');
-  await expect(line).toContainText('[사진]');
+  const strip = row.locator('[data-record-photos]');
+  await expect(line).not.toContainText('[사진]');
+  await expect(strip).toBeVisible();
   await row.locator('[data-rec-fold]').click();
   await photoSeen(page, line);
+  await expect(strip).toBeHidden();
   await line.locator('.ed-photo[data-ed-zoom]').click();
   await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
   await page.goBack();
@@ -231,7 +238,24 @@ test('사업 기록 목록 412: 줄을 펴면 그 자리에 사진, 접으면 �
   await expectProjectDetail(page, P1);
   await expect(line.locator('.ed-photo-img')).toHaveCount(1);
   await row.locator('[data-rec-fold]').click();
-  await expect(line).toContainText('[사진]');
+  await expect(line).not.toContainText('[사진]');
   await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+  await expect(strip).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+// 사진만 든 기록은 접힌 줄에 그림만(글 자리 이름은 화면 밖). [수정]으로 요약을 저장해 '[사진]'이 글자로 든 줄도 글만 보이고, 펴면 작은 그림이 남는다(사진을 잃지 않는다).
+test('조직 기록 목록 412: 사진만 든 기록은 그림만, 요약에 남은 사진 자리는 쓰지 않고 작은 그림은 남는다', async ({page}) => {
+  const f = await linkFixture(page, 412, {home: HOME, notes: [photoNote(NA, {title: null, raw_text: '[사진]', doc: ed(pic(PHOTO))}), photoNote(NB, {kind: 'basket', title: null})], links: [{note_id: NA, organization_id: O}, {note_id: NB, organization_id: O, summary: '고친 앞글 [사진] 고친 뒷글'}]});
+  await photoServer(page);
+  await page.evaluate(async id => { await window.KPTUViewLoader.load('team'); await window.KPTURouter.go('team'); await window.KPTUWorkplace.load?.(); await window.KPTUWorkplace.open(id); }, O);
+  const row = id => page.locator(`#wdUpdates [data-basket-link-note="${id}"]`);
+  const photoOnly = row(NA).locator('[data-link-summary-text]');
+  await expect(row(NA).locator('[data-record-photos]')).toBeVisible();
+  await expect(photoOnly.locator('.kptu-rec-sr')).toHaveText('사진 1장');
+  expect(await photoOnly.innerText()).not.toContain('[사진]');
+  const edited = row(NB).locator('[data-link-summary-text]');
+  await expect(edited).toHaveText('고친 앞글 고친 뒷글');
+  await expect(row(NB).locator('[data-record-photos]')).toBeVisible();
   expect(f.errors).toEqual([]);
 });
