@@ -260,3 +260,24 @@ test('접은 폰 412: 사업 보고는 그대로 한 줄 목록 + 보고 창, �
  expect(await current(page)).toBe('meetings');
  expect(errors).toEqual([]);
 });
+
+// 창의 뒤로가기 칸은 mobile-modal-history.js가 쌓는다. 이 파일을 첫 화면 뒤에 받으면, 그 사이 연 창은 칸이 없어 뒤로가기가 창 대신 앱 밖으로 나갔다.
+// 그래서 앱 화면이 보이기 전에 받는다: 파일을 붙들어 둔 동안은 화면이 열리지 않고, 화면이 보이면 처음 누른 창부터 칸이 있다.
+test('접은 폰 412: 뒤로가기 칸을 쌓는 파일이 늦게 와도, 화면이 보인 뒤 처음 연 보고 창은 뒤로가기로 창만 닫힌다',async({page})=>{
+ let asked,release;const requested=new Promise(r=>{asked=r}),held=new Promise(r=>{release=r});
+ await page.route('**/app/mobile-modal-history.js*',async route=>{asked();await held;await route.continue()});
+ const opening=bizFixture(page,412,915);opening.catch(()=>{});
+ await requested;
+ const shown=await page.locator('#appView').evaluate(e=>e.classList.contains('kptu-shell-ready'));
+ release();
+ expect(shown,'뒤로가기 칸을 쌓는 파일보다 앱 화면이 먼저 보임').toBe(false);
+ const {errors}=await opening;
+ await bizList(page).locator('[data-mrd-meeting="m-b"]').click();
+ const modal=page.locator('#meetingRoundDetailModal');
+ await expect(modal).toBeVisible();
+ expect(await page.evaluate(()=>history.state?.kptuOverlay??null)).toBe('meetingRoundDetailModal');
+ await page.goBack();
+ await expect(modal).toBeHidden();
+ expect(await current(page)).toBe('meetings');
+ expect(errors).toEqual([]);
+});

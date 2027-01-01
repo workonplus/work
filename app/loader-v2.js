@@ -237,14 +237,16 @@
   // PERF-첫로딩 P3: 소유자 확인 뒤 화면을 그리기 전에 필요한 것(보기 설정·기다림 표시·화면 불러오기 도구·사업영역 창 그릇·Drive 사본 갱신)을 한 단계에서 함께 부른다.
   // 창 그릇의 정적 import 사슬(basket-note-tasks → update-requests·update-journal 등)은 Pages 빌드가 채운다(P4). 첫 화면 프로그램 사슬은 view-loader의 prepare가 받기 시작한다.
   // tests/loader-preload.test.mjs가 이 목록과 빌드 결과를 실제 사슬과 맞춰 본다.
-  preload(/*static-chain*/['./area-window.js']);
+  preload(/*static-chain*/['./area-window.js','./mobile-modal-history.js']);
   const [viewPrefs,wait]=await Promise.all([
     import('./view-prefs.js').then(async m=>{await m.viewPrefs.load();await Promise.all([m.showSavedIcon(),m.showBackupAsk()]);return m.viewPrefs}).catch(()=>null),
     import('./wait-state.js'),
     // 화면 불러오기 도구가 실행되는 즉시 첫 화면의 모양 파일(CSS, 자료 없음)을 받기 시작한다 — 아래 await viewLoader.prepare(requested)는 같은 받기를 기다린다.
     import('./view-loader.js').then(()=>{const v=window.KPTUViewLoader;void v.prepare(startRoute(v).requested)}),
     // MTG-프로젝트합치기 ①: 창 그릇의 popstate·kptu:view-changed가 화면 프로그램·첫 화면 이동보다 먼저 붙는다.
-    import('./area-window.js'),
+    // 창(.modal)의 뒤로가기 칸을 쌓는 mobile-modal-history.js도 여기서 받는다: 앱 화면이 보인 뒤에 받으면 그 사이 연 창은 칸이 없어
+    // 뒤로가기가 창을 닫지 않고 앱 밖으로 나간다. 창 그릇 바로 다음에 실행한다(창 그릇의 popstate가 먼저 듣는 차례 그대로).
+    import('./area-window.js').then(()=>import('./mobile-modal-history.js')),
     // SPEEDNAV: 처음 여는 화면을 받는 동안 본문 자리를 덮는 회색 빈 줄(window.KPTUOpeningView — 아래 loadThen·라우터가 쓴다).
     import('./opening-view.mjs'),
     // ORG-사본자동갱신: 저장 뒤 Drive 읽기용 사본 자동 갱신(화면 표시 없음).
@@ -398,8 +400,6 @@
   // 사업영역 관리 창으로 시작하면(옛 주소·새로고침) 창과 그 목록(·주소의 사업영역)까지 다 그린 뒤에 첫 화면을 드러낸다
   // (드러낸 뒤에 창이 늦게 덮거나 목록이 다시 그려져 줄이 밀리지 않게 — 시작 순서: 필요한 자료 → 한 번 드러내기).
   if(areasAtStart&&result?.ok){
-    // 폰 뒤로가기 기록(창 → 상세)을 창이 뜨기 전에 붙인다(상세가 따로 주소 기록을 쌓지 않게).
-    await import('./mobile-modal-history.js').catch(()=>{});
     try{await viewLoader.load('projects');await window.KPTUAreaWindow?.open({id:params.get('project')||null})}
     catch(err){console.warn('area window open failed',err?.name||'Error')}
   }

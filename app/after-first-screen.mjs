@@ -25,7 +25,6 @@ export function startAfterFirstScreen(window, viewLoader, defer) {
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-push-settings.js').then(m=>m.startDeviceSync(window)).catch(err=>console.warn('phone push sync load failed',err?.name||'Error'));
   // MTG-기록겹침거르기 3단계: 프로젝트 기록·사업 보고 저장 직후 겹침 알림(저장 뒤 확인, 실패하면 아무것도 안 보임). 기다리지 않는다.
   import('./overlap-check.js').catch(err=>console.warn('overlap check load failed',err?.name||'Error'));
-  import('./mobile-modal-history.js').catch(()=>{});
   // APP-뒤에서올리기 PR-2(S58-12): 폰 앱이면 앱에 한 번 묻는다(up:hello, app-upload.js) — 앱이 뒤에서 올리다 멈춘 묶음은 이 물음에 다시 걸린다(화면을 닫았다 열어도 이어 올림). 화면이 닫힌 사이 끝났거나 멈춘 묶음이 있으면 자료실 올리기 부품을 불러 그 끝을 알린다. 옛 앱은 답하지 않는다(아무 일 없음). 기다리지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./app-upload.js').then(async m=>{const up=m.appUpload(window);await up.ready();if(up.known()&&up.jobs().length)await viewLoader.load('library')}).catch(err=>console.warn('app upload hello failed',err?.name||'Error'));
   // SPEED(12/28): 첫 화면 뒤 읽기 차례표(read-turns.mjs)를 붙인다.
