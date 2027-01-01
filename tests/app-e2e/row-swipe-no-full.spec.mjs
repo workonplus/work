@@ -34,6 +34,7 @@ const W = 390, H = 844;
 
 // ---------- 화면 열기 ----------
 // 각 화면: {row: 밀 줄, list: 줄 밀기 칸이 생기는 목록, picked: 오른쪽으로 밀어 고른 뒤 보이는 선택 막대(null = 오른쪽 밀기 없음),
+//   late: 다른 기기에서 다른 줄이 바뀐 셈 치기(다음 읽기의 답이 달라짐),
 //   labels: 왼쪽 밀기 칸 글자(왼쪽부터), mid: 가운데 칸 하나를 누르면 열리는 것, act: 왼쪽 칸 하나를 누르면 일어날 일}
 async function homeReads(page) {
   const uid = n => `00000000-0000-4000-8000-00000000000${n}`;
@@ -62,7 +63,7 @@ async function homeReads(page) {
   const row = page.locator(`#journalRoot [data-journal-read="${uid(1)}"]`);
   await expect(row).toBeVisible();
   return { row, list: page.locator('#journalRoot'), picked: page.locator('#journalRoot .row-swipe-pickbar, .row-swipe-pickbar:visible').first(),
-    act: { key: 'hide', done: async () => expect(row).toHaveCount(0) } };
+    act: { key: 'hide', done: async () => expect(row).toHaveCount(0) }, late: () => { READS[1].title = '다른 기기에서 바뀐 소식'; } };
 }
 async function nowNews(page) {
   await newsStart(page, W);
@@ -169,7 +170,7 @@ async function notes(page, { first = '첫 노트' } = {}) {
   await expect(el).toBeVisible();
   return { row: el, list: page.locator('[data-note-list]'), picked: page.locator('[data-nx-select-bar]'),
     labels: ['옮기기', '수정', '삭제'], mid: { key: 'edit', done: async () => expect(page.locator('[data-note-editor]:visible')).toHaveCount(1) },
-    act: { key: 'delete', done: async () => expect(el).toHaveCount(0) } };
+    act: { key: 'delete', done: async () => expect(el).toHaveCount(0) }, late: () => { rows[1].title = '다른 기기에서 고친 노트'; rows[1].updated_at = '2026-10-16T02:00:00Z'; } };
 }
 async function tasks(page) {
   const list = [{ id: 'a', title: '할 일 a', taskListId: '@default', taskListTitle: '내 할 일', due: null, status: 'needsAction', notes: '' }, { id: 'b', title: '할 일 b', taskListId: '@default', taskListTitle: '내 할 일', due: null, status: 'needsAction', notes: '' }];
@@ -496,3 +497,43 @@ for (const [name, open, o] of TWO_LINE) {
     expect(errors).toEqual([]);
   });
 }
+
+// ---------- 열린 칸 지키기 ----------
+// 목록이 늦게 온 답으로 줄을 모두 새로 그려도, 밀어 연 칸은 같은 줄에 그대로 있다(공용 부품 row-swipe.js가 제 칸을 스스로 지킨다 — 목록마다 따로 하지 않음).
+// 그 화면에 다시 들어오면 기억해 둔 목록이 먼저 보이고 답이 늦게 온다('다시 들어옴'). 다른 줄의 일을 누른 뒤의 답도 같다('다른 줄').
+const KEEPS = [['Now 뉴스', nowNews], ['저장한 글', reading], ['일정 목록', calendarList], ['업데이트', updates], ['홈 읽을 만한 글', homeReads], ['노트', notes],
+  ['잊지 말기 후보', todoCandidates, 'dismiss'], ['자료실', library, 'delete']];
+for (const [name, open, other] of KEEPS) test(`W1 ${name} 폰 ${W}: 밀어 연 칸은 ${other ? '다른 줄' : '다시 들어옴'}의 늦은 답으로 목록이 새로 그려져도 같은 줄에 그대로`, async ({ page }) => {
+  await page.setViewportSize({ width: W, height: H });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const s = await open(page), ends = s.list.locator('[data-row-swipe-act="end"]');
+  // 답을 붙잡는 문: 열면 붙잡힌 것과 그 뒤 것이 모두 지나간다.
+  let letGo, held = new Promise(ok => { letGo = ok; });
+  const gate = () => page.route(u => u.origin === SB, async r => { await held; return r.fallback(); });
+  if (other) {
+    // 지킬 줄(s.row)이 아닌, 보이는 다른 줄 하나.
+    const mine = await s.row.elementHandle();
+    const rowSel = await s.list.evaluate(el => (el.matches('[data-row-swipe]') ? el : el.querySelector('[data-row-swipe]') || el.closest('[data-row-swipe]')).dataset.rowSwipeRow);
+    const n = await s.list.locator(rowSel).evaluateAll((els, me) => els.findIndex(el => el.getClientRects().length && !el.contains(me) && !me.contains(el)), mine);
+    await swipeOpen(s.list.locator(rowSel).nth(n), -50, ends.last());
+    await gate();
+    await touchTap(s.list.locator(`[data-row-swipe-key="${other}"]`));
+    await expect(ends).toHaveCount(0);
+  } else {
+    const at = await page.evaluate(() => [window.KPTURouter.current, window.KPTURouter.sub]);
+    await page.evaluate(v => window.KPTURouter.go(v, { source: 'delegated' }), at[0] === 'home' ? 'tasks' : 'home');
+    await expect(s.row).toBeHidden();
+    s.late?.();
+    await gate();
+    await page.evaluate(([v, sub]) => window.KPTURouter.go(v, { source: 'delegated', ...(sub ? { sub } : {}) }), at);
+  }
+  await swipeOpen(s.row, -50, ends.last());
+  const was = await ends.evaluateAll(els => els.map(e => e.getAttribute('aria-label'))), old = await s.row.elementHandle();
+  letGo();
+  await expect.poll(() => old.evaluate(el => el.isConnected), '늦은 답으로 줄을 새로 그림').toBe(false);
+  await expect.poll(() => ends.evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(was);
+  await expect(s.row.locator('xpath=ancestor-or-self::*[contains(@class,"row-swipe-row")]')).toHaveCount(1);
+  await expect(s.list.locator('.row-swipe-acts')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

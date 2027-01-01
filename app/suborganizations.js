@@ -100,7 +100,7 @@ function renderTeam(){const box=document.querySelector('#soOrganizationList');if
  // MULTI-다른담당자맞춤 ②: 묶음이 있거나(값) 빈 묶음을 만들었으면 묶음 칸·손잡이·묶음 ⋯(org-groups-drag.js), 아니면 지금처럼 가나다순 한 목록.
  const grouped=!!soGroupsMod&&(window.KPTUOrganizationOrder.hasGroups?.()||soGroupsMod.hasPending());
  box.classList.toggle('so-picking',pk);
- const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){/* STAB109: 줄을 통째로 다시 그려도 열려 있던 밀기 칸·밀던 손가락은 공용 keep(row-swipe.js)이 같은 줄에 다시 이어 붙인다 */(box===soSwipeBox&&soSwipe?soSwipe.keep:paint=>paint())(()=>{box.innerHTML=html});soTeamHtml=html;soTeamBox=box}bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
+ const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){box.innerHTML=html;soTeamHtml=html;soTeamBox=box}bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
  // DESK-전체현황표: 담당조직 맨 위 소탭 [목록|전체 표]. 전체 표(org-overview.js)는 같은 내 담당조직 목록을 받아 묶음별 표로 그린다.
  if(soLoadedFor===soWorkspace&&(mine.length||document.querySelector('#soTeamTabs')))import('./org-overview.js').then(m=>m.syncOverview({orgs:mine,workspaceId:soWorkspace,rt})).catch(err=>console.error('org overview',err))}
 // ORG-쟁의단계: 목록 줄 꼬리표(모든 조직의 지금 단계, 색 = 투쟁 중·끝남·평시 — ORG-단계꼬리표전부)와 ⋯ 메뉴 [쟁의 단계 관리]. 판정은 org-dispute-stage-model.mjs 한 곳, 읽기·쓰기는 org-dispute-stage.js.
@@ -147,11 +147,11 @@ function orgMenuItems(id){const o=soOrganizations.find(x=>x.id===id);if(!o)retur
 // 서버에 묻지도(app_collab_invite_peek) 들어가지도 않는다(collab-groups-model.mjs dropInviteToken 한 곳 — 옛 ?view=profile 링크는 내 프로필이 같은 것을 부른다).
 // S71-35: 조직 줄 밀기(폰, 공용 row-swipe.js — 결정 장부 W1~W3). 왼쪽 = [보관/꺼내기][이름 바꾸기][삭제](고칠 수 없는 조직은 [보관]만),
 // 오른쪽 = 이 화면의 '여러 개 선택'을 그 줄로 연다. 칸을 눌렀을 때 하는 일은 ⋯ 메뉴와 같은 길(toggleExcluded·openEdit·removeOrg).
-let soSwipeBox=null,soSwipe=null;
-function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;soSwipe=null;import('./row-swipe.js').then(({bindRowSwipe,PICK,RENAME,DELETE})=>{const h=bindRowSwipe(box,{row:'.so-card[data-so-org]',enabled:()=>!picking()&&!soPickBusy,
+let soSwipeBox=null;
+function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;import('./row-swipe.js').then(({bindRowSwipe,PICK,RENAME,DELETE})=>{bindRowSwipe(box,{row:'.so-card[data-so-org]',enabled:()=>!picking()&&!soPickBusy,
  actions:el=>{const o=soOrganizations.find(x=>x.id===el.dataset.soOrg);if(!o)return null;const mine=canEdit(o);return {start:isAdmin()&&mine?PICK:null,end:[isArchived(o)?{key:'restore',label:'꺼내기',tone:'info',icon:'undo'}:{key:'archive',label:'보관',tone:'info',icon:'archive'},mine?RENAME:null,mine?DELETE:null].filter(Boolean)}},
  run:(key,el)=>{const id=el.dataset.soOrg;if(key==='archive'||key==='restore')void toggleExcluded(id);else if(key==='rename')openEdit(id,{trigger:el});else if(key==='delete')void removeOrg(id)},
- select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});if(soSwipeBox===box)soSwipe=h}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
+ select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
 // MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다.
 const setRow=(value,label,extra='')=>`<button type="button" class="home-choice-row" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${value}" data-so-set="${value}"${extra}><span class="home-choice-name">${esc(label)}</span></button>`;
 const settingsHtml=()=>setRow('stage',word('쟁의 단계 관리'))+setRow('files',ORG_FILES_FOLDER_ITEM);
