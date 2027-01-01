@@ -8,29 +8,16 @@
 // - work: '업무 노트'(metadata.work_list, 일반 노트 — AI 설정을 건드리지 않음). 처음 한 번 사람이 폴더를 고르고(이름으로 정하지 않음),
 //   그 뒤로는 그 노트가 든 폴더가 기억이다(서버 노트 metadata — 기기 저장·새 설정 칸·DB 변경 없음). 과거 기록은 metadata.work_past.
 import {cleanDoc, DEFAULT_BODY} from './ed-schema.mjs';
-import {plainToDocKeep} from './ed-markdown.mjs';
-import {PAST_KEY, PAST_TITLE} from './family-remind-model.mjs';
+import {LIST_TITLE, listSpec} from './family-list-spec.mjs';
+// 홈·잊지 말기 상자가 첫 화면에 쓰는 것(이름·줄 모양·읽기)은 작은 파일로 나눴다(첫 화면 무게).
+export {LIST_TITLE, LIST_KEY, WORK_TITLE, LISTS, listSpec, listDocOf, listLine, REMIND_CHANGED} from './family-list-spec.mjs';
 
 export const FAMILY_FOLDER = '가족';
-export const LIST_TITLE = '잊지 말기';
-export const LIST_KEY = 'family_list';
-export const WORK_TITLE = '업무 노트';
-export const LISTS = Object.freeze({
-  family: Object.freeze({kind: 'family', listKey: LIST_KEY, pastKey: PAST_KEY, title: LIST_TITLE, pastTitle: PAST_TITLE, head: '가족 · 기억할 것', aiExcluded: true}),
-  work: Object.freeze({kind: 'work', listKey: 'work_list', pastKey: 'work_past', title: WORK_TITLE, pastTitle: PAST_TITLE, head: '업무 · 기억할 것', aiExcluded: false}),
-});
-export const listSpec = kind => LISTS[kind] || LISTS.family;
-// REMIND-글만노트(2026-12-13): 노트 행의 본문 모양을 읽는 한 곳. 편집기 서식(doc)이 없고 글(raw_text)만 있는 노트
-// (Claude 연결로 본문을 바꾼 노트, 옛 글 노트)도 같은 문단 모양으로 읽는다 — 노트 화면이 여는 규칙(plainToDocKeep)과 같다.
-// 읽는 곳(기억할 것 상자)과 쓰는 곳(줄 더하기·빼기)이 모두 이것만 쓴다.
-export const listDocOf = row => cleanDoc(row?.doc) || plainToDocKeep(row?.raw_text || '');
 // LISTTOP2: 새 줄이 들어가는 자리·말을 정하는 한 곳. 줄 모으는 노트(잊지 말기·업무 노트·과거 기록)는 맨 위, 보통 노트는 끝.
 // 노트 끝에 붙이는 길(note-append.js)·노트 창 안내 글·미리보기·알림 글이 모두 이 셋만 본다.
 export const isTopNote = row => { const m = row?.metadata && typeof row.metadata === 'object' ? row.metadata : {}; return m.family_list === true || m.work_list === true || m.family_past === true || m.work_past === true; };
 export const addPlaceWords = top => (top ? '맨 위에 더함' : '끝에 더함');
 export const addedWords = top => (top ? '맨 위에 더했어요' : '끝에 더했어요');
-// 두 노트 상자(family-remind.js)와 노트 화면이 다시 읽게 하는 알림 이름(줄을 더하거나 옮기거나 되돌리면 보낸다).
-export const REMIND_CHANGED = 'kptu:family-remind-changed';
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const metaOf = row => (plain(row?.metadata) ? row.metadata : {});
 export const isListNote = (row, kind = 'family') => metaOf(row)[listSpec(kind).listKey] === true;
@@ -79,15 +66,6 @@ function putTop(base, more) {
 export function addTopLines(doc, lines) {
   const base = cleanDoc(doc) || cleanDoc({type: 'doc', content: []});
   return putTop(base, lines.map(para));
-}
-// FORGET-업무노트: 잊지 말기 줄을 노트 맨 아래 한 줄로 — 가족 줄의 노트 한 줄(noteLine)과 같은 체크 목록 모양 '☐ 내용 (꼬리)'.
-// 줄바꿈은 띄어쓰기로(한 줄 = 한 문단, 기억할 것 상자가 줄 하나로 본다), 300자 안쪽.
-export function listLine(text, tail = '') {
-  const one = v => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const body = one(text), end = one(tail);
-  // 300자를 넘으면 내용을 줄이고 꼬리는 남긴다(출처 표시, 옛 잠금 규칙 — 지금은 가림에 쓰지 않음).
-  const mark = end ? ` (${end})` : '';
-  return body ? ['☐ ', ...[...body].slice(0, Math.max(0, 298 - [...mark].length)), ...mark].join('') : '';
 }
 // [새 노트]의 제목: 그 줄 내용 앞 40자.
 export const newNoteTitle = body => [...String(body || '').replace(/\s+/g, ' ').trim()].slice(0, 40).join('') || LIST_TITLE;

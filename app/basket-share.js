@@ -42,16 +42,20 @@ function start() {
   const dropCover = () => { const f = uncover; uncover = () => {}; f(); };
   const scope = () => { const c = window.KPTURuntime?.context?.read?.(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
   const send = message => { try { bridge.postMessage(message); } catch { /* 다리가 사라진 화면: 아무것도 하지 않는다. */ } };
-  const ask = id => send('share:get:' + (isShareId(id) ? id : ''));
+  // 앱은 물음마다 물은 차례대로 하나씩 답하지만 '없음'에는 번호가 없다. asked: 아직 답을 못 받은 물음 수 — 뒤에 물은 것이 남았으면 그 '없음'은 앞 물음의 답이다.
+  // (화면이 막 떠서 '든 공유가 있나'를 물은 답이 오기 전에 공유가 들어오면, 앞 물음의 '없음'이 새 공유의 화면 옮기기와 덮개를 지웠다.)
+  let asked = 0, last = '';
+  const ask = id => { last = isShareId(id) ? id : ''; asked++; send('share:get:' + last); };
   const release = () => { if (share) send('share:done:' + share.id); };
   const refresh = () => window.dispatchEvent(new CustomEvent(REFRESH));
 
   bridge.addEventListener('message', event => {
     const data = typeof event?.data === 'string' ? event.data : '';
     if (data.startsWith('share:failed:')) { offerFailed(parseFailedShares(data.slice('share:failed:'.length))); return; }
-    if (data === 'share:none') { arrived = false; dropCover(); return; }
+    if (data === 'share:none') { asked = Math.max(0, asked - 1); if (!asked) { arrived = false; dropCover(); } return; }
     if (!data.startsWith('share:list:')) return;
     const list = parseShareList(data.slice('share:list:'.length));
+    asked = list && list.id === last ? 0 : Math.max(0, asked - 1); // 마지막에 물은 공유의 답이면 앞 물음들의 답도 이미 다 왔다
     if (!list || busy || seen === list.id) { dropCover(); return; }
     seen = list.id;
     void open(list);

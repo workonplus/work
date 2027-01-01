@@ -65,7 +65,7 @@ test('가족 노트 경계: 저장 함수가 읽은 행을 다시 보고, PATCH�
   assert.match(fam, /familyOnly: family\}\); return \{noteId: list\.id/);
   assert.match(fam, /if \(family && row\.ai_export_allowed !== false\) throw/);
   assert.match(fam, /aiExcluded: family\}, rt\);/);
-  assert.match(src('family-note-send.mjs'), /family: Object\.freeze\(\{kind: 'family', listKey: LIST_KEY, pastKey: PAST_KEY, [^\n]*aiExcluded: true\}\)/);
+  assert.match(src('family-list-spec.mjs'), /family: Object\.freeze\(\{kind: 'family', listKey: LIST_KEY, pastKey: PAST_KEY, [^\n]*aiExcluded: true\}\)/);
   // 옛 작은 '노트로 보내기' 창은 없앴다(같은 노트 창 하나).
   assert.doesNotMatch(fam, /familyNoteSend|data-fs-/);
 });

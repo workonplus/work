@@ -679,7 +679,11 @@ function restoreTab() {
   setTab(start.tab, {save: start.migrate});
 }
 
-function paint() {
+// 줄을 밀어 연 칸은 늦게 온 읽기로 목록을 다시 그려도 같은 줄에 그대로 둔다(row-swipe.js keep — [언론] 칸 news-clipping.js와 같음).
+var rowSwipes; // 줄 밀기는 아래에서 붙인다
+function keepSwipes(draw) { return (rowSwipes || []).reduce((next, swipe) => () => swipe.keep(next), draw)(); }
+function paint() { return keepSwipes(paintNow); }
+function paintNow() {
   if (!root) return;
   root.dataset.mode = state.mode;
   paintTabs();
@@ -700,7 +704,8 @@ function paint() {
   mountSplit();
   autoOpenTop();
 }
-function paintList() {
+function paintList() { return keepSwipes(paintListNow); }
+function paintListNow() {
   if (state.mode !== 'list') return;
   if (state.tab === 'movement') { const list = $('[data-os-list]'); if (list) list.innerHTML = listHtml(); }
   else if (state.tab === 'all') { const all = $('[data-nw-all]'); if (all) all.innerHTML = allHtml(); }
@@ -1116,7 +1121,7 @@ function rowChanged(item, kind, on) {
   }
   paintList();
 }
-for (const sel of ['[data-os-list]', '[data-nw-all]']) {
+rowSwipes = ['[data-os-list]', '[data-nw-all]'].map(sel =>
   bindNowRows(root?.querySelector(sel), {row: '[data-nw-key]', itemOf: itemOfRow, rate: true, // HOME-읽을거리평가: 밀기·⋯ [좋아요]·[별로예요]
     isSaved: item => (item.type === 'news' ? !!(state.news.find(x => x.id === item.id) || findNews().find(x => x.id === item.id))?.starred_at : markOf(item.id).starred),
     canDelete: item => item.type === 'news' && canDeleteNews(state.news.find(x => x.id === item.id) || findNews().find(x => x.id === item.id)), changed: rowChanged,
@@ -1125,8 +1130,7 @@ for (const sel of ['[data-os-list]', '[data-nw-all]']) {
     shareOf: item => { const row = rowById(item.type, item.id); return row ? describe(item.type, row) : null; },
     // V93-MD7: 줄 ⋯·우클릭 맨 끝 [매체 삭제] = 글 보기 ⋯와 같은 removeMedia 한 곳(켠 매체의 글만).
     mediaOf: item => { const row = rowById(item.type, item.id); return row ? mediaOfHead(item, describe(item.type, row)) : null; },
-    onRemoveMedia: (item, anchor) => { const row = rowById(item.type, item.id); if (row) removeMediaOf(item, describe(item.type, row), anchor); }});
-}
+    onRemoveMedia: (item, anchor) => { const row = rowById(item.type, item.id); if (row) removeMediaOf(item, describe(item.type, row), anchor); }}));
 // 목록에 있는 글 하나(뉴스·사회운동, 찾기 결과 포함).
 function rowById(type, id) {
   return type === 'news' ? state.news.find(x => x.id === id) || findNews().find(x => x.id === id) || null : state.posts.find(x => x.id === id) || findPosts().find(x => x.id === id) || null;

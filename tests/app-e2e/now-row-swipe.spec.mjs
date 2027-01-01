@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { start, openNews } from './helpers/news-server.mjs';
+import { pickNowGroup } from './helpers/now-tabs.mjs';
 import { noticeText } from './helpers/small-notice.mjs';
 // S49-3 NOW-줄밀기(사용자 11/03 08:55): Now 글 줄을 왼쪽으로 밀면 숨기기, 오른쪽으로 밀면 보관(뉴스 = 별표). 공용 줄 밀기(row-swipe.js)와 서버 저장(now-marks.js) 그대로.
 // PC는 밀기 대신 줄에 마우스를 올리면 [보관][숨기기]. 탭 이동은 탭 줄 위 밀기·누르기만. 서버 흉내(helpers/news-server.mjs), 글은 모두 가짜.
@@ -215,3 +216,27 @@ test('Now 뉴스 1440: 줄에 마우스를 올리면 [보관][숨기기], 눌러
   await expect.poll(() => server.calls.filter(c => c.what === 'app_news_marks' && (c.method === 'PATCH' || c.method === 'POST')).at(-1)?.body.hidden_at).toBeTruthy(); // UI-바로반영(#3885): 화면이 먼저, 서버 쓰기는 뒤에서
   expect(errors).toEqual([]);
 });
+
+// 열린 칸 지키기: 목록이 보인 뒤에 늦게 온 읽기(읽음 표시)로 줄을 모두 새로 그려도, 밀어 연 칸은 같은 줄에 그대로 있고 누르면 그 일을 한다.
+for (const [name, group, sel] of [['언론', 'media', id => `#newsRoot [data-nc-item="${id}"]`], ['전체', 'all', id => `[data-nw-all] [data-nw-key="news:${id}"]`]]) {
+  test(`읽을 거리 ${name} 412: 밀어 연 칸은 목록이 늦게 다시 그려져도 그대로`, async ({ page }) => {
+    const { errors, server } = await start(page, 412);
+    let release; server.readsHold = new Promise(ok => { release = ok; });
+    server.reads.add('c1');
+    await openNews(page, 412);
+    if (group !== 'media') await pickNowGroup(page, group);
+    const line = page.locator(sel('c1')), hide = page.locator('[data-row-swipe-key="hide"]:visible'), pick = page.locator('[data-row-swipe-key="select"]:visible');
+    await expect(line).toBeVisible();
+    await expect.poll(() => server.calls.some(c => c.what === 'app_news_reads' && c.method === 'GET')).toBe(true);
+    await swipe(line, -320);
+    await expect(hide).toHaveCount(1);
+    const old = await line.elementHandle();
+    release(); server.readsHold = null;
+    await expect.poll(() => old.evaluate(el => el.isConnected), '늦게 온 읽음 표시로 줄을 새로 그림').toBe(false);
+    await expect(hide).toHaveCount(1);
+    await touchTap(hide);
+    await expect(line).toHaveCount(0);
+    await expect(pick).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}

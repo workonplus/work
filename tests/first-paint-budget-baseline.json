@@ -190,7 +190,7 @@
    "event-milestone-model.mjs",
    "event-milestone-sync.js",
    "event-open.js",
-   "family-note-send.mjs",
+   "family-list-spec.mjs",
    "family-notes-data.js",
    "family-notes-model.mjs",
    "family-remind-model.mjs",
@@ -397,7 +397,7 @@
  },
  "basket": {
   "files": 249,
-  "kb": 2942,
+  "kb": 2938,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -469,7 +469,7 @@
    "edit-back.js",
    "enter-save.js",
    "event-color.mjs",
-   "family-note-send.mjs",
+   "family-list-spec.mjs",
    "family-notes-data.js",
    "family-notes-model.mjs",
    "family-remind-model.mjs",

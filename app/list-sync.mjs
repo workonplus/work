@@ -147,7 +147,20 @@ async function patch(state, def, held, stamp) {
   for (const id of want) if (!had.has(id) && fresh.has(id)) rows.push(fresh.get(id));
   return hold(sortRows(rows, def.order), def);
 }
+// 처음 읽기 앞: 이 브라우저의 다른 앱 탭이 같은 목록을 들고 있으면 그 줄로 시작한다(tab-share.mjs, 요청 4954). 옛것일 수 있어 refresh가 늘 판을 묻고 바뀐 줄을 받는다.
+// 주소(고르는 칸·조건)까지 같은 목록만 받는다 — 판이 다른 앱 탭의 줄은 쓰지 않는다.
+const tabs = () => win?.BroadcastChannel ? import('./tab-share.mjs').then(m => m.tabShare(win)).catch(() => null) : null;
+const tabLink = tabs();
+void tabLink?.then(link => link?.serve('list', ({name, path}) => {
+  const rt = win.KPTURuntime, state = rt && states.get(rt), rows = state && ownerOf(rt)?.key === state.key ? state.lists.get(name)?.held?.rows : null;
+  return rows && LISTS[name]?.first(state.ws, 0) === path ? rows : null;
+}));
+async function fromTab(state, def, name) {
+  const rows = state.rt === win.KPTURuntime ? await (await tabLink)?.ask('list', {name, path: def.first(state.ws, 0)}) : null;
+  return Array.isArray(rows) && rows.length && rows.every(hasMark) && ownerOf(state.rt)?.key === state.key ? hold(rows, def) : null;
+}
 async function refresh(state, def, name, held, lane) {
+  if (!held && tabLink) held = await fromTab(state, def, name);
   for (let turn = 0; held && turn < TURNS; turn++) {
     const stamp = await askStamp(state, name, lane);
     if (same(held, stamp)) return held;

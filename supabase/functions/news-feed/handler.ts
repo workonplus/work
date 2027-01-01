@@ -280,12 +280,13 @@ async function operatorWs(db: Db): Promise<string | null> {
     return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
   } catch { return null; }
 }
+// 주소 → 공용 기사 id만(키워드 표시를 달 때). 본문까지 받던 것을 줄였다(요청 4954: 하루 약 5MB 어림).
 async function articlesByKey(db: Db, keys: unknown[], log: FeedLog): Promise<Map<string, Row>> {
   const out = new Map<string, Row>();
   const uniq = [...new Set(keys.filter((k): k is string => typeof k === "string" && !!k))];
   try {
     for (const part of inChunks(uniq)) {
-      for (const r of await db.get(`app_news_articles?url_key=in.${part}&select=${ART_SELECT}`)) {
+      for (const r of await db.get(`app_news_articles?url_key=in.${part}&select=id,url_key`)) {
         if (typeof r.url_key === "string" && typeof r.id === "string" && UUID.test(r.id)) out.set(r.url_key, r);
       }
     }
@@ -1243,7 +1244,9 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
   let done = 0, deferred = 0, calls = 0, googled = 0;
   const byArt = new Map<string, Row>();
   const artSel = `select=id,title,title_ko,summary,created_at,origin&order=created_at.desc&limit=1000`;
-  const arts = [...await db.get(`app_news_articles?title_ko=is.null&${condT}&${artSel}`), ...await db.get(`app_news_articles?title_ko=not.is.null&summary=not.is.null&${cond}&${artSel}`)];
+  // 소개가 이미 한국어인 기사는 DB에서 거른다(아래 foreignSum과 같은 판정, 요청 4954: 시간마다 이틀치 번역된 기사를 모두 받아 버리던 것). 그 조건을 못 쓰는 서버면 전처럼 받아 여기서 거른다.
+  const translated = `app_news_articles?title_ko=not.is.null&summary=not.is.null&${cond}&${artSel}`;
+  const arts = [...await db.get(`app_news_articles?title_ko=is.null&${condT}&${artSel}`), ...await db.get(`${translated}&summary=not.match.${encodeURIComponent("[가-힣]")}`).catch(() => db.get(translated))];
   for (const a of arts) {
     if (typeof a.id !== "string" || !UUID.test(a.id) || byArt.has(a.id) || typeof a.title !== "string" || !a.title.trim()) continue;
     if (a.title_ko && !foreignSum(a)) continue;
