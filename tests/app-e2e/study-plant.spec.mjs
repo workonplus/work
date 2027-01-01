@@ -32,7 +32,7 @@ for (const [label, ...size] of SIZES) test(`${label}: 퀴즈 10문제를 끝까�
   }
   expect(seen.size).toBe(10); await expect(st(page)).toContainText('10개 가운데 9개를 맞혔어요'); await at(page, 'next').click();
   await expect(st(page)).toContainText('44개 가운데 9개를 알아요');
-  await expect.poll(() => Object.keys(row('plant', 'state')?.body.box || {}).length).toBe(10); expect(row('plant', 'state').body.box[`q${missed[0]}`]).toEqual({ b: 0, d: today + 1, w: 1 });
+  await expect.poll(() => Object.keys(row('plant', 'state')?.body.box || {}).length).toBe(10); expect(row('plant', 'state').body.box[`q${missed[0]}`]).toEqual({ b: 0, d: today + 1, w: 1, a: expect.any(Number) });
   for (const w of s.writes) expect(w.topic).toBe('plant'); expect(errors).toEqual([]);
 });
 
