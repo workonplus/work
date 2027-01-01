@@ -50,3 +50,22 @@ test('통화: 미리 열 때는 최근 14일만, 들어오면 전체가 이어�
   await expect(page.locator('#cfList [data-wait]')).toHaveCount(0); expect(await list.first().innerText()).toBe(top);
   await expect(page.locator('[data-cf-box="personal"]')).toHaveText(/개인 통화함 \d+/);
 });
+test('통화: 미리 연 뒤 전체 읽기가 실패해도 보이던 최근 줄은 남고, 다시 시도로 이어진다', async ({ page }) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  const server = await installSpeedServer(page, {...heavyServer, delays: QUICK});
+  await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
+  await signInWithSession(page); await homeTodayShown(page, 60000);
+  for (const view of ['reading', 'weekly', 'library', 'calls']) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout: 14000, message: view}).toBe(true);
+  await settle(server);
+  const fail = url => /app_feed_items$/.test(url.pathname) && url.searchParams.get('source') !== 'eq.telegram' && /points/.test(url.search);
+  server.gate = url => (fail(url) ? 'cut' : null);
+  await openScreen(page, 'calls');
+  const list = page.locator('#cfList .feed-call'), note = page.locator('#cfList [data-cf-restfail]');
+  await expect(note).toContainText('지난 통화를 불러오지 못했어요');
+  const before = await list.count(); expect(before).toBeGreaterThan(0);
+  await expect(page.locator('#cfList [data-wait]')).toHaveCount(0);
+  server.gate = null;
+  await note.getByRole('button', {name: '다시 시도'}).click();
+  await expect.poll(() => list.count()).toBeGreaterThan(before);
+  await expect(note).toHaveCount(0);
+});

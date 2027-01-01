@@ -4,6 +4,8 @@
 import { toTelegram } from './md-telegram.mjs';
 import { noteMarkdown, looksLikeMarkdown } from './note-markdown.mjs';
 
+// 글자 칸(raw_text)에 남는 사진·넣은 기록 자리(ed-text.mjs가 쓰는 글자, 마크다운 노트의 drive: 사진).
+export const NOTE_PLACES = /\[사진(?::[^\]\n]*)?\]|\[넣은 기록\]|!\[[^\]\n]*\]\(drive:/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const RULE = /^\s{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
