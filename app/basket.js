@@ -1394,11 +1394,12 @@ async function unlinkChip(linkId) {
 async function openChipPlace(linkId) {
   const link = links.find(l => l.id === linkId); if (!link) return;
   if (link.bundle_id) return;
-  const project = !!link.project_id;
+  const project = !!link.project_id, at = window.KPTURouter?.current, noteId = selected?.id;
+  const still = () => window.KPTURouter?.current === at && selected?.id === noteId; // 받는 사이 노트를 닫았거나 다른 화면으로 갔으면 띄우지 않는다
   try {
     // MTG-프로젝트합치기 ①: 사업영역은 사업영역 관리 창(area-window.js)으로 정리함 위에 연다.
-    if (project) await window.KPTUAreaWindow.open({ id: link.project_id });
-    else { const at = window.KPTURouter?.current; await window.KPTUViewLoader.load('team'); if (window.KPTURouter?.current !== at) return; /* 받는 사이 다른 화면으로 갔다 */ await window.KPTUWorkplace.open(link.organization_id); }
+    if (project) await window.KPTUAreaWindow.open({ id: link.project_id, still });
+    else { await window.KPTUViewLoader.load('team'); if (still()) await window.KPTUWorkplace.open(link.organization_id, { still }); }
   } catch { if (selected?.id === link.note_id) detail.querySelector('[data-basket-status]').textContent = project ? word('사업영역을 열지 못했어요. 다시 시도해 주세요.') : word('담당조직을 열지 못했어요. 다시 시도해 주세요.'); }
 }
 // Another screen (or this one) changed links or documents: re-read them only, keeping any open note and its drafts.
