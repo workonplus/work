@@ -134,7 +134,7 @@ export const notePlace = r => (r.vol === LAST ? '' : `${r.vol}권${r.no ? ` ${r.
 
 // 과목 폴더를 저절로 잇기: 노트 폴더 가운데 이름이 과목 이름(공부 칸의 보기 이름과 그 줄임말)으로 시작하는 폴더를 찾는다. 사용자의 폴더 이름은 여기 적지 않는다.
 // 잘못 잇지 않게 좁게 본다: 과목 폴더가 둘 넘게 모여 있는 상위 폴더 하나(가장 많이 모인 곳이 하나뿐일 때) 아래에서, 이 과목으로 시작하는 폴더가 꼭 하나일 때만. 애매하면 ''(사용자가 고른다).
-export const LIB_NAMES = Object.freeze({history: ['한국사'], plant: ['식물보호', '식물'], tele: ['텔레마케팅', '텔레', 'TM']});
+export const LIB_NAMES = Object.freeze({history: ['한국사'], plant: ['식물보호', '식물'], tele: ['텔레마케팅', '텔레', '텔마', 'TM']});
 const flatName = v => String(v ?? '').replace(/\s+/g, '').toLowerCase();
 const isFor = (folder, topic) => (LIB_NAMES[topic] || []).some(n => flatName(folder?.name).startsWith(flatName(n)));
 export function guessLibFolder(folders, topic) {
