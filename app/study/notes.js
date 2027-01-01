@@ -54,7 +54,7 @@ export function makeNotes(host, {topic, box, today, show, begin, quit, home, not
 
   // ---------- 목록 ----------
   const rowEl = (r, {counts, cur = '', pick}) => el('button', {type: 'button', class: 'st-lesson st-note-row', 'data-st-note-row': r.id, 'aria-current': r.id === cur ? 'true' : 'false', onclick: () => pick(r.id)},
-    el('span', {class: `st-num${lib().read[r.id] ? ' is-done' : ''}`, textContent: r.no === '목차' ? '목차' : r.no}), el('span', {class: 'st-grow', textContent: r.name}),
+    el('span', {class: `st-num${lib().read[r.id] ? ' is-done' : ''}`, textContent: r.no === '목차' ? '목차' : r.no}), el('span', {class: 'st-grow', textContent: r.name, title: r.name}),
     el('span', {class: 'st-dim', 'data-st-note-memos': '', textContent: counts.get(r.id) ? `댓글 ${counts.get(r.id)}` : ''}));
   /** 권마다 접히는 목록. at: 펼쳐 둘 권에 든 노트(읽는 중이거나 이어 읽을 것). */
   function shelf({cur = '', at = '', pick}) {
@@ -124,7 +124,8 @@ export function makeNotes(host, {topic, box, today, show, begin, quit, home, not
   }
   function leave() { quit(); }
   /** 읽던 것을 접는다(나가기·뒤로가기·다른 화면). 처음 화면이 다시 그려지면 그 과의 줄로 간다. */
-  function stop() { asked++; finding++; if (!reading) return; backTo = reading.at; reading = null; seq++; thread?.detach(); }
+  // 글 칸은 남기지 않는다: 숨은 화면에 글·댓글이 남아 있으면, 그사이 다시 잠긴 노트가 돌아올 때 새 목록이 오기 전까지 보인다. 돌아오면 잠금 판정을 마친 목록부터 다시 그린다.
+  function stop() { asked++; finding++; if (!reading) return; backTo = reading.at; reading = null; seq++; thread?.detach(); host.replaceChildren(); }
   /** 목록에 따로 없는 하위 노트는 목록에 있는 가장 가까운 상위 노트의 자리에서 읽는다. */
   const anchorOf = r => { const list = flat(); for (let x = r, n = 0; x && n < 8; x = row(x.parent_note_id), n++) { const at = list.findIndex(y => y.id === x.id); if (at >= 0) return {list, at}; } return {list, at: -1}; };
   async function open(id, {mark = ''} = {}) {

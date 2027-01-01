@@ -86,6 +86,7 @@ for (const [label, width, height] of SIZES) test(`${label}: 권·과 차례 목�
   await expect(text.locator('mark.hl-pen')).toHaveText(quote); await expect(text.locator('.hl-memo-line')).toHaveCount(1); await expect(st(page).locator('.st-note-memos')).toContainText('AI 연결의 가상 답글');
   expect(reads.bodies).toEqual([c3.id]); await expect(st(page).locator('[data-st-tab]').first()).toBeHidden();
   // 두 칸(폴드 펼침·PC): 왼쪽 목록에 지금 과, 오른쪽 글.
+  if (wide) expect(await st(page).locator(`.st-lib-side [data-st-note-row="${c3.id}"] .st-grow`).evaluate(e => [getComputedStyle(e).webkitLineClamp, e.textContent, e.title])).toEqual(['2', '가상 3번째 이야기', '가상 3번째 이야기']); // 긴 제목은 두 줄까지, 이름은 전체
   if (wide) { const side = st(page).locator('.st-lib-side'), a = await side.boundingBox(), b = await st(page).locator('.st-lib-note').boundingBox(); expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1); await expect(side.locator(`[data-st-note-row="${c3.id}"]`)).toHaveAttribute('aria-current', 'true'); }
   else await expect(st(page).locator('.st-lib-side')).toHaveCount(0);
   // 여기서 칠하면 노트의 형광펜이다(종류 note).
@@ -223,8 +224,36 @@ test('두 칸의 목록 칸은 좁고(글 칸이 넓다) 경계를 끌어 폭을
   await expect.poll(async () => (await laidOutBox(side)).width).toBeGreaterThan(a.width); await expect.poll(() => row('plant', 'state')?.body.lib.split).toBeGreaterThan(0);
   // 목록 칸 접기(공용 부품의 단추): 글 칸이 화면 폭을 다 쓴다(표 공부). 다시 누르면 두 칸.
   const fold = st(page).locator('.st-lib-note .st-lib-acts button[aria-expanded]'); await expect(fold).toHaveAttribute('aria-expanded', 'true'); const w = (await laidOutBox(pane)).width;
-  await fold.click(); await expect(fold).toHaveAttribute('aria-expanded', 'false'); await expect.poll(async () => (await laidOutBox(pane)).width).toBeGreaterThan(w + 100); if (SHOTS) await page.screenshot({ path: `${SHOTS}/notes-wide-690.png` });
+  await fold.click(); await expect(fold).toHaveAttribute('aria-expanded', 'false'); await expect.poll(async () => (await laidOutBox(pane)).width).toBeGreaterThan(w + 100);
+  expect(parseFloat(await st(page).locator('.st-lib > .st-set-q').evaluate(e => getComputedStyle(e).paddingLeft))).toBeGreaterThanOrEqual(8); // 남는 막대가 글에 붙지 않는다 if (SHOTS) await page.screenshot({ path: `${SHOTS}/notes-wide-690.png` });
   await fold.click(); await expect(fold).toHaveAttribute('aria-expanded', 'true'); await expect(side).toBeVisible();
   await at(page, 'next').click(); await expect(st(page).locator('.st-lib-note .st-run-head')).toContainText('1권 4과'); await expect(fold).toHaveCount(1); await expect(fold).toBeVisible(); // 과를 넘겨도 단추는 하나
   expect(await over(page)).toBeLessThanOrEqual(1); expect(errors).toEqual([]);
+});
+
+test('잠긴 노트를 풀어 읽다 다른 화면에 갔다 오면: 떠날 때 글 칸이 걷히고, 돌아와도 새 목록이 오기 전에 글·댓글이 보이지 않는다 (690)', async ({ page }) => {
+  const all = fakeNotes(), c3 = TITLE(all, '1권 3과');
+  const { errors } = await open(page, [690, 860], { locked: LOCK_SUB, memos: [memo(1, c3, '잠긴 노트의 가상 댓글')] });
+  await unlock(page); await st(page).locator('details[data-st-vol="1"] > summary').click(); await rowOf(page, c3.id).click();
+  await expect(st(page).locator(`[data-st-note="${c3.id}"]`)).toContainText('1권 3과의 첫 문단'); await expect(st(page).locator('.st-note-memos')).toContainText('잠긴 노트의 가상 댓글');
+  // 홈으로 간다: 숨은 공부 화면에 그 글·제목·댓글이 남지 않는다. 그사이 다시 잠긴다.
+  await page.evaluate(() => window.KPTURouter.go('home')); await expect(page.locator('#studyView')).toBeHidden();
+  const leak = () => page.evaluate(() => /1권 3과의 첫 문단|잠긴 노트의 가상 댓글|3번째 이야기/.test(document.querySelector('#studyView').textContent));
+  expect(await leak()).toBe(false); await away(page);
+  // 돌아온다(목록은 늦게 온다): 돌아오는 내내 한 번도 보이지 않는다.
+  await page.evaluate(() => { window.__leaked = false; const v = document.querySelector('#studyView'), look = () => { if (/1권 3과의 첫 문단|잠긴 노트의 가상 댓글|3번째 이야기/.test(v.textContent)) window.__leaked = true; }; new MutationObserver(look).observe(v, { childList: true, subtree: true, characterData: true }); look(); });
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && !!u.searchParams.get('metadata->>folder_id'), async r => { await new Promise(done => setTimeout(done, 1200)); await r.fallback(); });
+  await page.goBack(); await expect(at(page, 'lib-locked')).toContainText('노트 15줄 · 잠김'); await expect(rowOf(page, c3.id)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__leaked)).toBe(false); expect(await leak()).toBe(false); expect(errors).toEqual([]);
+});
+
+for (const [label, width, height] of [SIZES[1], SIZES[2]]) test(`${label}: 사진만 있는 노트의 사진은 글 칸 폭에 맞고 단추 테두리가 없다(노트 화면과 같은 규칙)`, async ({ page }) => {
+  const edit = notes => { const x = TITLE(notes, '2권 1과'); x.raw_text = ''; x.attachments = [{ drive_file_id: 'fake-photo-1', file_name: '가상 사진.png', mime_type: 'image/png', size_bytes: 100 }]; return notes; };
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => (new URL(r.request().url()).searchParams.get('action') === 'photo' ? r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#9fb8a8"/></svg>' }) : r.fallback()));
+  const { notes, errors } = await open(page, [width, height], { edit }), x = TITLE(notes, '2권 1과');
+  await st(page).locator('details[data-st-vol="2"] > summary').click(); await rowOf(page, x.id).click(); const photo = st(page).locator('.st-lib-note .note-photo-open'); await expect(photo).toBeVisible();
+  const pane = await laidOutBox(st(page).locator('.st-lib-note')), box = await laidOutBox(photo);
+  expect(box.width).toBeLessThanOrEqual(pane.width + 1); expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(await photo.evaluate(e => [getComputedStyle(e).borderTopWidth, getComputedStyle(e).paddingLeft])).toEqual(['0px', '0px']);
+  expect(await over(page)).toBeLessThanOrEqual(1); if (SHOTS) await page.screenshot({ path: `${SHOTS}/notes-photo-${width}.png` }); expect(errors).toEqual([]);
 });

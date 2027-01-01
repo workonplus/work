@@ -873,15 +873,15 @@
 #appView :is(#basketView,#readingView,#studyView) .note-photos{ display:grid; gap:var(--kptu-space-3,12px); margin:0 0 12px; }
 #appView :is(#basketView,#readingView,#studyView) .note-photos[hidden]{ display:none; }
 #appView :is(#basketView,#readingView,#studyView) .note-photos:focus{ outline:none; }
-#appView :is(#basketView,#readingView) .note-photo{ margin:0; min-width:0; }
-#appView :is(#basketView,#readingView) .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
-#appView :is(#basketView,#readingView) .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView :is(#basketView,#readingView) .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
-#appView :is(#basketView,#readingView) .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
-#appView :is(#basketView,#readingView) .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-#appView :is(#basketView,#readingView) .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#appView :is(#basketView,#readingView) .note-photo-size{ flex:none; white-space:nowrap; }
-#appView :is(#basketView,#readingView) .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView,#studyView) .note-photo{ margin:0; min-width:0; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-size{ flex:none; white-space:nowrap; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
 
 /* ───────── UI-버튼작게 ③(2026-10-18 사용자 결정): 폰 전환 줄은 아래 탭 바로 위 ─────────
    폰(760px 이하)에서 일정 [달력 | 할 일]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.

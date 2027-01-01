@@ -122,4 +122,8 @@
   .st-set.st-lib{ --st-lib-list:24fr; --st-lib-text:76fr; --st-lib-list-min:132px; grid-template-columns:minmax(var(--st-lib-list-min),var(--st-lib-list)) minmax(0,var(--st-lib-text)); gap:var(--ds-gap-pane); }
   .st-lib-side .st-note-row{ gap:6px; padding-left:2px; padding-right:2px; }
   .st-lib-side .st-note-row .st-num{ min-width:2em; }
+  /* 좁은 목록 칸의 긴 제목은 두 줄까지만 보인다(글자는 그대로 있어 읽어 주는 이름·눌러 보는 이름은 전체). */
+  .st-lib-side .st-note-row .st-grow{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  /* 목록 칸을 접었을 때: 왼쪽에 남는 펼침 막대(공용 칸 폭 부품)와 글 사이에 두 칸일 때와 같은 틈을 둔다. */
+  .st-lib[data-split-shut] > .st-set-q{ padding-left:var(--ds-gap-pane); }
 }
