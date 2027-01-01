@@ -6,6 +6,7 @@ import {LINK_KINDS, kindOf, kindTagHtml} from './link-kinds.mjs';
 import {rowTitle, gatherGroups} from './link-model.mjs';
 import {readConnections, merged, readSecond, rowLocked, lockType, dressEvents, readEventLines} from './link-store.js';
 import {lockedTitle} from './source-lock.js';
+import {MIRROR_EVENT} from './mirror-lock.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {waitHtml, emptyHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
@@ -16,7 +17,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 let now = null; // 떠 있는 모아 보기(기록 창이 하나라 하나뿐)
 // 듣는 귀는 이 모듈에 하나씩만.
 window.addEventListener('kptu:ties-changed', () => now?.reload());
-window.addEventListener('kptu:feature-lock-changed', () => now?.paint());
+for (const type of ['kptu:feature-lock-changed', MIRROR_EVENT]) window.addEventListener(type, () => now?.paint());
 window.addEventListener('kptu:session-changed', () => detachGather());
 
 export function detachGather() { now?.stop(); now = null; }
