@@ -13,6 +13,7 @@ import {notify} from './small-notice.js';
 import {chipsOf, chipName, splitWords, planAdd, planRemove, planRestore, planEdit, wordTarget} from './photo-words-model.mjs';
 import {readPhotoWords, applyWordOp, addWordsToMany, readCommonWords} from './photo-words.js';
 import {waitInlineHtml} from './wait-state.js';
+import {dialogLeave} from './sheet-written.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const TABLE = '/rest/v1/app_photo_info_edits';
@@ -20,7 +21,7 @@ const TABLE = '/rest/v1/app_photo_info_edits';
 const CLOUD_FN = {onedrive: '/functions/v1/onedrive-photos', gdrive: '/functions/v1/gdrive-photos'};
 const READ_STEP = 10, WRITE_STEP = 4, CLOUD_TIMEOUT_MS = 150000;
 const cloudCall = (rt, src, body) => rt.api(CLOUD_FN[src], {method: 'POST', body, singleFlight: false, timeoutMs: CLOUD_TIMEOUT_MS});
-let dialog = null, state = null, seq = 0, layer = null;
+let dialog = null, leaving = null, state = null, seq = 0, layer = null;
 const $ = sel => dialog.querySelector(sel);
 
 function workspaceOf(rt) { return rt?.context?.read?.()?.workspace?.id || ''; }
@@ -45,9 +46,12 @@ function ensureDialog() {
 <p class="pi-last" data-pi-last hidden></p></div>
 <footer class="pi-foot"><p class="status" data-pi-status role="status" aria-live="polite"></p><button type="button" class="primary" data-pi-save disabled>저장</button></footer>`;
   document.body.append(dialog);
-  dialog.addEventListener('cancel', e => { e.preventDefault(); if (wordsEditing()) return; if (!state?.saving) close(); });
+  // 고르거나 적은 값이 있으면 뒤로가기·✕·바깥·Esc 모두 먼저 묻는다(요청 5553번). 찾는 말 칸은 묻지 않는다 — 칸을 떠나면 저장되는 칸이라 닫을 때 저장한다.
+  leaving = dialogLeave(dialog, {dirty: howDirty, busy: () => !!state?.saving, close: () => { const input = state && dialog.querySelector('[data-pi-word-input]'); if (input) void finishInput(input); close(); }});
+  dialog.addEventListener('cancel', e => { e.preventDefault(); if (wordsEditing()) return; leaving.leave(); });
   dialog.addEventListener('click', e => {
-    if (e.target === dialog || e.target.closest('[data-pi-close]')) { if (!state?.saving) close(); return; }
+    if (e.target === dialog) return leaving.onBackdrop();
+    if (e.target.closest('[data-pi-close]')) return leaving.leave();
     if (wordsClick(e)) return;
     if (e.target.closest('[data-pi-save]')) return void save();
     if (e.target.closest('[data-pi-undo]')) return void undoLast();
@@ -73,6 +77,8 @@ function close() {
   const t = state?.trigger; state = null;
   if (t?.isConnected) t.focus({preventScroll: true});
 }
+// 고르거나 적은 값이 있나: [저장]하면 바뀔 사진이 있거나, 아직 맞지 않아도 적어 둔 시간·장소. 저절로 채운 날짜·비운 칸은 아니다.
+const howDirty = () => !!state && (!!state.plan?.some(r => r.changed) || ['[data-pi-h]', '[data-pi-m]', '[data-pi-place]'].some(sel => !['', '0'].includes($(sel).value.trim())));
 function how() {
   const kind = dialog.querySelector('input[name=piHow]:checked')?.value || 'shift';
   if (kind === 'shift') return {kind, ms: shiftMs({sign: Number($('[data-pi-sign]').value), hours: $('[data-pi-h]').value, minutes: $('[data-pi-m]').value})};
@@ -439,7 +445,7 @@ export async function openPhotoInfo(trigger, items, {phone, rt = window.KPTURunt
   dialog.querySelector('input[name=piHow][value=shift]').checked = true;
   $('[data-pi-save]').disabled = false; say('');
   if (!dialog.open) dialog.showModal();
-  if (!layer) layer = window.KPTURouter?.layer?.open('photo-info', {close: () => { if (state?.saving) return false; layer = null; close(); return true; }}) || null;
+  if (!layer) layer = window.KPTURouter?.layer?.open('photo-info', {close: o => leaving.byLayer(o, () => { layer = null; })}) || null;
   void paintLast();
   void loadWords(state, list);
   const run = state.run;

@@ -1900,6 +1900,7 @@ window.addEventListener('kptu:day-lines-changed', event => {
 });
 // DAY-합치기: 일기 잠금이 풀리거나 걸리면 '오늘 한 일' 줄을 다시 정한다(풀리면 읽고, 걸리면 지우고 '잠김').
 window.addEventListener('kptu:feature-lock-changed', () => {
+  queueWeekly(); // 잠근 노트를 게시한 공유 페이지의 제목(journal-weekly.js)
   const hide = !!window.KPTUFeatureLock?.hides?.('diary');
   dayKept = null;
   if (linesState === 'locked' ? !hide : hide) void loadLines(epoch, owner);

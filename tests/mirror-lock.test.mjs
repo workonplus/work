@@ -75,3 +75,38 @@ test('조직에 연결한 기록(record_link)도 그 조직 노트를 따른다'
   await askMirrors([{type: 'record_link', ref: LINKED}, {type: 'org_record', ref: OPEN_RECORD}], rt);
   assert.equal(mirrorHidden('record_link', LINKED), true); assert.equal(mirrorHidden('org_record', OPEN_RECORD), false);
 });
+
+// 줄이 가리키는 노트(note_id): 공유 페이지의 제목 사본, 저장한 글의 '직접 쓴 글'.
+test('공유 페이지·직접 쓴 글은 가리키는 노트의 폴더로 판정하고, 노트 없는 줄은 그대로, 휴지통 노트와 못 읽은 것은 가린다', async () => {
+  fresh();
+  const P = {locked: U(41), open: U(42), plain: U(43), gone: U(44)}, N = {locked: U(51), open: U(52), gone: U(54)};
+  const flags = {down: false}, reads = [];
+  const rt = {context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, api: async path => {
+    reads.push(path); if (flags.down) throw new Error('down');
+    if (path.includes('/app_notes?')) return [[N.locked, 'locked'], [N.open, 'open']].filter(([id]) => path.includes(id)).map(([id, folder_id]) => ({id, folder_id, folder: null}));
+    const pairs = [[P.locked, N.locked], [P.open, N.open], [P.gone, N.gone]].map(([ref, note_id]) => ({ref, note_id}));
+    return path.includes('/app_reading_items?') ? [...pairs, {ref: P.plain, note_id: null}] : pairs; // 게시한 노트가 없는 페이지는 이 표에 줄이 없다
+  }};
+  for (const type of ['share_page', 'reading']) {
+    assert.equal(mirrorHidden(type, P.open), true, '묻기 전에는 가린다');
+    await askMirrors(Object.values(P).map(ref => ({type, ref})), rt);
+    assert.deepEqual(Object.values(P).map(ref => mirrorHidden(type, ref)), [true, false, false, true], type);
+    L.hidden = false; assert.equal(mirrorHidden(type, P.locked), false); L.hidden = true;
+  }
+  flags.down = true; await askMirrors([{type: 'share_page', ref: P.open}], rt);
+  assert.equal(mirrorHidden('share_page', P.open), true);
+  L.folders = []; L.hidden = false; reads.length = 0;
+  await askMirrors([{type: 'share_page', ref: P.locked}], rt);
+  assert.equal(reads.length, 0, '잠근 폴더가 없으면 묻지 않는다');
+});
+
+test('주간 재료의 공유 페이지: 잠근 노트를 게시한 페이지는 제목 사본 대신 \'잠김\'', async () => {
+  fresh();
+  const {weeklySummary} = await import('../app/journal-weekly.js'), {readWeekSharePages} = await import('../app/journal-data.js');
+  const pages = [{id: U(61), title: '비밀 제목', status: 'published', updated_at: '2026-10-06T01:00:00Z'}, {id: U(62), title: '가상 안내', status: 'published', updated_at: '2026-10-06T02:00:00Z'}];
+  const rt = {context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, api: async path => path.includes('/app_share_pages?') ? pages
+    : path.includes('/app_note_share_pages?') ? [{ref: U(61), note_id: U(71)}] : [{id: U(71), folder_id: 'locked', folder: null}]};
+  const items = await readWeekSharePages('2026-10-05', rt), lines = () => weeklySummary({start: '2026-10-05', materials: {sharePages: {status: 'ok', items}}}).notes.shares.items.map(i => i.text);
+  assert.deepEqual(lines(), ['잠김', '가상 안내 · 게시']);
+  L.hidden = false; assert.deepEqual(lines(), ['비밀 제목 · 게시', '가상 안내 · 게시']);
+});

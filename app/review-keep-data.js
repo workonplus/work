@@ -5,7 +5,7 @@
 import {KEPT, keepItems} from './review-keep-model.mjs';
 
 const enc = encodeURIComponent, PAGE = 1000, IDS = 60, TURNS = 3;
-const FIELDS = `id,updated_at,kind:metadata->review->>kind,start:metadata->review->>from,kept:metadata->${KEPT}`;
+const FIELDS = `id,updated_at,kind:metadata->review->>kind,start:metadata->review->>from,folder_id:metadata->folder_id,folder:metadata->folder,kept:metadata->${KEPT}`;
 let held = null; // {owner, rows:Map(번호 → 줄), run, saves}
 const ownerOf = rt => { const c = rt?.context?.read?.(); return c?.workspace?.id ? `${c.user?.id || ''}:${c.workspace.id}` : ''; };
 const mine = rt => (held && held.owner === ownerOf(rt) ? held : null);
@@ -44,5 +44,5 @@ export function readKeeps(rt = window.KPTURuntime) {
 export function noteSaved(note, rt = window.KPTURuntime) {
   const h = mine(rt), review = note?.metadata?.review; if (!h || !review?.report) return;
   h.saves++;
-  h.rows?.set(note.id, {id:note.id, updated_at:note.updated_at, kind:review.kind, start:review.from, kept:note.metadata[KEPT] ?? null});
+  h.rows?.set(note.id, {id:note.id, updated_at:note.updated_at, kind:review.kind, start:review.from, folder_id:note.metadata.folder_id ?? null, folder:note.metadata.folder ?? null, kept:note.metadata[KEPT] ?? null});
 }

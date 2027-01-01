@@ -123,3 +123,12 @@ test('tailBelow: 칸 아래 떠 있는 줄 + 12px에서 이미 있는 틈을 뺀
   assert.equal(tailBelow({below: 92, after: 10}), 94);
   assert.equal(tailBelow({below: 92, after: 300}), null);
 });
+
+import {overBelow} from '../app/follow-tail.js';
+test('overBelow: 화면 끝 여백에서 떠 있는 줄 몫을 뺀 만큼만 틀 안으로 옮긴다, 틀 아래에 다른 내용이 있으면 옮기지 않는다(요청 5553번)', () => {
+  assert.equal(overBelow({space: 202, below: 92, after: 0}), 99); // 98 + 소수 높이 몫 1
+  assert.equal(overBelow({space: 202.3, below: 92, after: 0}), 99);
+  assert.equal(overBelow({space: 104, below: 92, after: 0}), 0);
+  assert.equal(overBelow({space: 60, below: 92, after: 0}), 0);
+  assert.equal(overBelow({space: 500, below: 92, after: 300}), 0);
+});

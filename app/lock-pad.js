@@ -64,6 +64,20 @@ export function keyOfClick(event) {
   const b = event.target.closest?.(KEY); if (!b) return null;
   return event.detail > 0 ? '' : keyOf(b);
 }
+// 가림막(S71-38에서 만들어 두 판이 함께 씀): 판 안에서 생긴 누르기·글쇠 사건은 앱의 다른 손잡이에 가지 않는다.
+// 브라우저 inert는 아래 칸이 사건을 받지 못하게만 한다 — document·window에서 듣는 손잡이(떠 있는 창·메뉴의 '바깥 누름'으로 닫기·Esc 등)는
+// 판을 누른 사건도 받아 아래 창을 닫았다(PC 습관 창에서 숫자를 누르면 습관 창과 PIN 창이 함께 닫힘). 창마다 PIN 창 예외를 적지 않고 여기 한 곳에서
+// window 잡기 단계(문서의 어떤 손잡이보다 앞)에 멈추고 판 자신의 손잡이(own)에만 넘긴다. 브라우저 기본 동작(단추 누름·Tab 이동)은 그대로.
+// covers(event) = 이 사건이 판의 것인가. 돌려주는 함수는 떼기.
+const SHIELD = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu',
+  'keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'change', 'paste', 'copy', 'cut'];
+const PASSIVE = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel'];
+export function shieldEvents(covers, own) {
+  const shield = event => { if (!covers(event)) return; event.stopPropagation(); own[event.type]?.(event); };
+  const each = run => { for (const type of SHIELD) run(type, {capture: true}); for (const type of PASSIVE) run(type, {capture: true, passive: true}); };
+  each((type, options) => window.addEventListener(type, shield, options));
+  return () => each((type, options) => window.removeEventListener(type, shield, options));
+}
 export function tap() { try { navigator.vibrate?.(8); } catch {} }
 export function shake(host) {
   const dots = host?.querySelector('[data-lk-dots]'); if (!dots) return;
@@ -89,6 +103,7 @@ function draw() {
 function finish({focus = true} = {}) {
   const h = here; if (!h) return;
   here = null; h.digits = '';
+  h.unshield?.();
   const layer = h.layer; h.layer = null; layer?.close?.();
   if (h.dialog.open) h.dialog.close();
   h.dialog.remove();
@@ -124,22 +139,22 @@ export function unlockHere({title = '잠김', from = null} = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'lk-here'; dialog.setAttribute('aria-label', title); dialog.tabIndex = -1;
   document.body.append(dialog);
-  here = {dialog, title, from, digits: '', msg: '', busy: false, layer: null};
+  here = {dialog, title, from, digits: '', msg: '', busy: false, layer: null, unshield: null};
   const blocked = lock().settings?.()?.blocked_until;
   if (blocked && Date.parse(blocked) > Date.now()) here.msg = `여러 번 틀려 막혔어요 · ${hhmm(blocked)}에 다시 할 수 있어요`;
-  dialog.addEventListener('click', event => {
+  const onClick = event => {
     if (event.target === dialog) { finish(); return; } // 바깥(어두운 곳) 누르기
     const key = keyOfClick(event); if (key != null) { if (key) press(key); return; }
     const t = event.target.closest?.('button'); if (!t) return;
     if (t.hasAttribute('data-lk-cancel')) finish();
-  });
-  onPadKeys(dialog, press);
+  };
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish(); });
-  dialog.addEventListener('keydown', event => {
+  const onKey = event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (/^[0-9]$/.test(event.key)) { event.preventDefault(); press(event.key); }
     else if (event.key === 'Backspace') { event.preventDefault(); press('back'); }
-  });
+  };
+  here.unshield = shieldEvents(event => dialog.contains(event.target), {pointerdown: onPadKeys(dialog, press), click: onClick, keydown: onKey});
   draw();
   dialog.showModal();
   // 폰 뒤로가기는 이 창만 닫는다(화면은 그대로).
