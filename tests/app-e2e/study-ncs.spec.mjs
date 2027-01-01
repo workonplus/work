@@ -81,7 +81,7 @@ test('틀린 것은 복습으로 먼저 나오고 많아야 10개. 복습 뒤 �
   await go(page).click();
   for (let i = 0; i < 10; i++) { await expect(st(page).locator('.st-run-head')).toContainText(`복습 ${i + 1}/10`); await answer(page, i > 0); await next(page).click(); }
   await expect(title(page)).toHaveText('중심 내용');
-  await expect.poll(() => row('ncs', 'state').body.box.q41).toEqual({ b: 0, d: today + 1, w: 2 }); expect(row('ncs', 'state').body.box.q42).toEqual({ b: 1, d: today + 3, w: 1 });
+  await expect.poll(() => row('ncs', 'state').body.box.q41).toEqual({ b: 0, d: today + 1, w: 2, a: expect.any(Number) }); expect(row('ncs', 'state').body.box.q42).toEqual({ b: 1, d: today + 3, w: 1, l: today - 1 });
 });
 
 test('영역별 풀기는 그 영역 문제만 10개, 묻기는 문제·표·해설을 보내고 답을 보인다', async ({ page }) => {

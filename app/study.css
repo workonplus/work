@@ -3,6 +3,8 @@
 #appView #studyView .life-body{ padding:0 0 var(--ds-bar-touch); }
 .st{ --st-ok:var(--ds-goal-ok-ink); --st-ok-bg:var(--ds-goal-ok-bg); --st-no:var(--ds-goal-over-ink); --st-no-bg:var(--ds-goal-over-bg); max-width:var(--ds-read-line-width); margin:0 auto; padding:0 var(--ds-gap-pane); word-break:keep-all; overflow-wrap:anywhere; scroll-margin-top:var(--kptu-stick-top,0px); }
 .st-top{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+@media (max-width:599px){ .st-top .ds-seg{ --ds-seg-pad-x:calc(var(--ds-seg-inset) * 2); } #appView .st-top button.ds-seg-btn{ min-width:0; } } /* 여섯 칸이 폰(접은 폴드 344)에서도 한 줄 */
+@media (max-width:380px){ .st-top .ds-seg{ --ds-seg-pad-x:var(--ds-chip-row-gap); } }
 #appView .st [hidden]{ display:none; }
 .st p:where(:not(.note-read-text p)){ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; } /* 공부 칸에서 읽는 노트의 글은 노트 글 모양 그대로(base-ui.css·ed-doc.css) */
 .st h4:where(:not(.note-read-text h4)){ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
@@ -87,6 +89,15 @@
   .st-set-src{ position:sticky; top:calc(var(--kptu-stick-top,0px) + var(--ds-gap-bar)); max-height:calc(100dvh - var(--kptu-stick-top,0px) - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - var(--ds-bar-touch) * 2 - var(--ds-gap-bar) * 2); overflow-y:auto; overscroll-behavior:contain; } /* 위 두 줄(차례·시간) 몫을 빼 처음부터 칸 끝이 아래 메뉴에 가리지 않는다 */
   #appView .st .st-set-src > [data-st-fold]{ display:none; }
 }
+
+/* 오답(설계 2-6절): 줄마다 문제 한 줄 + 과목·틀린 횟수·날. 접는 줄은 시대별 목록과 같은 줄(.st-fold). */
+.st-wrong-head{ flex-wrap:wrap; margin:var(--ds-gap-bar) 0; }
+.st-wrong-head > .secondary{ margin-left:auto; }
+.st-wrong-line{ display:inline-flex; align-items:baseline; gap:8px; box-sizing:border-box; width:calc(100% - 1.4em); vertical-align:top; }
+.st-wrong-line .st-clip{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.st-wrong-line .st-dim{ flex:none; font-variant-numeric:tabular-nums; }
+.st-wrong-body{ padding:10px 2px 14px; border-bottom:var(--ds-line-width) solid var(--kptu-border); }
+.st-wrong-right{ margin-top:16px; }
 
 /* 말하기 */
 .st-stage{ --st-rec:var(--kptu-danger); display:flex; flex-direction:column; gap:12px; min-height:60dvh; }

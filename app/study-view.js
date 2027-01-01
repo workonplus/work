@@ -1,4 +1,4 @@
-// STUDY-TAB(설계 docs/design/study-tab.md): '생활 › 공부' 칸 — #studyView 안의 유일한 renderer. [한국사] [NCS] [식물] [영어 말하기] 네 보기.
+// STUDY-TAB(설계 docs/design/study-tab.md): '생활 › 공부' 칸 — #studyView 안의 유일한 renderer. [한국사] [NCS] [식물] [텔레마케팅] [영어 말하기] [오답].
 // 과목마다 진도 한 줄(study-data.js stateBox)을 읽은 뒤 한 번에 그린다. 푸는 중에는 뒤로가기 한 겹이 '나가기'다. 기기 저장 없음.
 import {ownerScope, todayKey} from './diary-data.js';
 import {waitHtml, failHtml} from './wait-state.js';
@@ -11,7 +11,7 @@ import {marksReady, marksFailed, bindRead, revealRead, topicOfId} from './study/
 import {GONE_LINE} from './memo-model.mjs';
 import {onPageFind} from './screen-find.js';
 
-const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['plant', '식물'], ['tele', '텔레마케팅'], ['speak', '영어 말하기']]);
+const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['plant', '식물'], ['tele', '텔레마케팅'], ['speak', '영어 말하기'], ['wrong', '오답']]);
 const examOnly = v => ({exam: isDay(v?.exam) ? v.exam : ''});
 // 보기마다 화면 모듈과 진도 줄의 과목 이름. 화면·자료는 그 보기를 처음 열 때만 받는다.
 const PARTS = Object.freeze({
@@ -21,23 +21,28 @@ const PARTS = Object.freeze({
   // 텔레마케팅: 문제 자료 없이 노트 폴더의 학습 노트만 읽는 과목(study/notes.js).
   tele: ['tele', cleanState, async () => { const {mountNotesOnly} = await import('./study/notes.js'); return (host, opts) => mountNotesOnly(host, {...opts, label: '텔레마케팅'}); }],
   speak: ['speaking', examOnly, async () => (await import('./study/speak.js')).mountSpeak],
+  // 오답: 제 진도 줄이 없다. 문제가 있는 세 과목의 진도 줄을 함께 본다(study/wrong.js).
+  wrong: ['', null, async () => (await import('./study/wrong.js')).mountWrong],
 });
 
 export function mountStudy(root, rt = window.KPTURuntime) {
   const router = () => window.KPTURouter, here = () => router()?.current === VIEW, notify = (text, actions = []) => smallNotice(text, {error: true, record: false, actions});
   const seg = el('div', {class: 'ds-seg', role: 'group', 'aria-label': '과목'}), top = el('div', {class: 'st-top'}, seg), body = el('div', {class: 'st-body'});
   root.replaceChildren(el('div', {class: 'st'}, top, body));
-  let tab = '', scope = '', parts = {}, seq = 0, running = false;
+  let tab = '', scope = '', parts = {}, boxes = {}, seq = 0, running = false;
   const layer = createBackLayer('study-run', {leaveText: () => parts[tab]?.screen.leaveText?.(), onBack: () => { running = false; top.hidden = false; rest(); }});
   const rest = () => { parts[tab]?.screen.stop(); parts[tab]?.screen.home(); };
   const onRun = on => { running = on; top.hidden = on; layer.sync(on); };
-  const failSave = () => smallNotice('진도를 저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 저장', run: () => parts[tab]?.box.flush()}]});
+  const failSave = topic => smallNotice('진도를 저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 저장', run: () => boxes[topic]?.flush()}]});
+  // 진도 줄마다 저장기 하나: 과목 보기와 오답이 같은 것을 쓴다(한쪽에서 푼 것이 다른 쪽에 바로 있고, 서로 덮지 않는다).
+  const boxOf = name => { const [topic, clean] = PARTS[name]; return boxes[topic] ||= stateBox(topic, clean, {rt, onFail: () => failSave(topic)}); };
 
   async function part(name) {
     if (parts[name]) return parts[name];
-    const [topic, clean, mod] = PARTS[name], box = stateBox(topic, clean, {rt, onFail: failSave});
+    const mod = PARTS[name][2], many = name === 'wrong' && Object.fromEntries(['history', 'ncs', 'plant'].map(k => [k, boxOf(k)]));
+    const box = many ? {load: async () => {}, flush: () => Promise.all(Object.values(many).map(b => b.flush()))} : boxOf(name); // 오답은 제 화면(refresh)이 세 줄을 읽는다
     const [mount] = await Promise.all([mod(), box.load()]);
-    const host = el('div'), opts = {box, today: todayKey, askStudy: b => askStudy(b, {rt}), onRun, notify};
+    const host = el('div'), opts = {box, boxes: many, today: todayKey, askStudy: b => askStudy(b, {rt}), onRun, notify};
     const screen = mount(host, opts); await screen.ready?.catch(() => {}); // 노트 목록(제목만)을 받은 뒤 한 번에 그린다
     return parts[name] = {box, host, screen};
   }
@@ -69,7 +74,7 @@ export function mountStudy(root, rt = window.KPTURuntime) {
     // 푸는 중에 메뉴의 [공부]를 다시 누름 = [나가기]와 같다: 하던 과목의 처음 화면(하루치는 멈춘 자리에서 이어 한다). 주소에서 빠진 과목도 되적는다.
     // 모의면 여기 오기 전에 아래 '떠나기 묻기'를 지났다.
     if (running && scope === now && !ask) { onRun(false); rest(); router()?.setPlace?.(VIEW, placeOf(tab)); return; }
-    if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; tab = ''; scope = now; onRun(false); }
+    if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; boxes = {}; tab = ''; scope = now; onRun(false); }
     if (ask && await asked()) return;
     const st = router()?.place?.(VIEW)?.st; await open(PARTS[st] ? st : 'history');
     await parts[tab]?.screen.resume?.(); // 노트를 수정하러 나갔다 돌아왔으면 읽던 과로
@@ -79,7 +84,7 @@ export function mountStudy(root, rt = window.KPTURuntime) {
   // 모의를 푸는 중에 다른 화면으로 가거나 [공부]를 다시 누르면 라우터의 공용 확인창으로 묻는다(뒤로가기·[나가기]와 같은 글).
   window.addEventListener('kptu:before-view-change', e => { const text = here() && running && !e.detail?.hold && parts[tab]?.screen.leaveText?.(); if (text) e.detail.ask?.(text); });
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view !== VIEW) leave(); });
-  window.addEventListener('kptu:session-changed', () => { if (ownerScope(rt) !== scope) { if (here()) void enter(); else { leave(); parts = {}; tab = ''; scope = ''; } } });
+  window.addEventListener('kptu:session-changed', () => { if (ownerScope(rt) !== scope) { if (here()) void enter(); else { leave(); parts = {}; boxes = {}; tab = ''; scope = ''; } } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) for (const p of Object.values(parts)) void p.box.flush(); });
   // 맨 위 찾기 칸 '공부에서 찾기'(화면 안 글자 찾기)에 얹는다: 지금 과목에 이어 둔 노트의 제목과 글도 찾는다. 푸는 중·읽는 중에는 하던 것을 건드리지 않는다.
   onPageFind(VIEW, (text, match) => { if (here() && !running) void parts[tab]?.screen.notes?.find(text, match); });

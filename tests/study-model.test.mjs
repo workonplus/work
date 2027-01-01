@@ -16,6 +16,21 @@ test('복습 간격: 틀리면 내일, 맞힐수록 멀어지고, 오늘까지�
   for (let i = 0; i < 9; i++) M.mark(s, 'q1', true, 107); assert.equal(s.box.q1.d, 137);
 });
 
+test('오답: 마지막 결과가 틀림이면 오답, 다시 맞히면 맞힌 것. 마지막으로 틀린 날과 고른 답이 남고, 모르는 것은 지어내지 않는다', () => {
+  const s = M.cleanState(null), at = id => M.wrongList(s).find(r => r.id === id);
+  M.mark(s, 'q1', true, 100, 3); M.mark(s, 'q2', false, 100, 4); M.mark(s, 'q3', false, 102, M.NO_IDEA); M.mark(s, 'k0-1', false, 102);
+  assert.deepEqual(s.box.q1, {b: 2, d: 107, w: 0}, '틀린 적 없는 것에는 고른 답을 남기지 않는다');
+  assert.deepEqual(M.wrongList(s).map(r => r.id), ['k0-1', 'q3', 'q2']); assert.deepEqual(at('q2'), {id: 'q2', w: 1, day: 100, a: 4, now: true}); assert.equal(at('k0-1').a, undefined);
+  M.mark(s, 'q2', true, 105, 2); assert.deepEqual(s.box.q2, {b: 1, d: 108, w: 1, l: 100, a: 4}); M.mark(s, 'q2', true, 108); assert.deepEqual(at('q2'), {id: 'q2', w: 1, day: 100, a: 4, now: false});
+  M.mark(s, 'q2', false, 120); assert.deepEqual(s.box.q2, {b: 0, d: 121, w: 2}, '이번에 고른 답을 모르면 지난번 답을 남겨 두지 않는다'); assert.equal(at('q2').now, true);
+  s.box.q9 = {b: 3, d: 90, w: 2}; assert.deepEqual(at('q9'), {id: 'q9', w: 2, day: null, a: undefined, now: false}, '옛 기록: 그 뒤에 맞힌 것은 틀린 날을 모른다');
+  assert.deepEqual(M.wrongList(s, id => id[0] === 'k').map(r => r.id), ['k0-1']);
+});
+test('오답 다시 풀기: 틀린 지 오래된 것부터, 같은 지문의 문제는 붙어서 차례대로', () => {
+  const r = (topic, id, day) => ({topic, id, day, w: 1});
+  assert.deepEqual(M.redoOrder([r('ncs', 's01-3', 9), r('plant', 'q1', 7), r('history', 'q1', 5), r('ncs', 's01-1', 3), r('ncs', 'q4', null)]).map(x => `${x.topic}/${x.id}`), ['ncs/q4', 'ncs/s01-1', 'ncs/s01-3', 'history/q1', 'plant/q1']);
+});
+
 test('자료: 문제마다 보기 5개·정답 번호·해설, 하루치가 가리키는 문제·연도가 모두 있고 문제가 한 번씩 쓰인다', () => {
   assert.equal(QUESTIONS.length, 150); assert.equal(YEARS.length, 100); assert.ok(NOTES.length > 0);
   QUESTIONS.forEach((q, i) => { assert.equal(q[0], i + 1); assert.equal(q[3].length, 5, `문제 ${i + 1}`); assert.equal(new Set(q[3]).size, 5, `문제 ${i + 1}`); assert.ok(q[4] >= 1 && q[4] <= 5 && q[5], `문제 ${i + 1}`); });

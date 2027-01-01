@@ -37,6 +37,9 @@ function spec(id) {
   return {body: [material(text, table), el('p', {class: 'st-q', textContent: q})], ask: q, options: opts.map((t, i) => [t, i + 1 === a]), answer, why, label: `${areaOf(n)} · ${kindOf.get(n)}`,
     about: `과목: ${NAME} ${areaOf(n)} · ${kindOf.get(n)}\n${text}\n${tableText(table)}${q}\n${opts.join('\n')}\n정답: ${answer}\n해설: ${why}`};
 }
+/** 오답(wrong.js)이 쓰는 것. ready: 묶음 문제가 있으면 그 자료를 먼저 받는다. */
+const lineOf = id => { if (id[0] === 'q') { const [, text, q] = Q.get(no(id)); return text || q; } const x = SETS.get(setOf(id).id); return x.area === '의사소통' ? x.passage[0] : x.questions[Number(id.split('-')[1]) - 1].q; };
+export const bank = {spec, known, line: lineOf, goal: NCS_GOAL, easy: EASY, ready: async ids => { if (!SETS && ids.some(id => id[0] === 's')) await loadSets(); }};
 
 export function mountNcs(host, {box, today, askStudy, onRun, notify}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, goal: NCS_GOAL, easy: EASY, topic: 'ncs'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
