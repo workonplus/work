@@ -1,5 +1,7 @@
 # GOALS-TAB — 생활 › 준비 (확정)
 
+> 1/1 사용자 결정으로 없앰(화면·코드만, 표와 적어 둔 자료는 그대로).
+
 - 설계: [`../goals-tab.md`](../goals-tab.md) · 눌러 보는 가상 사이트: [`../prototypes/goals-tab/index.html`](../prototypes/goals-tab/index.html)
 - 사용자 결정(2026-12-24): **자리는 생활 탭 안의 한 칸**(따로 탭이 아님, 하단바 칸은 늘지 않음). 나머지는 추천안 그대로.
 

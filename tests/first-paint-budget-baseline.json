@@ -652,7 +652,7 @@
  },
  "calendar": {
   "files": 203,
-  "kb": 2282,
+  "kb": 2281,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -861,7 +861,7 @@
  },
  "tasks": {
   "files": 197,
-  "kb": 2269,
+  "kb": 2268,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1064,7 +1064,7 @@
  },
  "library": {
   "files": 240,
-  "kb": 2750,
+  "kb": 2749,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
