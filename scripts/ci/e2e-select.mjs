@@ -160,6 +160,7 @@ export const SCREEN_VIEWS = new Map([
   ['life-plants-pieces.spec.mjs', ['plants']],
   ['study-tab.spec.mjs', ['study']], // STUDY-TAB: 생활 › 공부
   ['study-ncs.spec.mjs', ['study']], // 공부 › 직업기초능력(NCS)
+  ['study-plant.spec.mjs', ['study']], // 공부 › 식물보호
   ['study-ncs-sets.spec.mjs', ['study']], // 공부 › NCS 실전 묶음
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.

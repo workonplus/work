@@ -1,4 +1,4 @@
-// STUDY-TAB(설계 docs/design/study-tab.md): '생활 › 공부' 칸 — #studyView 안의 유일한 renderer. [한국사] [NCS] [영어 말하기] 세 보기.
+// STUDY-TAB(설계 docs/design/study-tab.md): '생활 › 공부' 칸 — #studyView 안의 유일한 renderer. [한국사] [NCS] [식물보호] [영어 말하기] 네 보기.
 // 과목마다 진도 한 줄(study-data.js stateBox)을 읽은 뒤 한 번에 그린다. 푸는 중에는 뒤로가기 한 겹이 '나가기'다. 기기 저장 없음.
 import {ownerScope, todayKey} from './diary-data.js';
 import {waitHtml, failHtml} from './wait-state.js';
@@ -8,12 +8,13 @@ import {cleanState, isDay} from './study-model.mjs';
 import {stateBox, askStudy} from './study-data.js';
 import {el} from './study/dom.js';
 
-const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['speak', '영어 말하기']]);
+const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['plant', '식물보호'], ['speak', '영어 말하기']]);
 const examOnly = v => ({exam: isDay(v?.exam) ? v.exam : ''});
 // 보기마다 화면 모듈과 진도 줄의 과목 이름. 화면·자료는 그 보기를 처음 열 때만 받는다.
 const PARTS = Object.freeze({
   history: ['history', cleanState, async () => (await import('./study/history.js')).mountHistory],
   ncs: ['ncs', cleanState, async () => (await import('./study/ncs.js')).mountNcs],
+  plant: ['plant', cleanState, async () => (await import('./study/plant.js')).mountPlant],
   speak: ['speaking', examOnly, async () => (await import('./study/speak.js')).mountSpeak],
 });
 
