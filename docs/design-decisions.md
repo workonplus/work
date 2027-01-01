@@ -2121,11 +2121,11 @@ PC(1024px~) 담당조직 상세 칸만 바꾼다. 왼쪽 조직 목록과 폰·7
 - 기준: `docs/design/library-drive-two-way.md`. 시험: `library-drive-live.test.mjs`·`library-drive-live.spec.mjs`·`library-files-drive-auto.test.mjs`·`workspace-drive-edge-auth-status.test.mjs`·`library-drive-state-db.test.mjs`.
 
 ### STUDY-TAB 공부 칸 (2026-12-30 사용자 결정): 생활 › 공부, 말하기 답 녹음은 이 칸에서만
-- 생활 하위 줄 맨 끝에 [공부]를 둔다. 안에는 [한국사] [NCS] [영어 말하기] 세 보기가 있다(NCS는 2026-12-31 사용자 요청 — 직업기초능력 문제 풀이, 모양은 한국사와 같음). 전체 기능 작업공간에만 있다.
+- 생활 하위 줄 맨 끝에 [공부]를 둔다. 안에는 [한국사] [NCS] [식물보호] [영어 말하기] 네 보기가 있다(NCS는 2026-12-31 사용자 요청 — 직업기초능력 문제 풀이, 모양은 한국사와 같음. 식물보호는 2027-01-01 사용자 요청 — 병 이름 보고 병원체 맞히기 퀴즈와 카드). 전체 기능 작업공간에만 있다.
 - 말하기는 문제 → 준비 시간 → 저절로 녹음 → 받아쓰기 → 채점 차례다. 사진 문제에는 사진만 보이고 장면을 글로 적지 않는다.
 - 2026-12-09 '녹음은 앱 밖에서만'은 업무 녹음에 대한 결정으로 그대로 두고, 말하기 연습의 답(문항당 1분 안쪽)만 예외로 한다. 마이크를 쥐는 곳은 `app/study/mic.js` 한 파일이고, 소리는 받아쓰기 요청에만 실으며 저장하지 않는다. 푸는 화면을 떠나면 바로 놓는다.
 - 폰 앱(안드로이드 웹뷰)은 마이크 요청을 거절하므로 녹음 대신 안내를 보인다. 앱의 마이크 권한은 바꾸지 않았다.
-- 모양·서버: `docs/design/study-tab.md`. 시험: `study-tab.spec.mjs`·`study-ncs.spec.mjs`·`study-ncs-sets.spec.mjs`·`study-model.test.mjs`·`ai-assist-study.test.mjs`·`study-tab-db.test.mjs`·`study-tab-isolation.test.mjs`·`recording-removed.test.mjs`.
+- 모양·서버: `docs/design/study-tab.md`. 시험: `study-tab.spec.mjs`·`study-ncs.spec.mjs`·`study-ncs-sets.spec.mjs`·`study-plant.spec.mjs`·`study-plant.test.mjs`·`study-model.test.mjs`·`ai-assist-study.test.mjs`·`study-tab-db.test.mjs`·`study-tab-isolation.test.mjs`·`recording-removed.test.mjs`.
 
 ## SHARE-받는화면폭 (2026-12-31 사용자 요청 5537번)
 

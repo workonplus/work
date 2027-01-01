@@ -160,6 +160,7 @@ export const SCREEN_VIEWS = new Map([
   ['life-plants-pieces.spec.mjs', ['plants']],
   ['study-tab.spec.mjs', ['study']], // STUDY-TAB: 생활 › 공부
   ['study-ncs.spec.mjs', ['study']], // 공부 › 직업기초능력(NCS)
+  ['study-plant.spec.mjs', ['study']], // 공부 › 식물보호
   ['study-ncs-sets.spec.mjs', ['study']], // 공부 › NCS 실전 묶음
   ['goal-tab.spec.mjs', ['goals']], // GOALS-TAB: 생활 › 준비(모양 파일 goals.css·life.css를 고쳐도 돈다)
 ]);

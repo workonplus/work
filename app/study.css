@@ -48,6 +48,12 @@
 .st-kv dt,.st-kv dd{ margin:0; min-width:0; }
 .st-kv dd,.st-kv.is-year dt{ font-weight:var(--ds-weight-strong); }
 .st-kv.is-year dd{ font-weight:var(--ds-weight-regular); }
+.st-kv.is-year.is-tips > div{ grid-template-columns:7.5em minmax(0,1fr); }
+.st-kv.is-tips dd b{ font-weight:var(--ds-weight-strong); }
+/* 카드: 앞면은 통째로 누르는 칸, 뒷면은 답. 둘의 크기가 같아 뒤집어도 자리가 바뀌지 않는다. */
+.st .st-face{ font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
+#appView .st .st-flip{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; box-sizing:border-box; width:100%; min-height:220px; padding:16px; white-space:normal; text-align:center; color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); }
+#appView .st .st-flip p{ margin:0; }
 .st-ul{ margin:4px 0 12px; padding-left:18px; font-size:var(--ds-text-read); line-height:1.6; }
 .st-ul li{ margin-bottom:4px; }
 .st-src{ margin:0 0 12px; padding:12px; font-size:var(--ds-text-read); line-height:1.7; white-space:pre-line; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
