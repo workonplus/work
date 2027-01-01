@@ -101,7 +101,7 @@ test.describe('폰 손짓', () => {
     await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 1000)); // 시험은 시계를 멈춰 둔다 — 실제처럼 앞의 꾹 누르기보다 뒤에 시작한 손짓(gesture-claim.js)
     const p = await centerOf(head(root, 'b'));
     await swipe(page, { x: 320, y: p.y }, { x: 120, y: p.y });
-    await page.waitForTimeout(400); expect(await now(page)).toBe('habits');
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); expect(await now(page)).toBe('habits'); // 화면 옮기기는 손을 뗄 때 정해진다: 두 번 그린 뒤에도 그대로
     expect(sorts(f)).toBe(0);
     expect(f.errors).toEqual([]);
   });
