@@ -55,6 +55,14 @@ for (const width of [412, 690, 1280]) test(`workonplus.com ${width}: 첫 그림�
   expect(errors).toEqual([]);
 });
 
+test('workonplus.com 업데이트: 받은 소식이 모두 옛 이름 글이면 빈 화면이 아니라 한 줄 안내', async ({page}) => {
+  await visit(page, OLD, {width: 412}); await ready(page);
+  await page.route(SB + '/rest/v1/rpc/app_update_news_page', route => route.fulfill({json: {items: [{id: 'n1', title: '복둥닷컴 새 소식', lines: ['가상 줄'], sent_at: '2026-12-30T00:00:00Z'}], more: false}}));
+  await page.evaluate(() => { void window.KPTUViewLoader.load('whatsnew').then(() => window.KPTURouter.go('whatsnew')); });
+  await expect(page.locator('#whatsnewView [data-wait-empty]')).toHaveText('소식이 없어요');
+  await expect(page.locator('#whatsnewView .un-item')).toHaveCount(0);
+});
+
 test('workonplus.com 로그인 화면: 이름과 소개·처리방침 연결, 구글 로그인 뒤 돌아올 주소가 모두 이 주소', async ({page}) => {
   await page.setViewportSize({width: 412, height: 844});
   await serveWorkerSites(page);

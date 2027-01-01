@@ -1520,8 +1520,9 @@ test('share.bokdoong.com answers the share page and its files like share.workonp
     const seen = {};
     for (const host of ['share.workonplus.com', 'share.bokdoong.com']) {
       const { response, calls } = await request(`https://${host}${path}`, { upstream: new Response('x') });
+      // 탭 아이콘만 주소의 이름을 따른다(이슈 5561): share.workonplus.com은 WORK ON+의 그림.
       seen[host] = [response.status, (response.headers.get('Location') || '').replace(host, 'HOST'), response.headers.get('Cache-Control'),
-        calls.map(call => call.url).join()];
+        calls.map(call => call.url.replace('/work/app/icons/workon/app-icon.svg', '/work/favicon.svg')).join()];
     }
     assert.deepEqual(seen['share.bokdoong.com'], seen['share.workonplus.com'], path);
   }
@@ -1788,7 +1789,7 @@ test('share.workonplus.com serves the share page, its app files and favicon.svg 
     ['https://share.workonplus.com/work/share/', 'https://workonplus.github.io/work/share/'],
     ['https://share.workonplus.com/work/share/share.css', 'https://workonplus.github.io/work/share/share.css'],
     ['https://share.workonplus.com/work/share/frame.html', 'https://workonplus.github.io/work/share/frame.html'],
-    ['https://share.workonplus.com/work/favicon.svg', 'https://workonplus.github.io/work/favicon.svg'],
+    ['https://share.workonplus.com/work/favicon.svg', 'https://workonplus.github.io/work/app/icons/workon/app-icon.svg'],
     ...['/work/app/theme-tokens.css', '/work/app/ed-render.mjs', '/work/app/share-pages-model.mjs'].map(path => [`https://share.workonplus.com${path}`, `https://workonplus.github.io${path}`])
   ]) {
     const { response, calls, fetchInits } = await request(url);
