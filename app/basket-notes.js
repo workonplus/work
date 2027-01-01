@@ -164,6 +164,7 @@ import { isReviewReport } from './my-review-model.mjs';
 import { noteLinkId, noteLinkHref } from './note-link-model.mjs'; // S69-98 NOTE-에버노트 ⑧ 노트 연결
 import { listedNotes, folderNotes, childrenOf, pathOf, canAddSubnote, subtreeIds, newSubnote, subnoteErrorText, subsFor, canNestUnder, parentIdOf, placeSubnotes, subnoteIdsIn, removedSubnotes, isReportNote, endOrder } from './note-subnote-model.mjs'; // NOTE-하위노트: 상위 노트 칸(parent_note_id)을 읽는 계산
 import { openMemoSource, memoLocked } from './memo-open.js';
+import { createMemoLock } from './note-memo-lock.js';
 import { createNoteMemoPanel, noteMemoBtn } from './note-memo-panel.js'; // NMR1: 머리·저장 줄 [메모] 아이콘과 그 칸
 // NOTE-달력보기(S67-42): [달력] 보기 — 사업 관리 [달력]과 같은 달력 부품(report-views-model.mjs + rv-* 칸, month-cal.css), 기준은 노트 날짜(NOTE-날짜3가지).
 import { noteCalendarHtml, notesByDay, monthNow, navMonth, propDayKey, noteDayKey } from './note-calendar.mjs';
@@ -1626,7 +1627,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const noteMemoTitle = m => { const n = memoNote(m); return n ? lineTitle(n) : m.target_title; };
   const noteMemoExists = m => (m.target_type === 'note' ? !!memoNote(m) : memoExists(m));
   // S69-95: 텔레그램 메모는 텔레그램 잠금이 걸려 있으면 가린다(누르면 그 자리 잠금 풀기 창 — memo-thread.js data-lock-here).
-  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m));
+  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m) || memoLock.hidden(m));
+  const memoLock = createMemoLock({rt, repaint:() => { if (loaded && !selected && !dragging && view === 'comment') renderList(); }}); // 노트로 비춘 보고·조직 기록의 댓글
   function paintCommentView(chipsBox, rowsBox) {
     chipsBox.setAttribute('aria-label', '댓글 출처');
     chipsBox.hidden = false;
@@ -1635,6 +1637,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     chipsBox.innerHTML = memoChipsHtml(memoGroupsPresent(all), memoGroup);
     if (!st.loaded) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
     if (!st.ready) { rowsBox.innerHTML = emptyHtml(st.missing ? '댓글은 준비 중이에요.' : '댓글을 읽지 못했어요.'); return; }
+    if (memoLock.waiting(all)) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
     const rows = memoRows(all, {group:memoGroup, query, titleOf:noteMemoTitle, hidden:noteMemoHidden});
     rowsBox.innerHTML = rows.length ? `<div class="memo-lines nh-list nw-card nnm-card" data-memo-lines>${rows.map(m => memoRowHtml(m, {titleOf:noteMemoTitle, exists:noteMemoExists, hidden:noteMemoHidden})).join('')}</div>`
       : emptyHtml(query ? '맞는 댓글 없음' : '댓글 없음 · 노트·읽을 거리·저장한 글 아래 [댓글 남기기]');

@@ -13,6 +13,8 @@
 .ps3-hier-sep{color:var(--kptu-muted);font-size:11px}
 .ps3-restore-line{display:flex;align-items:center;min-width:0}
 .ps3-restore-line>.kptu-list-row{flex:1;cursor:default}
+.ps3-trash-line>.kptu-list-row{border-bottom:0}
+.ps3-trash-line+.ps3-trash-line{border-top:1px solid var(--kptu-border)} /* 구분선은 줄 전체 폭(.ps3-prow와 같게) — 줄 끝 단추 앞에서 끊기지 않는다 */
 .ps3-restore-line .kptu-list-chevron{visibility:hidden}
 .ps3-prow-restore{flex:none;margin-right:var(--kptu-space-4)}
 .ps3-plist .ps3-project-toolbar{flex:0 1 auto;justify-content:flex-end;max-width:100%;margin-left:auto}
