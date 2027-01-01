@@ -165,7 +165,7 @@ for(const [kind,link,file,modal] of [['조직','l1','workplace-detail.js','#wdMo
  const onNote=kind==='조직'; // 조직은 화면부터 옮기고 창을 받으므로 뒤로 한 번이면 노트, 사업영역은 아직 노트 위라 노트가 닫힌다
  if(onNote)await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('team');
  await page.goBack();await expect(text).toBeVisible({visible:onNote});
- free();await page.waitForLoadState('networkidle');await page.evaluate(()=>new Promise(r=>setTimeout(r,600)));
+ const came=page.waitForResponse(r=>r.url().includes(file));free();await came;await page.evaluate(()=>new Promise(r=>setTimeout(r,600)));
  await expect(page.locator(modal)).toBeHidden();await expect(page.locator('#areaWindow')).toBeHidden();
  if(!onNote)await openBasketUpdate(page,'n');await chip.click();await expect(page.locator(modal)).toBeVisible();expect(f.errors).toEqual([]);
 });
