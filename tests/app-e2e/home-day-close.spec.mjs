@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {asUser} from './helpers/session-login.mjs';
 import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {lineKey} from '../../app/family-remind-model.mjs';
 // 할 일 id의 짧은 해시: app/day-plan-model.mjs의 taskKey와 같은 식. 그 모듈을 바로 불러오면 그 안의 task-due.mjs → meeting-time.js(.js)를
 // 시험 실행기가 옛 방식 모듈로 읽어 PR 검사의 시험 목록 만들기(playwright --list)가 멈춘다. 식이 달라지면 아래 시험들의 줄 찾기가 바로 떨어진다.
@@ -55,7 +56,7 @@ for(const width of [412,884,1280])test(`정리: 내일로 · 되돌리기 · 안
  const home=await openHome(page,{features:FULL,now:NOW,beforeLoad:s.install});
  const {urgent,toggle,entry,sheet,day,col,forget}=parts(page);
  await expect(entry).toHaveText('퇴근 전 정리›');await expect(toggle).toHaveText('지남 1 · 오늘 마감 3');
- expect((await urgent.locator('.journal-urgent-row').boundingBox()).height).toBeLessThan(44);
+ expect((await laidOutBox(urgent.locator('.journal-urgent-row'))).height).toBeLessThan(44);
  await expect(sheet).toHaveCount(0); // 저절로 열리지 않는다
  await entry.click();
  await expect(sheet).toBeVisible();await expect(day).toBeHidden();
@@ -110,7 +111,7 @@ for(const width of [412,884,1280])test(`정리: 내일로 · 되돌리기 · 안
  await expect(sheet).toHaveCount(0);await expect(day).toBeVisible();
  await expect(urgent.locator('[data-day-plan-shut]')).toHaveText('오늘은 닫았어요 · 내일 첫 일 가상지부 회비 정리다시 열기');
  await expect(toggle).toHaveCount(0);await expect(entry).toHaveText('다시 열기');
- expect((await urgent.locator('.journal-urgent-row').boundingBox()).height).toBeLessThan(44);
+ expect((await laidOutBox(urgent.locator('.journal-urgent-row'))).height).toBeLessThan(44);
  await expect(col.locator('*')).toHaveCount(0);
  await expect(forget).toHaveAttribute('data-home-forget-end','0');
  await expect(page.locator('#homeView [data-journal-done-day]')).toContainText('견적서 보내기'); // 오늘 한 일은 그대로
