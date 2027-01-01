@@ -404,7 +404,7 @@ function mrdFill(id,{m,links,docs,tasks},reuse){
 async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
   // PC 사업 보고 화면(세 칸·두 칸)이 떠 있으면 팝업을 열지 않고 그 칸에서 고른다(team.js reveal). 다른 화면 위·폰은 지금처럼 팝업.
   if(window.KPTUMeetingColumns?.reveal?.(id))return;
-  const epoch=++mrdRequestEpoch;
+  const epoch=++mrdRequestEpoch,view=window.KPTURouter?.current;
   mrdUndock();mrdEditSequence++;mrdEditor=null;delete mrdModalEl()?.kptuBack;
   try{
     mrdInstallModal();
@@ -424,7 +424,7 @@ async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
       mrdShowLoading('');delete m.dataset.mrdWait;mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
       throw e})))return;
     if(now){mrdShowLoading('');delete m.dataset.mrdWait}
-    if(shown&&m.classList.contains('hidden'))return; // 받는 사이 뒤로가기로 닫았다: 늦은 답으로 다시 띄우지 않는다
+    if(shown?m.classList.contains('hidden'):window.KPTURouter?.current!==view)return; // 받는 사이 뒤로가기로 닫았거나 다른 화면으로 갔다: 늦은 답으로 띄우지 않는다
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));

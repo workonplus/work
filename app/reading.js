@@ -875,7 +875,7 @@ window.KPTURouter?.pick?.on?.('reading', ({read = null} = {}) => {
   if (!split() || !state.loaded || !read || read === state.open || !rowOf(read)) return true;
   void openItem(read, {auto: true});
   return true;
-});
+}, {inPane: split});
 
 // ---------- 동작 ----------
 async function startFetch(row) {
