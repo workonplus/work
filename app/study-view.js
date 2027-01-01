@@ -7,6 +7,8 @@ import {createBackLayer} from './select-mode.js';
 import {cleanState, isDay} from './study-model.mjs';
 import {stateBox, askStudy} from './study-data.js';
 import {el} from './study/dom.js';
+import {marksReady, marksFailed, bindRead, revealRead, topicOfId} from './study/marks.js';
+import {GONE_LINE} from './memo-model.mjs';
 
 const VIEW = 'study', TABS = Object.freeze([['history', '한국사'], ['ncs', 'NCS'], ['plant', '식물보호'], ['speak', '영어 말하기']]);
 const examOnly = v => ({exam: isDay(v?.exam) ? v.exam : ''});
@@ -41,17 +43,30 @@ export function mountStudy(root, rt = window.KPTURuntime) {
     tab = name; drawTabs(); const fresh = !parts[name];
     if (fresh) body.innerHTML = waitHtml({rows: 6, h: 36});
     try {
-      const p = await part(name); if (my !== seq) return;
+      // 읽는 글의 형광펜·밑줄·댓글(study/marks.js): 글을 그리기 전에 받는다. 못 읽었으면 들어올 때마다 다시 읽고, 그래도 못 읽으면 한 줄로 알린다(표시가 지워진 것처럼 보이지 않게).
+      const [p] = await Promise.all([part(name), name === 'speak' ? null : marksReady()]); if (my !== seq) return;
+      if (name !== 'speak') { bindRead(body); if (marksFailed() && !running) smallNotice('형광펜·밑줄·댓글을 불러오지 못했어요 · 남긴 것은 그대로 있고, 공부를 다시 열면 다시 읽어요', {error: true, record: false}); }
       if (!fresh && !running) await p.box.load().catch(() => {}); if (my !== seq) return;
       body.replaceChildren(p.host); if (!running) p.screen.home();
     } catch { if (my !== seq) return; body.innerHTML = failHtml({retry: 'data-st-retry'}); body.querySelector('[data-st-retry]').onclick = () => { void open(name); }; }
   }
+  // 다른 화면(댓글·밑줄 모아 보기, 홈 다시 보기)에서 공부 글 하나를 열어 달라고 남긴 부탁: {id 글 번호, highlight 밑줄 번호}. 한 번 꺼내 쓴다.
+  async function asked() {
+    const ask = window.KPTUStudyOpen, name = topicOfId(ask?.id); window.KPTUStudyOpen = null; if (!name) return false;
+    if (running) { onRun(false); rest(); }
+    router()?.setPlace?.(VIEW, placeOf(name)); await open(name); const my = seq;
+    const ok = await parts[name]?.screen.peek?.(ask.id); if (my !== seq) return true;
+    if (!ok) smallNotice(GONE_LINE, {record: false}); else revealRead(body, ask.id, ask.highlight);
+    return true;
+  }
   const placeOf = name => ({st: name === 'history' ? null : name});
-  function enter() {
+  async function enter() {
+    const now = ownerScope(rt), ask = !!window.KPTUStudyOpen;
     // 푸는 중에 메뉴의 [공부]를 다시 누름 = [나가기]와 같다: 하던 과목의 처음 화면(하루치는 멈춘 자리에서 이어 한다). 주소에서 빠진 과목도 되적는다.
     // 모의면 여기 오기 전에 아래 '떠나기 묻기'를 지났다.
-    if (running && scope === ownerScope(rt)) { onRun(false); rest(); router()?.setPlace?.(VIEW, placeOf(tab)); return Promise.resolve(); }
-    const now = ownerScope(rt); if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; tab = ''; scope = now; onRun(false); }
+    if (running && scope === now && !ask) { onRun(false); rest(); router()?.setPlace?.(VIEW, placeOf(tab)); return; }
+    if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; tab = ''; scope = now; onRun(false); }
+    if (ask && await asked()) return;
     const st = router()?.place?.(VIEW)?.st; return open(PARTS[st] ? st : 'history');
   }
   // 화면을 떠나면 마이크·말소리·시계를 바로 멈추고 못 보낸 진도를 보낸다.
@@ -70,3 +85,4 @@ const box = document.querySelector('#studyView [data-life-study]');
 const mounted = box ? mountStudy(box) : null;
 window.__KPTU_STUDY_READY__ = mounted?.ready;
 export const enterStudy = () => mounted?.enter();
+window.KPTUStudy = {open: (id, opts) => { window.KPTUStudyOpen = {id, ...(opts || {})}; return mounted?.enter(); }};

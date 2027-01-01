@@ -89,3 +89,25 @@ export function speechTimes(levels, total) {
 }
 export const wordCount = t => (String(t).match(/[A-Za-z0-9'’]+/g) || []).length;
 export const sec = n => (n == null ? '-' : `${(+n).toFixed(1).replace(/\.0$/, '')}초`);
+
+// ---------- 공부 글의 형광펜·밑줄·댓글(설계 2-4절) ----------
+// 글마다 안정된 이름(과목 + 갈래·번호·부분: 'lesson-3' 이야기 · 'note-2' 요약 노트 · 'q12' 문제 · 'q12.why' 그 해설 · 'set-s01' 묶음 지문 · 'tips' 외울 문장)을 밑줄·메모 표의 번호 칸(uuid)에 맞는 모양으로 바꾼다.
+// 글이 조금 바뀌어도 이름은 그대로라 칠한 자리는 고른 글과 앞뒤 글로 다시 찾는다(text-highlights-model locate). 앞 여덟 글자는 과목, 나머지는 이름에서 셈한 값이다.
+export const MARK_TOPICS = Object.freeze(['history', 'ncs', 'plant']);
+const HEAD = '57d00000'.slice(0, 7);
+function mix(text, seed) { // 32비트 섞기(cyrb 꼴). 글자 코드만 쓴다.
+  let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return [a >>> 0, b >>> 0].map(n => n.toString(16).padStart(8, '0')).join('');
+}
+/** 과목과 글 이름 → 번호(uuid 모양). 모르는 과목이나 빈 이름은 ''. */
+export function studyId(topic, name) {
+  const t = MARK_TOPICS.indexOf(topic) + 1, text = String(name || ''); if (!t || !text) return '';
+  const h = mix(text, 1) + mix(text, 2);
+  return `${HEAD}${t.toString(16)}-${h.slice(0, 4)}-4${h.slice(4, 7)}-8${h.slice(7, 10)}-${h.slice(10, 22)}`;
+}
+/** 번호 → 과목(공부 글 번호가 아니면 ''). */
+export const studyTopicOf = id => { const m = /^57d0000([1-9a-f])-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.exec(String(id || '')); return (m && MARK_TOPICS[parseInt(m[1], 16) - 1]) || ''; };
+/** 문항 글의 이름: 문제 칸은 문항 이름 그대로, 해설 칸은 '.why'. */
+export const whyName = id => `${id}.why`;

@@ -4,6 +4,7 @@ import {el, button, bar} from './dom.js';
 import {makeQuiz} from './quiz.js';
 import {ITEMS, KINDS, TIPS, TWINS} from './plant-items.mjs';
 import {mark, due, least, shuffle} from '../study-model.mjs';
+import {nameOfId} from './marks.js';
 
 const Q = new Map(ITEMS.map(x => [`q${x[0]}`, x])), COUNT = 10, TRAPS = ITEMS.filter(x => x[4]).map(x => `q${x[0]}`);
 const ASK = '이 병의 병원체는?', name = id => Q.get(id)[1];
@@ -12,7 +13,7 @@ const spec = id => { const [, t, kind, why] = Q.get(id); return {body: [el('p', 
 const tips = rows => el('dl', {class: 'st-kv is-year is-tips'}, rows.map(([k, line, list]) => el('div', {}, el('dt', {textContent: k}), el('dd', {}, el('b', {textContent: line}), el('span', {class: 'st-dim is-block', textContent: list})))));
 
 export function mountPlant(host, {box, today, askStudy, onRun}) {
-  const quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec}), {show, begin, stop, quit, head, drill, day} = quiz;
+  const quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'plant'}), {show, begin, stop, quit, head, drill, day, read} = quiz;
   const wait = () => due(box.value, day()).filter(id => Q.has(id));
   /** 오늘 복습할 것 먼저, 모자라면 덜 푼 것으로 채운다. */
   const pick = () => shuffle([...new Set([...wait(), ...least(box.value, ITEMS.map(x => x[0])).map(n => `q${n}`)])].slice(0, COUNT));
@@ -26,7 +27,8 @@ export function mountPlant(host, {box, today, askStudy, onRun}) {
         el('div', {class: 'st-foot'}, miss.length > 0 && button('헷갈린 것만 다시', 'secondary', () => cards(shuffle(miss)), {'data-st-again': ''}), button('처음으로', 'primary', quit, {'data-st-next': ''})));
       const id = ids[n], [, t, kind, why] = Q.get(id), top = head(`카드 ${n + 1}/${ids.length}`, n / ids.length);
       const say = ok => { const now = day(); box.change(v => mark(v, id, ok, now)); if (!ok) miss.push(id); n++; face(); };
-      const flip = () => { show(top, el('div', {class: 'st-flip is-back', role: 'status'}, el('span', {class: 'st-dim', textContent: t}), el('b', {class: 'st-face', textContent: kind}), el('p', {textContent: why})),
+      const flip = () => { const back = read.box(read.whyName(id), `병원체 · ${t}`, [el('span', {class: 'st-dim', textContent: t}), el('b', {class: 'st-face', textContent: kind}), el('p', {textContent: why})], {cls: 'st-flip is-back'}); back.setAttribute('role', 'status');
+        show(top, back,
         el('div', {class: 'st-foot'}, button('헷갈렸어요', 'secondary', () => say(false), {'data-st-no': ''}), button('알고 있었어요', 'primary', () => say(true), {'data-st-next': ''}))); host.querySelector('[data-st-next]').focus({preventScroll: true}); };
       show(top, el('button', {type: 'button', class: 'st-flip', onclick: flip, 'data-st-flip': ''}, el('span', {class: 'st-dim', textContent: ASK}), el('b', {class: 'st-face', textContent: t}), el('span', {class: 'st-dim', textContent: '먼저 말해 보고 눌러서 뒤집기'})));
     };
@@ -39,8 +41,14 @@ export function mountPlant(host, {box, today, askStudy, onRun}) {
     show(el('div', {class: 'st-card'}, el('p', {}, el('b', {textContent: '병 이름 보고 병원체 맞히기'}), el('span', {class: 'st-dim is-block', textContent: back ? `오늘 복습할 것 ${back}개부터 나와요.` : '틀린 것은 내일, 맞힌 것은 며칠 뒤에 다시 나와요.'})),
       el('div', {class: 'st-row'}, button(`퀴즈 ${COUNT}문제`, 'primary', () => drill('퀴즈', pick()), {'data-st-go': ''}), button(`카드 ${COUNT}장`, 'secondary', () => cards(pick()), {'data-st-cards': ''}), button(`함정만 ${TRAPS.length}문제`, 'secondary', () => drill('함정', shuffle(TRAPS)), {'data-st-traps': ''})),
       bar(know / ITEMS.length), el('span', {class: 'st-dim', textContent: `${ITEMS.length}개 가운데 ${know}개를 알아요.`})),
-      el('h4', {textContent: '외울 문장'}), tips(TIPS), el('h4', {textContent: '이름은 같은데 병원체가 다른 것'}), tips(TWINS),
+      el('h4', {textContent: '외울 문장'}), read.box('tips', '외울 문장', tips(TIPS)), el('h4', {textContent: '이름은 같은데 병원체가 다른 것'}), read.box('twins', '이름은 같은데 병원체가 다른 것', tips(TWINS)),
       el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요. 교재와 다르면 교재를 따르세요.'}));
   }
-  return {home, stop, leaveText: quiz.leaveText};
+  // 댓글·밑줄 모아 보기에서 그 글 열기: 외울 문장은 처음 화면에 있고, 문항은 답·까닭과 함께 다시 본다.
+  function peek(id) {
+    const name = nameOfId('plant', id, ['tips', 'twins', ...[...Q.keys()].flatMap(x => [x, read.whyName(x)])]); if (!name) return false;
+    if (name === 'tips' || name === 'twins') home(); else quiz.look(name.replace(/\.why$/, ''));
+    return true;
+  }
+  return {home, stop, peek, leaveText: quiz.leaveText};
 }

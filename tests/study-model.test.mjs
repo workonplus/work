@@ -62,3 +62,22 @@ test('AI 답이 실패하면 던지지 않고 한 줄로 돌려준다', async ()
   assert.deepEqual(await askStudy({}, {rt: {}, call: async () => ({ok: false, code: 'daily_limit'})}), {ok: false, message: '오늘 AI를 쓸 수 있는 횟수를 다 썼어요'});
   assert.equal((await askStudy({}, {rt: {}, call: async () => { throw new Error('x'); }})).ok, false);
 });
+
+test('공부 글 번호: 이름마다 다르고 늘 같으며 과목을 되읽을 수 있다(밑줄·메모 표의 번호 칸 모양)', async () => {
+  const {cleanSource} = await import('../app/text-highlights-model.mjs'), {isMemoTarget} = await import('../app/memo-model.mjs');
+  const {RELICS} = await import('../app/study/history-stories.mjs'), {ITEMS} = await import('../app/study/plant-items.mjs'), ncs = await import('../app/study/ncs-items.mjs');
+  const items = {history: [...QUESTIONS.map(q => `q${q[0]}`), ...LESSONS.flatMap((c, i) => c.k.map((_, j) => `k${i}-${j}`)), ...Object.keys(RELICS).map(x => `p${x}`)],
+    ncs: [...ncs.QUESTIONS.map(q => `q${q[0]}`), ...M.NCS_SETS.flatMap(x => [`set-${x.id}`, ...x.q])], plant: ITEMS.map(x => `q${x[0]}`)};
+  const names = {history: [...LESSONS.map((_, i) => `lesson-${i + 1}`), ...NOTES.map((_, i) => `note-${i + 1}`)], ncs: ncs.LESSONS.map((_, i) => `lesson-${i + 1}`), plant: ['tips', 'twins']};
+  const seen = new Set(); let count = 0;
+  for (const topic of M.MARK_TOPICS) for (const name of [...names[topic], ...items[topic].flatMap(x => [x, M.whyName(x)])]) {
+    const id = M.studyId(topic, name); count++; seen.add(id);
+    assert.equal(M.studyTopicOf(id), topic, name); assert.equal(M.studyId(topic, name), id);
+    assert.ok(cleanSource({type: 'study', id}), name); assert.ok(isMemoTarget('study', id), name);
+  }
+  assert.equal(seen.size, count, '겹치는 번호 없음'); assert.ok(count > 900);
+  // 값이 바뀌면 이미 남긴 밑줄·댓글이 제 글을 잃는다: 셈을 고치지 않는다.
+  assert.equal(M.studyId('history', 'lesson-3'), '57d00001-3799-490c-8e04-a35e39835284');
+  assert.equal(M.studyId('speaking', 'x'), ''); assert.equal(M.studyId('plant', ''), '');
+  for (const id of ['', 'x', '57d00000-3799-490c-8e04-a35e39835284', '57d00009-3799-490c-8e04-a35e39835284', 'e5000000-0000-4000-8000-000000000001']) assert.equal(M.studyTopicOf(id), '', id);
+});
