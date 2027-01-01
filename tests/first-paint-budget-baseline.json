@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 116,
-  "kb": 1357,
+  "files": 117,
+  "kb": 1375,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -62,6 +62,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "native-auth-bridge.js",
@@ -122,8 +123,8 @@
   ]
  },
  "home": {
-  "files": 260,
-  "kb": 3089,
+  "files": 261,
+  "kb": 3109,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -258,6 +259,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -388,8 +390,8 @@
   ]
  },
  "basket": {
-  "files": 246,
-  "kb": 2929,
+  "files": 247,
+  "kb": 2947,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -527,6 +529,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -640,8 +643,8 @@
   ]
  },
  "calendar": {
-  "files": 200,
-  "kb": 2271,
+  "files": 201,
+  "kb": 2289,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -755,6 +758,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "native-auth-bridge.js",
@@ -846,8 +850,8 @@
   ]
  },
  "tasks": {
-  "files": 194,
-  "kb": 2262,
+  "files": 195,
+  "kb": 2281,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -950,6 +954,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -1046,8 +1051,8 @@
   ]
  },
  "library": {
-  "files": 237,
-  "kb": 2741,
+  "files": 238,
+  "kb": 2760,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1195,6 +1200,7 @@
    "menu-sub-tabs.js",
    "menu-words.mjs",
    "mind-remind.js",
+   "mobile-modal-history.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",

@@ -273,7 +273,7 @@ function rowEl(e) {
   if (state.open === row.id) r.classList.add('is-open');
   if (l.unread) r.classList.add('is-unread');
   const dot = el('span', 'rd-dot'); dot.setAttribute('aria-hidden', 'true');
-  const title = el('span', 'rd-nm', l.title);
+  const title = el('span', 'rd-nm kptu-clamp', l.title); // 두 줄 말줄임은 공용(base-ui.css) — 한 줄·두 줄은 reading.css가 칸에 따라 정한다
   const meta = el('span', 'rd-meta', [l.site, l.day].filter(Boolean).join(' · '));
   r.append(dot, title, meta);
   // PCM5(2026-12-09 사용자 결정 대안 ①, C11): 줄 ⋯는 판정 한 곳(rowDotsShown)이 그릴 때만 — 넓은 화면은 ⋯ 없이 줄 우클릭·Shift+F10(rowContext)
