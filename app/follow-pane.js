@@ -11,6 +11,7 @@
 // 크기 변화로 깨어나면 '화면에 그려져 있고 위쪽 위치가 지난번과 달라진 칸'만 최대 높이를 다시 쓴다(같은 값이면 안 씀, 한 프레임에 한 번,
 // 스크롤·초점은 건드리지 않음). 칸이 화면에서 빠지면 그 칸 몫의 보기를 멈춘다. body 전체는 보지 않는다(앞 판은 body를 봐서
 // 앱 어디서든 크기가 바뀔 때마다 모든 칸을 다시 재며 숨은 화면 칸까지 건드렸다).
+import {safeBottom} from './anchored-popup.js';
 const GAP = 12;
 // S51-13 TODO-폴드목록상세: 폴드 펼침(600~760px, 폰 틀)에서도 붙일 칸은 narrow로 부른다. 그 폭은 아래에 입력칸·전환 줄·하단바가
 // 떠 있으므로 그 높이(bottom, px를 돌려주는 함수)만큼 칸 최대 높이를 줄인다. 모양은 desktop-ui.css .kptu-follow-narrow 한 곳.
@@ -43,8 +44,10 @@ export function followMax({ view, top = GAP, rectTop }) {
 }
 // UI-두칸높이(2026-11-26 사용자 결정, S71-60): PC 칸 높이는 고정 숫자로 묶지 않고 창 남은 높이를 다 쓴다 — 최대 높이(--follow-max)를
 // 최소 높이로도 써서(desktop-ui.css) 칸 아래 끝이 늘 창 아래 끝(틈 12px)에 온다. 내용이 짧아도 칸 아래 빈 화면이 남지 않고, 길면 그 칸 안에서만 스크롤.
+// 칸 아래를 가리는 높이: 떠 있는 줄 + 그 줄이 비켜 선 폰 손짓 줄(안전 영역).
+const covered = at => typeof at?.bottom === 'function' ? Math.max(0, Number(at.bottom()) || 0) + safeBottom() : 0;
 function paint(el, at) {
-  const below = typeof at.bottom === 'function' ? Math.max(0, Number(at.bottom()) || 0) : 0;
+  const below = covered(at);
   const top = Math.round(at.top + stickTop());
   const t = `${top}px`;
   if (el.style.getPropertyValue('--follow-top') !== t) el.style.setProperty('--follow-top', t);
@@ -67,7 +70,9 @@ function paint(el, at) {
   // SPL1: 칸 아래 여유(--follow-room = 칸이 붙는 자리까지 남은 거리). 두 칸이 모두 붙은 칸이면 문서 길이를 늘려 주던 긴 목록이 없어,
   // 두 칸 위 내용이 길 때 문서가 칸을 붙는 자리까지 올릴 만큼 내려가지 못했다. 최소 높이가 없는 칸(폴드)은 내용 높이(own)까지만.
   const own = at.bottom ? el.scrollHeight + el.offsetHeight - el.clientHeight : Infinity;
-  const r = `${roomBelow({ view: window.innerHeight - below, top, rectTop, own })}px`;
+  const view = window.innerHeight - below;
+  // 요청 5553번 A-9: 폰 틀에서는 칸이 처음 자리에서 이미 충분히 높으면(roomy) 이 여유를 두지 않는다 — 두면 화면이 머리 줄 높이만큼 두 칸째 더 굴러갔다.
+  const r = `${at.bottom && roomy({ view, top, rectTop: rectTop + window.scrollY }) ? 0 : roomBelow({ view, top, rectTop, own })}px`;
   if (el.style.getPropertyValue('--follow-room') !== r) el.style.setProperty('--follow-room', r);
   return top;
 }
@@ -75,6 +80,18 @@ function paint(el, at) {
  *  (최소 높이 160에 걸려도). own = 늘 꽉 차지는 않는 칸의 내용 높이 — 그보다 여유를 더 주면 내릴수록 문서가 짧아져 화면이 끝없이 떨린다. */
 export function roomBelow({ view, top, rectTop, own = Infinity }) {
   return Math.max(0, Math.min(own, followMax({ view, top, rectTop: top })) - Math.min(own, followMax({ view, top, rectTop })));
+}
+/** 순수 계산(tests/follow-pane-math.test.mjs): 화면을 굴리지 않은 처음 자리(rectTop)에서도 칸이 넉넉히 높은가 — 붙었을 때 높이의 60% 이상. */
+export function roomy({ view, top, rectTop }) {
+  return followMax({ view, top, rectTop }) >= followMax({ view, top, rectTop: top }) * .6;
+}
+// 두 칸이 모두 붙은 화면의 끝 여백 맞춤(follow-tail.js). 폰 틀에서 칸을 처음 붙일 때만 받는다(첫 화면에는 쓰지 않음).
+let tails = null, tailsAsked = false;
+function fitTails() {
+  if (tails) { tails.fitTails(panes, covered, cells); return; }
+  if (tailsAsked || !phoneFrame()) return;
+  tailsAsked = true;
+  import('./follow-tail.js').then(m => { tails = m; fitTails(); }, () => { tailsAsked = false; }); // 못 받으면 앞의 여백 그대로, 다음에 다시
 }
 /** 순수 계산(tests/follow-pane-math.test.mjs): 윗선 맞춤 — 칸을 틀 위끝(boxTop)에서 왼쪽 머리 줄 아래 끝(underBottom)까지 내릴 거리(px, 0 이상). */
 export function underOffset({ underBottom, boxTop }) {
@@ -100,6 +117,7 @@ function refresh() {
     const shown = el.getClientRects().length > 0;
     if (shown && moved({ shown, lastTop: at.lastTop, rectTop: el.getBoundingClientRect().top })) paint(el, at);
   }
+  fitTails();
 }
 function queue() { all = true; schedule(); }
 function schedule() { if (!queued) { queued = true; requestAnimationFrame(refresh); } }
@@ -270,7 +288,7 @@ export function followPane(el, { top = GAP, reset = true, narrow = null, bottom 
   frame(el, at);
   guard(el);
   panes.set(el, at); listen(); watch(el, at); paint(el, at);
-  pairUp(el, at);
+  pairUp(el, at); fitTails();
   const stuck = Math.round(top + stickTop());
   if (reset) {
     el.scrollTop = 0;

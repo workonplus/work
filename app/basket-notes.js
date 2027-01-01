@@ -34,7 +34,7 @@ import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteR
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
 import { spotAtLine, findSpot, showSpot, stickyBottom, viewHeight } from './read-spot.js'; // NRS1 읽던 자리
-import { foldSpot } from './fold-spot.js';
+import { foldRows, foldSpot } from './fold-spot.js';
 import { paintNoteProps, openPropsEditor, closePropsEditor } from './note-props.js'; // NTP 노트 속성(요청 3640번): 속성 줄·폴더 [속성 칸…] 창
 import { noteProps, tableProps, toggleTableCol, patchTableView, compareProp, propColKey, propColId, propColWidth, tableWidths, withTableWidth, formatValue, optionOf, effectiveProps, propAge, seoulToday, nextNumber, numberTaken, FILTER_TYPES, FILTER_TEXT_MAX, DATE_OP_NAMES, cleanFilters, matchFilters, filterLabel, setPropFilters } from './note-props-model.mjs';
 // FOLDER-순서·색 ②(S49-38): 폴더 색·끌기 순서 공용 부품(folder-look-model.mjs 계산, folder-look.js 그림, reorder-drag.js 끌기).
@@ -1683,7 +1683,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 폭이 바뀌면(폴드 접기·펴기) 두 칸 ↔ 한 화면도 다시 정한다(열린 노트는 그대로).
   // 요청 5553번: 읽던 문장도 그대로(fold-spot.js) — 노트는 두 칸에서도 화면이 굴러가 줄바꿈만 바뀌는데, 접고 펼 때마다 자리가 몇 문단씩 밀렸다.
   const readingAt = foldSpot({query:wideList, box:() => null, text:() => readBox(), key:() => (selected && !editing ? selected.id : '')});
-  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); readingAt.restore(); });
+  const rowsAt = foldRows({query:wideList, key:el => el.dataset.nxNote, rows:() => (selected || list.hidden ? [] : [...host.querySelectorAll('[data-note-rows] [data-nx-note]')].filter(el => el.getClientRects().length))});
+  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); readingAt.restore(); rowsAt.restore(); });
   // STAB131: 목록을 읽는 사이 노트를 열거나 닫으면(epoch가 옮겨짐) 그 읽기를 통째로 버려, 열린 노트도 뒤로 간 목록도 옛 글로 남았다.
   // 그사이 열기·닫기만 있었고(shown) 노트가 하나도 바뀌지 않았으면(같은 notes) 읽은 것을 그대로 쓰고, 아니면(고치는 중·저장함) 노트를 닫을 때 다시 읽는다(missedRead).
   let shown = 0, lastRead = 0, missedRead = false;

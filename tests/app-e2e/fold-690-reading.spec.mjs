@@ -211,4 +211,5 @@ test('⑦ 잊지 말기: PC 틀에서 연 두 칸을 폰 틀로 돌려도 왼쪽
   await fingerScroll(page, {x: 150, y: 560, dy: 300}); await settle(page);
   const b = await rolls(page, LEFT, '[data-basket-detail]');
   expect(b.left).toBeGreaterThan(a.left + 150); expect(b.doc).toBe(a.doc);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), '화면 자체는 더 굴러가지 않는다(A-9)').toBeLessThanOrEqual(0);
 });

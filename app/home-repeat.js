@@ -33,7 +33,7 @@ import {createRuns} from './repeat-runs.js'; // HLTH-달리기(요청 4321번): 
 import {createSteps} from './repeat-steps.js'; // HLTH-걷기(요청 4321번): 폰 걸음 가져오기·고치기
 import {isWalk, onHomeLine, stepsValue, dayText} from './repeat-steps-model.mjs';
 import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안: 칩 앞 아이콘
-import {openBottomSheet, sheetWide} from './bottom-sheet.js';
+import {openBottomSheet, sheetWide, askDrop} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify} from './small-notice.js';
@@ -701,10 +701,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const picked = sheet?.pick?.id === t.id ? sheet.pick.day : '';
     return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), monthRead: monthRead(t, month), monthNote: monthRead(t, month) ? '' : older?.fail ? failHtml({retry: 'data-repeat-month-retry', text: '불러오지 못했어요.'}) : waitInlineHtml(), picked, pickHtml: pickHtml(t), noteList: notes && t.shape === 'sets' ? notes.listHtml(dataOf(t), month, today(), t.id, sheet?.noteMore || 0) : '', note: steps.noteHtml(t) + runs.noteHtml(t)});
   }
+  const newDraft = () => ({name: '', preset: '', shape: 'check', cadence: 'daily', perWeek: 3, weekdays: [], fields: {}});
+  const newDirty = () => sheet?.form?.mode === 'new' && !!sheet.form.draft && JSON.stringify(sheet.form.draft) !== JSON.stringify(newDraft());
   function formHtml(form) {
     const t = form.mode === 'edit' ? S.tracks.find(x => x.id === form.id) : null;
     const d = form.draft ||= t ? {name: t.name, shape: t.shape, cadence: t.cadence, perWeek: t.per_week || 3, weekdays: t.weekdays || [], fields: {...(t.fields || {})}}
-      : {name: '', preset: '', shape: 'check', cadence: 'daily', perWeek: 3, weekdays: [], fields: {}};
+      : newDraft();
     const pressed = on => `aria-pressed="${!!on}"`;
     const preset = form.mode === 'new' ? presetOf(d.preset) : null, showShape = form.mode === 'edit' || preset?.custom, cur = shapeOf(d.shape);
     const presetRow = form.mode === 'new' ? `<div class="hrp-form-row" role="group" aria-label="습관 종류"><span class="hrp-form-k">본보기</span><span class="hrp-form-chips">${PRESETS.map(p => `<button type="button" class="ds-chip" data-repeat-preset="${p.id}" ${pressed(d.preset === p.id)}>${esc(p.name)}</button>`).join('')}</span></div>` : '';
@@ -813,15 +815,17 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (sheet) { sheet.form = form; if (detail) { sheet.detail = detail; sheet.pick = null; } paintSheet(); return; }
     const html = '<div data-repeat-sheet-body></div>', label = '습관';
     if (!sheetWide()) {
-      const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
+      const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, dirty: newDirty, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
       sheet = {panel: s.panel, close: () => s.close(), month, form, detail};
     } else {
       const panel = document.createElement('dialog');
       panel.id = 'repeatPanel'; panel.className = 'hrp-panel'; panel.setAttribute('aria-label', label); panel.setAttribute('role', 'dialog'); panel.innerHTML = html; // role: 창 안에서 여는 공용 줄 메뉴(휴지통 우클릭 C15)가 이 창 안에 붙게(row-menu.js)
       sheetHost().append(panel); panel.show();
-      const outside = e => { if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) close(); };
+      const outside = e => { if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) void leave(); };
       const close = () => { flushInputs(panel); document.removeEventListener('pointerdown', outside, true); clearAnchored(panel); panel.remove(); sheet = null; dropDetail({user: true}); if (trigger?.isConnected) trigger.focus({preventScroll: true}); };
-      panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(); } });
+      panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void leave(); } });
+      let asking = false;
+      const leave = async () => { if (asking) return; if (newDirty()) { asking = true; const yes = await askDrop(panel.querySelector('[data-repeat-form-cancel]')); asking = false; if (!yes) return; } if (panel.isConnected) close(); };
       panel.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && panel.contains(b)) onSheetClick(b); });
       document.addEventListener('pointerdown', outside, true);
       sheet = {panel, close, month, form, detail};

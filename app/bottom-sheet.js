@@ -7,7 +7,9 @@
 //   openBottomSheet({id, className, label, html, host, trigger, onClick(button, event), onClose()}) → {panel, close}
 //   onClick: 판 안 단추를 누르면 부른다(닫을지는 부르는 쪽이 close로 정한다).
 //   onClose({by}): 'back'(뒤로가기) · 'esc' · 'close'(그 밖).
+//   dirty(판) → 쓰던 것이 있나: 있으면 닫는 길 모두와 leave()(판의 ✕)가 먼저 묻는다(sheet-written.js). close()는 안 묻는다.
 import {SHEET_WIDE_QUERY} from './screen-width.mjs';
+import {askConfirm} from './small-notice.js';
 const HISTORY_KEY = 'kptuBottomSheet';
 // 판을 쓸지 떠 있는 메뉴를 쓸지(06:23 사용자 결정 "ㅇ"): 1100px 미만(폰·폴드 접음·폴드 펼침) = 판, 이상(PC) = 메뉴.
 // 기준 숫자는 공용 폭 판정 screen-width.mjs 한 곳. 앱 틀의 761px 기준(anchored-popup.js isWide)과 다르다 — 폴드 펼침에서도 판을 쓰라는 결정.
@@ -21,10 +23,11 @@ function barCovered() {
   if (!r?.height) return false;
   return !bar.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
 }
+export const askDrop = anchor => askConfirm(anchor, {text: '쓰던 내용을 저장하지 않고 닫을까요?', ok: '닫기', cancel: '머물기', danger: true});
 export const bottomSheetOpen = () => !!open;
 export function closeBottomSheet(opts) { return open ? open.close(opts) : Promise.resolve(); }
 
-export function openBottomSheet({id = 'bottomSheet', className = '', label = '', html = '', host = document.body, trigger = null, onClick = () => {}, onClose = () => {}} = {}) {
+export function openBottomSheet({id = 'bottomSheet', className = '', label = '', html = '', host = document.body, trigger = null, onClick = () => {}, onClose = () => {}, dirty = null} = {}) {
   // 이미 열린 판이 있으면 그 뒤로가기 칸을 이어 쓴다(닫으며 history.back()을 부르면 새 판의 칸이 지워진다).
   const reuse = !!open && history.state?.[HISTORY_KEY] === open.token;
   if (open) void open.close({focus:false, fromBack:true});
@@ -49,10 +52,29 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
       else finish();
     });
   }
-  function onPop(event) { if (event.state?.[HISTORY_KEY] !== token) void close({fromBack:true, focus:false, by:'back'}); }
+  let asking = false, skip = false;
+  const need = () => !done && !!dirty?.(panel);
+  queueMicrotask(need);
+  async function leave(by = 'close') {
+    if (done || asking) return;
+    if (need()) {
+      asking = true; let yes = false; const at = document.activeElement;
+      try { yes = await askDrop(at !== panel && panel.contains(at) ? at : panel.querySelector('button') || panel); } finally { asking = false; }
+      if (!yes) return;
+    }
+    await close({by});
+  }
+  function onPop(event) {
+    if (event.state?.[HISTORY_KEY] === token) return;
+    if (!need()) { void close({fromBack:true, focus:false, by:'back'}); return; }
+    history.pushState({...event.state, [HISTORY_KEY]:token}, '', location.href); // 묻는 동안 판의 기록 칸
+    queueMicrotask(() => void leave('back'));
+  }
   // Esc(dialog의 cancel) — 다른 겹(열린 창)의 Esc 처리로 번지지 않게 여기서 멈춘다.
-  panel.addEventListener('cancel', event => { event.preventDefault(); void close({by:'esc'}); });
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); void close({by:'esc'}); } });
+  panel.addEventListener('cancel', event => { event.preventDefault(); void leave('esc'); });
+  // 브라우저가 바로 닫은 때(안드로이드 뒤로가기 거듭): 쓰던 것이 있으면 다시 펴고 묻는다.
+  panel.addEventListener('close', () => { if (done) return; if (need()) panel.showModal(); void leave('esc'); });
+  panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); void leave('esc'); } });
   // 아래로 밀기: 짧은 판(안 넘침)은 판 어디서든, 넘치는 판(is-scroll)은 손잡이에서 — 그리고 판 안 스크롤이 맨 위일 때 아래로 당기는 손가락(BS5).
   // 손가락(마우스)으로 아래로 끌면 판이 따라 내려오고, 56px 넘게 내리고 떼면 닫힌다. 덜 내리면 제자리.
   // 끌었으면 그 누름의 click은 단추로 가지 않는다(밀다가 줄이 눌리지 않게).
@@ -65,9 +87,10 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   const dragEnd = (dy, release) => {
     panel.classList.remove('is-dragging'); panel.style.transform = '';
     swallow = true; setTimeout(() => { swallow = false; }, 0);
-    if (release && dy >= SWIPE_CLOSE) void close();
+    if (release && dy >= SWIPE_CLOSE) void leave();
   };
   panel.addEventListener('pointerdown', event => {
+    skip = asking; // 물음을 닫은 바깥 누름이 이어서 판까지 닫지 않게
     if (event.button !== 0 || (event.target === panel && !inBox(event))) return;
     if (panel.classList.contains('is-scroll') && !event.target.closest?.('.bottom-sheet-handle')) return;
     drag = {id:event.pointerId, y:event.clientY, dy:0, moved:false};
@@ -129,7 +152,7 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   panel.addEventListener('click', event => {
     if (swallow) { event.preventDefault(); event.stopPropagation(); swallow = false; return; }
     // 바깥(어두운 바탕) 누르기: dialog 자기 자신이 눌렸고 판 상자 밖이면 닫는다.
-    if (event.target === panel) { if (!inBox(event)) void close(); return; }
+    if (event.target === panel) { if (!inBox(event) && !skip) void leave(); return; }
     const button = event.target.closest('button');
     if (button && panel.contains(button)) onClick(button, event);
   });
@@ -147,7 +170,7 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   panel.showModal();
   syncScroll(); watch?.observe(panel); watch?.observe(panel.querySelector('.bottom-sheet-body'));
   if (trigger) trigger.setAttribute('aria-expanded', 'true');
-  open = {panel, close, token};
+  open = {panel, close, leave, token};
   return open;
 }
 window.addEventListener('kptu:session-changed', () => { void closeBottomSheet({focus:false}); });

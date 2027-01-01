@@ -28,6 +28,7 @@ import {photoElement, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, onStays, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
+import {written} from './sheet-written.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {openPhotoView} from './photo-view.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
@@ -643,7 +644,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       + `<label class="lw-field"><span class="lw-label">이름</span><input type="text" data-ls-name maxlength="200" placeholder="예: 몬스테라" autocomplete="off" enterkeyhint="done"></label>`
       + `<div class="lw-field"${seen ? ' hidden' : ''}><span class="lw-label">장소</span><span class="lw-value lw-chips" role="group" aria-label="장소">${places.map((o, i) => `<button type="button" class="ds-chip" data-ls-place="${i}" aria-pressed="false">${esc(o.name)}</button>`).join('')}<input type="text" data-ls-place-in maxlength="40" placeholder="${places.length ? '직접 입력' : '예: 집 거실'}" aria-label="장소 직접 입력" autocomplete="off" enterkeyhint="done"></span></div>`
       + `<label class="lw-field"${seen ? ' hidden' : ''}><span class="lw-label">들인 날</span><input type="date" data-ls-day value="${today()}" max="${today()}" aria-label="들인 날"></label><p class="lp-when" data-ls-when role="status"></p><p class="lw-form-say" data-ls-say role="status"></p></form>`;
-    const sheet = openBottomSheet({id: 'lifePlantSheet', className: 'lw-sheet', label: '새 식물', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b), onClose: () => { if (F.url) URL.revokeObjectURL(F.url); }});
+    const sheet = openBottomSheet({id: 'lifePlantSheet', className: 'lw-sheet', label: '새 식물', html, trigger, dirty: written(), host: document.querySelector('#appView') || document.body, onClick: b => click(b), onClose: () => { if (F.url) URL.revokeObjectURL(F.url); }});
     const p = sheet.panel, q = s => p.querySelector(s), name = q('[data-ls-name]'), save = q('[data-ls-save]'), placeIn = q('[data-ls-place-in]');
     const ready = () => { save.disabled = F.busy || !name.value.trim(); };
     const press = () => { for (const b of p.querySelectorAll('[data-ls-place]')) b.setAttribute('aria-pressed', String(places[+b.dataset.lsPlace]?.name === F.place)); };
@@ -655,7 +656,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       if (S.tl !== 'missing') void photoTaken(file).then(({day}) => { if (F.file === file) q('[data-ls-when]').textContent = photoDayText(photoDays([{id: 'new', day}], {today: today()}), [day]); });
     };
     function click(b) {
-      if (b.matches('[data-ls-close]')) { void sheet.close(); return; }
+      if (b.matches('[data-ls-close]')) { void sheet.leave(); return; }
       if (b.dataset.lsPhoto) { const input = q(`[data-ls-file="${b.dataset.lsPhoto}"]`); input.value = ''; input.click(); return; }
       if (b.dataset.lsPlace) { const n = places[+b.dataset.lsPlace].name; F.place = F.place === n ? '' : n; placeIn.value = ''; press(); }
     }

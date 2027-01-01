@@ -20,6 +20,7 @@ import {seoulDateKey} from './meeting-time.js';
 import {noteLineTitle} from './note-tree.mjs';
 import {quickAct} from './quick-act.js';
 import {openBottomSheet} from './bottom-sheet.js';
+import {writtenKey} from './sheet-written.js';
 import {dateLabel} from './date-field.js';
 import {mouseOnly} from './input-kind.mjs';
 import {iconSvg} from './tree-icons.js';
@@ -178,7 +179,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
       + `<div class="lo-look-name lc-names" data-lc-names></div><div class="lw lc-lw"><div class="lw-acts lc-acts"><button type="button" class="row-act" data-lc-photo="${mouseOnly() ? 'file' : 'camera'}">＋ 사진</button>${mouseOnly() ? '' : '<button type="button" class="row-act" data-lc-photo="file">＋ 앨범</button>'}<button type="button" class="row-act" data-lc-more-day hidden>그날 사진</button><button type="button" class="row-act" data-lc-outfit>코디 열기</button><button type="button" class="row-act" data-lc-unwear>입음 빼기</button><button type="button" class="row-act lc-del" data-lc-delete>삭제</button></div>`
       + `<details class="lw-more-box" data-lc-swap><summary>옷 바꾸기</summary><div class="lo-slots" data-lo-slots></div></details></div>${inputs}</div>`
       : `<div class="lw-form lc-form">${headHtml(`<b>${esc(label)}</b>`, false)}${day ? rowHtml : pickHtml}<p class="lc-say" data-lc-say role="status"></p>${inputs}</div>`;
-    const sheet = openBottomSheet({id: 'lifeWornSheet', className: 'lw-sheet', label, html, trigger, host: document.querySelector('#appView') || document.body, onClick: (b, e) => tap(b, e), onClose: () => { if (W === w) W = null; for (const one of [...swap]) finishSwap(one); }});
+    const sheet = openBottomSheet({id: 'lifeWornSheet', className: 'lw-sheet', label, html, trigger, dirty: () => !!w.form && writtenKey(w.form.el) !== w.form.start, host: document.querySelector('#appView') || document.body, onClick: (b, e) => tap(b, e), onClose: () => { if (W === w) W = null; for (const one of [...swap]) finishSwap(one); }});
     w.sheet = sheet; W = w; const p = sheet.panel; if (first) { kit.spread(p, '[data-lc-wide="draw"]', showFull); kit.spread(p, '[data-lc-wide="photo"]', b => void showPhoto(b)); }
     for (const input of p.querySelectorAll('[data-lc-file]')) input.addEventListener('change', () => { if (input.files?.length) void add(input.files, {day, trigger}); });
     p.addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) e.preventDefault(); });
@@ -268,7 +269,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     el.innerHTML = `<span class="lw-pic">${iconSvg('camera')}</span><input type="text" data-lc-name maxlength="200" value="${esc(newName(g, slot))}" aria-label="새 옷 이름" autocomplete="off" enterkeyhint="done"><select data-lc-kind aria-label="종류">${kinds.map((k, i) => `<option value="${i}"${k === kind ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`
       + `<span data-lc-color-at></span><button type="submit" class="row-act">더하기</button><button type="button" class="icon-btn" data-lc-form-close aria-label="새 옷 닫기">✕</button><p class="lw-form-say" role="status"></p>`;
     const color = colorField({names: colorNames, value: g?.color || ''}); el.querySelector('[data-lc-color-at]').replaceWith(color.line); el.querySelector('.lw-form-say').before(color.list); color.input.placeholder = '색';
-    const form = W.form = {slot, el}; void cut(note, g).then(got => { if (got) { form.file = got.file; const img = document.createElement('img'); img.alt = '사진 속 그 옷'; img.src = got.url; el.querySelector('.lw-pic').replaceChildren(img); } });
+    const form = W.form = {slot, el, start: writtenKey(el)}; void cut(note, g).then(got => { if (got) { form.file = got.file; const img = document.createElement('img'); img.alt = '사진 속 그 옷'; img.src = got.url; el.querySelector('.lw-pic').replaceChildren(img); } });
     el.addEventListener('submit', async e => {
       e.preventDefault(); const name = el.querySelector('[data-lc-name]').value.replace(/\s+/g, ' ').trim(), ok = el.querySelector('[type="submit"]'), out = el.querySelector('[role="status"]'); if (!name || ok.disabled) return;
       ok.disabled = true; out.textContent = '';
@@ -281,7 +282,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
   }
   function tap(b, e) {
     const w = W, d = b.dataset, note = w && noteOf(w.id); if (!w) return;
-    if ('lcClose' in d) { void w.sheet.close(); return; }
+    if ('lcClose' in d) { void w.sheet.leave(); return; }
     if (d.lcPhoto) { const input = w.sheet.panel.querySelector(`[data-lc-file="${d.lcPhoto}"]`); input.value = ''; input.click(); return; }
     if (!note) return;
     if ('lcMoreDay' in d) { const day = w.day; void w.sheet.close({focus: false}).then(() => openDay(day, null, null, {pick: true})); return; }

@@ -90,7 +90,7 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
     + `<form class="lw-form pp-form" data-pp-form hidden><label class="lw-field"><span class="lw-label">이름</span><input type="text" data-pp-name maxlength="200" placeholder="예: 몬스테라" autocomplete="off" enterkeyhint="done"></label>`
     + `<div class="pp-form-row"><span class="ds-seg" role="group" aria-label="구분">${groups}</span><button type="submit" class="primary" data-pp-make disabled>넣기</button></div></form>`
     + `<div class="pp-list" data-pp-list>${waitHtml({rows: 4, h: 56})}</div>`;
-  const sheet = openBottomSheet({id: 'photoPlantSheet', className: 'lw-sheet', label: '식물에 넣기', html, trigger, host: document.querySelector('#appView') || document.body, onClick: click, onClose});
+  const sheet = openBottomSheet({id: 'photoPlantSheet', className: 'lw-sheet', label: '식물에 넣기', html, trigger, dirty: () => !q('[data-pp-form]').hidden && !!name.value.trim() && name.value.trim() !== find.value.trim(), host: document.querySelector('#appView') || document.body, onClick: click, onClose});
   const q = s => sheet.panel.querySelector(s), list = q('[data-pp-list]'), find = q('[data-pp-find]'), name = q('[data-pp-name]'), make = q('[data-pp-make]');
   const go = job => {
     const shut = sheet.close(), run = () => void put({items, rt, fileOf, copiesOf, done, leave, share, ...job});
@@ -98,7 +98,7 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
   };
   const ready = () => { make.disabled = P.seen === null || !name.value.trim(); };
   function click(b) {
-    if (b.matches('[data-pp-close]')) void sheet.close();
+    if (b.matches('[data-pp-close]')) void sheet.leave();
     else if (b.matches('[data-pp-retry]')) void load();
     else if (b.matches('[data-pp-new]')) {
       const on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(on)); q('[data-pp-form]').hidden = !on;
