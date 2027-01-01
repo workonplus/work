@@ -217,6 +217,7 @@ export function writeFiles(r) {
 }
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);
+  if (r?.kind === 'marks') return ''; // 형광펜·댓글 줄에는 글자 수가 없다(기록 함수가 빈 값을 상한 숫자로 적는다)
   // 글자 수가 없는 줄(통화·가족 줄 — 사람 칸·상태만 고침)은 빈칸(null을 0자로 보이지 않게).
   const num = v => v == null ? NaN : Number(v);
   const b = num(r?.chars_before), a = num(r?.chars_after);

@@ -140,6 +140,17 @@ test('mcp marks db: read, one batch all or nothing, own workspace only, user com
    assert.equal((await one('select a_ref from public.app_record_ties')).a_ref,h2.find(x=>x.quote==='뿌리를').id);
   });
 
+  await t.test('undo keeps a mark the user has since commented on or linked',async()=>{
+   await empty();const early=await memo('칠하기 전 댓글','잎을 본다'),paint={do:'highlight',quote:'잎을 본다.',color:'green'};
+   const made=async()=>{const r=(await edit([{do:'reply',comment_id:early,text:'같은 번에 단 답'},paint])).result;return {log:(await one("select id from public.app_mcp_write_log where action='edit' order by called_at desc limit 1")).id,id:r.added[1].mark_id};};
+   const a=await made();await undo(a.log);let [h,m]=await state();assert.deepEqual([h.length,m.map(x=>x.id)],[0,[early]]); // 전부터 있던 댓글·같은 번에 단 답은 막지 않는다
+   const hold=async id=>{const was=await state();await refuse(undo(id),'CHANGED');assert.deepEqual(await state(),was);};
+   const b=await made();await as('authenticated',normal(),"insert into public.app_memos(workspace_id,target_type,target_id,body,quote) values($1,'note',$2,'뒤에 단 사용자 댓글','잎을')",[WS_A,NOTE]);await hold(b.log);
+   await pool.query("delete from public.app_memos where body='뒤에 단 사용자 댓글'");
+   for(const side of ['a','b']){await pool.query(`insert into public.app_record_ties(workspace_id,a_type,a_ref,b_type,b_ref) values($1,${side==='a'?"'highlight',$2,'note',$3":"'note',$3,'highlight',$2"})`,[WS_A,b.id,OTHER]);await hold(b.log);await pool.query('delete from public.app_record_ties');}
+   await undo(b.log);[h,m]=await state();assert.deepEqual([h.length,m.map(x=>x.id)],[0,[early]]);
+  });
+
   await t.test('all or nothing: one wrong thing and nothing is written, with its number',async()=>{
    await empty();const a=await mark('물을 준다.'),free=await mark('잎을 본다.'),old=await mark('뿌리를',{kind:null,color:null}),oldMemo=await mark('뿌리',{kind:null,color:null,memo:'옛 댓글'}),user=await memo('사용자 글','물을 준다'),fine={do:'comment',text:'좋은 댓글'};
    const other=await mark('물을',{note:OTHER}),theirs=await mark('물을',{ws:WS_B,note:THEIRS}),theirMemo=await memo('남의 글',null,{ws:WS_B,note:THEIRS}),otherMemo=await memo('AI 글',null,{note:OTHER,kind:'ai'}),theirAi=await memo('남의 AI 글',null,{ws:WS_B,note:THEIRS,kind:'ai'});
