@@ -63,6 +63,9 @@ export const memoFeature = memo => MEMO_OPEN[memo?.target_type]?.feature || '';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isMemoTarget = (type, id) => MEMO_TYPES.includes(type) && typeof id === 'string' && UUID.test(id);
 export const memoKey = (type, id) => `${type}:${id}`;
+// AI 연결이 단 댓글(요청 5575번): 표의 있는 칸 kind에 'ai'(넣을 때만 정해지고 고칠 수 없는 칸). 화면은 이 짧은 글자 하나로만 가린다.
+export const AI_MEMO = 'AI';
+export const isAiMemo = memo => memo?.kind === 'ai';
 export const memoSource = memo => MEMO_TARGETS[memo?.target_type]?.label || '기록';
 export const memoGroup = memo => MEMO_TARGETS[memo?.target_type]?.group || '';
 

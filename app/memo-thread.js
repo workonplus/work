@@ -11,7 +11,7 @@
 //    (HLJ1, text-highlights.js) — 이 칸은 글 전체 메모와 본문에서 못 찾은 메모만 받는다(memo-reveal.js 두 갈래).
 // 모아 보기 줄(memoRowHtml)은 memo-lines.js(MML1 — 밑줄 목록 줄과 같은 공용 줄 부품·⋯ 메뉴). 여기는 칩 줄(memoChipsHtml)만.
 import {partStyles} from './part-styles.js';
-import {MEMO_LIMITS, memoDraft, memosOf} from './memo-model.mjs';
+import {MEMO_LIMITS, memoDraft, memosOf, isAiMemo, AI_MEMO} from './memo-model.mjs';
 import {saveAsking, lostText} from './save-guard.mjs';
 import {memosNow, memoState, loadMemos, onMemos, leaveMemo, editMemo} from './memo-store.js';
 import {takeMemoReveal, onMemoReveal} from './memo-reveal.js';
@@ -49,7 +49,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     const flash = m.id === flashId && Date.now() < flashUntil ? ' memo-th-flash' : '';
     // MTL1: 꼬리(날짜 · 폰 ⋯)는 글 단락 안 맨 끝 — 오른쪽으로 띄워(memo-thread.css .memo-th-tail) 마지막 줄 끝에 붙고, 자리가 없으면 그 아래 오른쪽.
     const more = dots ? `<button type="button" class="icon-btn memo-th-more" data-cm-more="${esc(m.id)}" aria-label="댓글 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
-    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail"><time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
+    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail">${isAiMemo(m) ? `<b class="memo-ai" title="AI가 쓴 댓글">${AI_MEMO}</b>` : ''}<time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
   }
   const tiesText = m => { const n = memoTies(m); return n ? `연결 ${n}` : ''; };
   // 연결 수는 뒤에 온다: 줄을 다시 그리지 않고 그 글자만(쓰던 글·초점 그대로).

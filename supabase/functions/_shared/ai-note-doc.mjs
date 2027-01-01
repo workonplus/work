@@ -489,5 +489,7 @@ export function editedLetters(note, body, opts) {
   const items = base.map((node) => (lettersOf(node).trim() ? { node, lines: lettersOf(node).split('\n'), vis: [node] } : { node, blank: true }));
   return orLetters(() => merge(base, items, new Map(), body, opts));
 }
+/** 서식 문서 없이 마크다운으로 읽히는 글의 노드들(형광펜 자리 셈 note-marks.mjs). 너무 길면 RichError. */
+export const markdownNodes = (text) => parse(split(text).join('\n'));
 /** 새 글(업데이트·조직 기록): 마크다운 표시가 있을 때만 서식으로. */
 export const madeIfMarked = (body, opts) => (looksLikeMarkdown(body) ? made(body, opts) : null);

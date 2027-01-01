@@ -24,6 +24,7 @@ export function undoAsk(row, who = 'Claude') {
   if (isLifeRow(row)) return {text: `${who}가 올린 ${row.kind === 'habit' ? '식사' : '식물'} 기록을 되돌릴까요?`, note: '올린 기록과 사진이 앱에서 빠져요. 전부터 있던 기록·사진은 그대로예요.', ok: '되돌리기'};
   if (row?.kind === 'meal') return row.action === 'trash' ? {text: `${who}가 삭제한 식사 기록을 되살릴까요?`, note: '휴지통에서 그 날짜로 돌아와요.', ok: '되살리기'}
     : {text: `${who}가 수정한 식사 기록을 되돌릴까요?`, note: '수정 전 끼니와 음식으로 돌아가요.', ok: '되돌리기'};
+  if (row?.kind === 'marks') return {text: `${who}가 수정한 형광펜·댓글을 되돌릴까요?`, note: '그때 한 번에 한 일이 모두 되돌아가요. 새로 단 댓글은 삭제돼요.', ok: '되돌리기'};
   if (isAttachRow(row)) return {text: `${who}가 붙인 파일을 뺄까요?`, note: '노트에서 떼고 파일은 Drive 휴지통으로 가요(30일 안에 되살릴 수 있어요).', ok: '되돌리기'};
   if (row?.kind === 'ledger') return {text: `${who}가 한 이 원장 일을 되돌릴까요?`, note: '원장은 삭제하지 않아요. 더한 기록은 거둠으로, 대체는 옛 기록을 다시 살려요.', ok: '되돌리기'};
   return {text: `${who}가 한 이 일을 되돌릴까요?`, note: '새로 쓴 노트·잊지 말기는 휴지통으로, 수정한 글은 수정 전으로 돌아가요.', ok: '되돌리기'};

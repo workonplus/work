@@ -166,6 +166,7 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.deepEqual([M.writeLabel({kind: 'outfit', action: 'attach'}), M.isExtRow({kind: 'outfit', action: 'attach'})], ['입은 옷 사진 올림', true]);
   assert.equal(M.isExtRow({kind: 'habit', action: 'attach'}), true);
   assert.equal(M.isExtRow({kind: 'habit', action: 'set'}), false);
+  assert.deepEqual([M.writeLabel({kind: 'marks', action: 'edit'}), M.isExtRow({kind: 'marks', action: 'edit'}), M.writeChars({kind: 'marks', action: 'edit'})], ['형광펜·댓글 수정', true, '']); // 21절
   // AI 연결이 고치거나 지운 식사(18절)는 종류가 meal이라 봇의 습관 고침(habit·edit)과 섞이지 않는다.
   assert.deepEqual(['edit', 'trash'].map(action => [M.writeLabel({kind: 'meal', action}), M.isExtRow({kind: 'meal', action}), M.writeChars({kind: 'meal', action})]), [['식사 기록 수정', true, ''], ['식사 기록 휴지통으로', true, '']]);
   assert.equal(M.isExtRow({kind: 'habit', action: 'edit'}), false);
