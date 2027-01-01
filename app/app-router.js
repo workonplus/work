@@ -16,7 +16,8 @@
   // UPDATE-기록숨김(2026-11-28 사용자 결정 "업데이트 기록 별도로 불필요. 업데이트 소식이면 족함. 일단 숨겨놔요"): 운영자 '업데이트 기록' 화면 입구를 뺐다.
   //   옛 ?view=updates·go('updates')는 홈을 연다. 화면 코드(release-notes-ui.js)·서버·기록 파일·자동 보내기는 그대로다.
   //   다시 켤 때: 아래와 view-loader.js VIEW_ALIAS의 updates:'home'을 지우고 topbar-actions.js의 UPDATES_LOG_ENTRY를 true로.
-  const VIEW_ALIAS={updates:'home',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
+  // 생활 [준비] 칸은 없앴다(2027-01-01 사용자 결정). 옛 ?view=goals·go('goals')는 [생활]의 첫 칸(습관)을 연다(?goal=은 아래 옛 자리 칸).
+  const VIEW_ALIAS={updates:'home',goals:'habits',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
   // V93-FT1(2026-12-09 사용자 결정 "자료요약 탭은 파일 메뉴 안에서 삭제"): 옛 [브리핑 룸]·[자료 요약] 주소(?view=brief)는 [파일] 화면을 연다(SUMMARY-자료요약노트 ③에서는 노트 '자료 요약' 폴더였다).
   //   노트의 '자료 요약' 폴더는 노트 화면 폴더 목록에 그대로 있다.
   const ALIAS_SUB={pages:'note'};
@@ -52,9 +53,9 @@
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
   // with place(view) when it is entered. A step to another screen or side drops them (each screen starts fresh), a reload keeps them.
   // Nothing is stored anywhere else (no device storage, no new server state).
-  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],study:['st'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
-  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침).
-  const RETIRED_PLACE_KEYS=['mode'];
+  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],study:['st'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
+  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침), goal = 없앤 [준비] 칸.
+  const RETIRED_PLACE_KEYS=['mode','goal'];
   const PLACE_KEYS=[...new Set([...Object.values(PLACE_PARAMS).flat(),...RETIRED_PLACE_KEYS])];
   const PLACE_VALUE=/^[A-Za-z0-9_.:-]{1,80}$/;
   const subName=(view,sub)=>SUB_PARAMS[view]?.values.includes(sub)?sub:null;

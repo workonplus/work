@@ -86,7 +86,6 @@ const NEWS = [
   ['옷장', go('wardrobe'), '#wardrobeView [data-lw-new]', '+ 새 옷'],
   ['식물', go('plants'), '#plantsView [data-lw-new]', '+ 새 식물'],
   ['경조사', go('occasions'), '#occasionsView [data-occ="add"]', '+ 새 경조사'],
-  ['준비', go('goals'), '#goalsView [data-gl-new]', '+ 새 목표'],
 ];
 for (const size of SIZES) test(`③④ 만드는 단추는 모든 화면에서 같은 모양·자리 (${size[0]})`, async ({page}) => {
   await start(page, size);
