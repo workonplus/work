@@ -318,3 +318,14 @@ test('moveUploadStars: 지우고 새 날짜로 넣고, 끝내 못 넣으면 옛 
   assert.equal(await m.moveUploadStars(['a', 'b'], day, server(2)), false); assert.deepEqual(log.splice(0), ['x', day, day, old]);
   assert.equal(await m.moveUploadStars(['a'], day, runtime(() => { throw new Error('offline'); })), false); assert.equal(await m.moveUploadStars([], day, null), true);
 });
+
+// 앱을 10분 넘게 가렸다 다시 보면 미리 받기가 다시 시작된다: 이 탭에서 이미 본 달은 서버 장수가 그대로면 목록을 다시 묻지 않는다(보관 장수가 끝내 안 맞는 달 포함).
+test('prefetch: a restart in the same tab lists only the months whose server count changed', async () => {
+  await withWorld({months: 30, missing: Object.fromEntries(Array.from({length: 29}, (_, i) => [ymAt(i + 1), 2]))}, async w => {
+    await w.run(); const first = w.count.photos; assert.equal(first, 29);
+    w.rows.clear(); // 기기 보관분이 남지 않는 경우
+    await w.run(); assert.equal(w.count.photos, first, '다시 묻지 않는다'); assert.equal(w.count['photo-months'], 2);
+    w.server[ymAt(5)].push(`${ymAt(5)}-999`);
+    await w.run(); assert.equal(w.count.photos, first + 1, '장수가 바뀐 달만');
+  });
+});

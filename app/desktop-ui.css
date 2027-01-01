@@ -215,6 +215,9 @@
   .kptu-follow-pane.kptu-follow-narrow :is(.modal-action-footer,.save-row-sticky){bottom:0} /* 칸은 이미 하단바 위에서 끝난다 — 저장 줄이 하단바 몫만큼 더 떠올라 글 칸 끝을 덮지 않게(요청 5553번) */
   .kptu-follow-pane.kptu-follow-narrow[data-follow-mate]{position:sticky !important}
   .kptu-follow-pane.kptu-follow-narrow{margin-bottom:var(--follow-room,0px)}
+  /* 나란히 선 칸이 모두 붙은 화면(data-follow-full, follow-pane.js): 화면 끝 여백은 칸 아래에 떠 있는 줄 몫(--follow-tail)만 — 화면 자체가 더 굴러가며 두 칸이 같이 올라가지 않는다(요청 5553번 A-9). */
+  #appView .view-panel[data-follow-full]:not(#_ #_ #_){padding-bottom:var(--follow-tail,0px)!important}
+  main:has(> #appView > .view-panel[data-follow-full]:not(.hidden)){padding-bottom:0!important}
   /* 떠 있는 [+](LOOK-다섯가지 ④)는 오른쪽 칸 위에 뜬다. 칸은 따로 스크롤해 화면 끝 여백(--ds-new-room)이 닿지 않으므로 칸 끝에도 같은 몫을 비운다. */
   :is(#readingView,#meetingsView) .kptu-follow-pane.kptu-follow-narrow:not([data-follow-mate])::after{content:"";display:block;flex:none;height:var(--ds-new-room,0px)}
 }

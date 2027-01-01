@@ -1,12 +1,12 @@
 // LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [일기]는 [생활] 안 [휴식] 바로 앞, [생활]이 없는 작업공간은 [일정] 안. 돌아보기는 여기 없다(P11 — read-default-recs.spec.mjs·review-menu.spec.mjs).
 // 가짜 서버·가짜 자료만(오늘 = 2026-12-19).
 import {test, expect} from '@playwright/test';
-import {OPERATOR_MENU_FEATURES, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
+import {openHome, OPERATOR_MENU_FEATURES, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
 import {openReviewHome} from './helpers/review-report-server.mjs';
 import {pickRead} from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
-const LIFE = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비', '공부'], OLD = ['달력', '할 일', '일기'];
+const LIFE = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '공부'], OLD = ['달력', '할 일', '일기'];
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
@@ -34,12 +34,12 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
   test.describe(`폰 ${width}`, () => {
     test.use({viewport:{width, height}, hasTouch:true});
 
-    test('[생활] 하위 줄 여덟 칸: 이름이 잘리거나 꺾이지 않고, 열면 고른 칸이 보이며, 일기 [+]와 겹치지 않는다', async ({page}) => {
+    test('[생활] 하위 줄 일곱 칸: 이름이 잘리거나 꺾이지 않고, 열면 고른 칸이 보이며, 일기 [+]와 겹치지 않는다', async ({page}) => {
       const {seen} = await openReviewHome(page);
       await cell(page, 'calendar').click(); await on(page, 'calendar');
       await expect(bar(page).locator('button')).toHaveText(['달력', '할 일']);
       await cell(page, 'life').click(); await on(page, 'habits');
-      for (const [view, label] of [['diary', '일기'], ['mind', '휴식'], ['goals', '준비'], ['habits', '습관']]) {
+      for (const [view, label] of [['diary', '일기'], ['mind', '휴식'], ['habits', '습관']]) {
         await bar(page).locator(`[data-view="${view}"]`).click(); await on(page, view);
         await expect(bar(page)).toHaveCount(1); await expect(bar(page).locator('button')).toHaveText(LIFE);
         await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(label);
@@ -114,7 +114,7 @@ for (const [who, features, first, row] of [['생활 있음', OPERATOR_MENU_FEATU
   });
 }
 
-for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${width}: [일정]은 달력·할 일, [생활]에 여덟 줄 — 보이는 순간부터 그 모양, 고른 표시·위 줄 이름·뒤로가기`, async ({page}) => {
+for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${width}: [일정]은 달력·할 일, [생활]에 일곱 줄 — 보이는 순간부터 그 모양, 고른 표시·위 줄 이름·뒤로가기`, async ({page}) => {
   await page.setViewportSize({width, height});
   await page.addInitScript(() => {
     window.__rows = [];
@@ -147,4 +147,35 @@ test('PC 1280 [생활] 없음: 위 줄 이름은 일정 › 일기, [일정] 머
   await expect(page.locator('[data-topline-where] li')).toHaveText(['일정', '일기']);
   await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="calendar"]')).toHaveClass(/active/);
   await expect(page.locator('#appView [data-menu-id="life"], #appView [data-nav-sub="life"]')).toHaveCount(0);
+});
+
+// 생활 [준비] 칸은 없앴다(2027-01-01 사용자 결정): 옛 주소·옛 부름·서버에 저장된 메뉴 순서에 'goals'가 남아 있어도 [생활]의 첫 칸(습관)으로 간다.
+const LIFE_FULL = [...OPERATOR_MENU_FEATURES, 'full_app'];
+const OLD_LAYOUT = {bar: ['home', 'goals', 'note', 'calendar', 'life'], rest: ['files', 'team', 'bottom', 'goals', 'hidden', 'goals']};
+for (const [label, width, height] of [['폰 412', 412, 915], ['PC 1280', 1280, 900]]) test(`옛 ?view=goals와 저장된 'goals'는 [생활] 첫 칸으로 간다 (${label})`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await openHome(page, {query: `?view=goals&goal=00000000-0000-4000-8000-000000000001`, features: LIFE_FULL, menuLayout: OLD_LAYOUT});
+  await on(page, 'habits');
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('habits');
+  expect(new URL(page.url()).searchParams.get('goal')).toBeNull();
+  await expect(page.locator('#goalsView')).toHaveCount(0);
+  const subs = width < 761 ? bar(page).locator('button') : side(page, 'life').locator('.nav-sub-btn');
+  await expect(subs).toHaveText(LIFE);
+  // 떠 있는 동안의 옛 부름(go('goals'))도 같은 곳.
+  await go(page, 'diary'); await on(page, 'diary');
+  await page.evaluate(() => window.KPTURouter.go('goals')); await on(page, 'habits');
+  expect(errors).toEqual([]);
+});
+
+// 낮은 창에서 왼쪽 메뉴가 굴러가도 [생활] 아래 지금 칸 줄이 보인다.
+for (const [width, height] of [[884, 700], [1280, 900]]) test(`생활 왼쪽 하위 줄 ${width}×${height}: 메뉴가 굴러가는 낮은 창에서도 지금 칸 줄이 보인다`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  await openHome(page, {query: '?view=study', features: LIFE_FULL, menuLayout: null});
+  await on(page, 'study');
+  const visible = () => page.evaluate(() => { const n = document.querySelector('#appNav').getBoundingClientRect(), c = document.querySelector('#appNav [data-nav-sub="life"] .nav-sub-btn[aria-current]').getBoundingClientRect(); return c.height > 0 && c.top >= n.top && c.bottom <= n.bottom; });
+  await expect(side(page, 'life').locator('.nav-sub-btn[aria-current]')).toHaveText('공부');
+  await expect.poll(visible).toBe(true);
+  await side(page, 'life').locator('.nav-sub-btn', {hasText: '습관'}).click(); await on(page, 'habits');
+  await expect.poll(visible).toBe(true);
 });

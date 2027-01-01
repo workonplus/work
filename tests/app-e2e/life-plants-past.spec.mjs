@@ -149,3 +149,14 @@ test('전체 검색: 지난 식물은 지난 식물 표시, 기르는 식물은 
   const box = page.locator('[data-search-slot] input[type="search"]'), tail = n => page.locator(`#gsPanel [data-gs-key="note:${U(n)}"] .gs-row-folder`); await box.click(); await box.fill('가상');
   await expect(tail(206)).toHaveText('지난 식물'); await expect(tail(203)).toHaveText('생활'); expect(errors).toEqual([]);
 });
+test('지난 식물로 보내는 판 412: [이름 바꾸기]로 칸만 펴고 닫으면 묻지 않고, 이름이나 한마디를 고쳤으면 묻는다', async ({ page }) => {
+  await open(page, 412, 860, { folders: pastGarden(), notes: withPast() });
+  const ask = page.locator('.kptu-ask-text'), x = sheet(page).locator('[data-lt-close]'), edit = sheet(page).locator('[data-lt-edit]'), first = sheet(page).locator('[data-lt-name="0"]');
+  const openSheet = async () => { await detail(page).locator('[data-lw-more]').click(); await menu(page, '지난 식물로').click(); await expect(sheet(page)).toBeVisible(); };
+  const stay = async () => { await expect(ask).toBeVisible(); await page.getByRole('button', { name: '머물기', exact: true }).click(); await expect(ask).toHaveCount(0); };
+  await openPlant(page, 201); await openSheet(); await edit.click(); await expect(first).toBeVisible(); await x.click();
+  await expect(sheet(page)).toHaveCount(0); await expect(ask).toHaveCount(0);
+  await openSheet(); await edit.click(); await first.fill('가상 사유'); await x.click(); await stay(); await expect(first).toHaveValue('가상 사유');
+  await page.goBack(); await expect(ask).toBeVisible(); await page.locator('.kptu-ask-actions .danger').click(); await expect(sheet(page)).toHaveCount(0);
+  await openSheet(); await sheet(page).locator('[data-lt-memo]').fill('가상 한마디'); await x.click(); await stay();
+});

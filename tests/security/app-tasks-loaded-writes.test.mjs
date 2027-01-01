@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
-import {dirname, resolve} from 'node:path';
+import {dirname, resolve,normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
@@ -10,13 +10,13 @@ const read=path=>readFileSync(resolve(root,path),'utf8');
 function loadedAppScripts(){
   const found=new Set(),queue=[];
   const html=read('app/index.html');
-  for(const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["'](\.\/[^"']+\.js(?:\?[^"']*)?)["'][^>]*>/g))queue.push(match[1]);
+  for(const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["'](\.\/[^"']+\.js(?:\?[^"']*)?)["'][^>]*>/g))queue.push(`app/${match[1]}`);
   while(queue.length){
-    const path=`app/${queue.shift().replace(/^\.\//,'').split('?')[0]}`;
+    const path=normalize(queue.shift().split('?')[0]); // 부른 파일의 폴더를 기준으로 따라간다(app/study/ 안의 './'·'../' 포함)
     if(found.has(path))continue;
     found.add(path);
     const source=read(path);
-    for(const match of source.matchAll(/\b(?:import|module)\s*\(\s*["'](\.\/[^"']+\.js(?:\?[^"']*)?)["']/g))queue.push(match[1]);
+    for(const match of source.matchAll(/\b(?:import|module)\s*\(\s*["'](\.{1,2}\/[^"']+\.js(?:\?[^"']*)?)["']/g))queue.push(`${dirname(path)}/${match[1]}`);
   }
   return found;
 }

@@ -266,6 +266,9 @@ body:has(.kptu-undo-notice) :is(.toast,.kptu-notice):where(:not(.hidden,[hidden]
 .kptu-rec-fold .kptu-clamp{margin:0;line-height:var(--kptu-rec-lh)}
 .kptu-rec-fold:not([data-rec-open]) .kptu-clamp{max-height:calc(var(--kptu-rec-lh) * 2)}
 .kptu-rec-fold[data-rec-foldable] .kptu-clamp{cursor:pointer}
+.kptu-rec-note{line-height:1.6}
+.kptu-rec-fold [data-record-files] [data-in-body]{display:none}
+.kptu-rec-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .kptu-rec-fold-btn{position:relative;display:grid;place-items:center;box-sizing:border-box;width:32px;height:var(--kptu-rec-lh);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-muted);font-size:13px;line-height:1;cursor:pointer}
 .kptu-rec-fold-btn{z-index:1}
 .kptu-rec-fold-btn::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-9px}
@@ -665,3 +668,12 @@ html.anchored-drag-active,html.anchored-drag-active *{user-select:none;-webkit-u
 
 /* 요청 4944: 글 속 주소를 저절로 링크로 바꾼 것(video-embed.mjs autoLink). 긴 주소는 칸 안에서 접힌다(글자·주소는 그대로). */
 a.auto-link{color:var(--kptu-link);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+
+/* 노트 글 읽기(요청 5574번): 노트 화면의 읽는 글 칸(#basketView .basket-read-text)과 다른 화면에서 같은 노트를 읽는 칸(.note-read-text — 생활 › 공부)이 함께 쓰는 글 모양.
+   전에는 노트 화면 모양 파일(basket.css)에만 있어 다른 화면에서 읽으면 줄 간격·줄바꿈이 달랐다. 자리(여백·테두리·폭)는 화면마다 자기 파일에 둔다. */
+:is(#basketView .basket-read-text,.note-read-text){ font-size:var(--ds-text-read); line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; color:var(--kptu-ink); }
+:is(#basketView .basket-read-text,.note-read-text).md-body{ white-space:normal; }
+#appView :is(#basketView .basket-read-text,.note-read-text).md-body :is(td,th){ overflow-wrap:normal; word-break:keep-all; }
+#appView :is(#basketView .basket-read-text,.note-read-text).md-body table{ -webkit-overflow-scrolling:touch; }
+/* 접는 줄(글 속 접기 포함)의 누르는 높이: 노트 화면 전체와 다른 화면의 노트 글 칸이 같다. */
+:is(#basketView,.note-read-text) details > summary{ min-height:44px; align-content:center; cursor:pointer; }

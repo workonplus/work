@@ -4,8 +4,8 @@
 .st{ --st-ok:var(--ds-goal-ok-ink); --st-ok-bg:var(--ds-goal-ok-bg); --st-no:var(--ds-goal-over-ink); --st-no-bg:var(--ds-goal-over-bg); max-width:var(--ds-read-line-width); margin:0 auto; padding:0 var(--ds-gap-pane); word-break:keep-all; overflow-wrap:anywhere; scroll-margin-top:var(--kptu-stick-top,0px); }
 .st-top{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
 #appView .st [hidden]{ display:none; }
-.st p{ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; }
-.st h4{ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
+.st p:where(:not(.note-read-text p)){ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; } /* 공부 칸에서 읽는 노트의 글은 노트 글 모양 그대로(base-ui.css·ed-doc.css) */
+.st h4:where(:not(.note-read-text h4)){ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
 .st-title{ margin:0 0 8px; font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
 .st .st-dim{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .st .is-block{ display:block; }
@@ -105,3 +105,25 @@
 .st-facts{ display:flex; flex-wrap:wrap; gap:2px 14px; margin:6px 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .st-facts b{ color:var(--kptu-ink); font-weight:var(--ds-weight-strong); }
 .st-facts b.is-warn{ color:var(--st-no); }
+
+/* 노트 폴더로 읽는 과목(설계 2-5절): 권마다 접히는 목록은 시대별 목록과 같은 줄(.st-fold·.st-lesson). 읽기는 노트 읽기 부품 그대로이고 여기는 자리만 잡는다. */
+.st-lib-head{ align-items:flex-end; }
+.st-lib-locked{ margin:8px 0; }
+.st-note-subs{ margin:0 0 12px; }
+.st-lib-head h4{ margin:18px 0 6px; }
+.st-lib-acts{ display:flex; align-items:center; gap:10px; }
+.st-note-row .st-num{ width:auto; min-width:2.6em; }
+#appView .st .st-lesson[aria-current="true"]{ background:var(--kptu-surface-subtle); font-weight:var(--ds-weight-medium); }
+.st-note-text{ margin:0 0 12px; }
+.st-note-memos{ margin-top:16px; }
+@media (min-width:600px){
+  /* 목록 칸은 좁게(기본 24:76) — 글 칸이 넓어야 표 낱말이 끊기지 않는다. 경계는 공용 칸 폭 부품(split-resize.js)으로 끌고, 그 부품이 두 변수에 fr 값을 넣는다. */
+  .st:has(> .st-body .st-lib){ max-width:calc(var(--ds-read-line-width) * 1.5 + 12em); }
+  .st-set.st-lib{ --st-lib-list:24fr; --st-lib-text:76fr; --st-lib-list-min:132px; grid-template-columns:minmax(var(--st-lib-list-min),var(--st-lib-list)) minmax(0,var(--st-lib-text)); gap:var(--ds-gap-pane); }
+  .st-lib-side .st-note-row{ gap:6px; padding-left:2px; padding-right:2px; }
+  .st-lib-side .st-note-row .st-num{ min-width:2em; }
+  /* 좁은 목록 칸의 긴 제목은 두 줄까지만 보인다(글자는 그대로 있어 읽어 주는 이름·눌러 보는 이름은 전체). */
+  .st-lib-side .st-note-row .st-grow{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  /* 목록 칸을 접었을 때: 왼쪽에 남는 펼침 막대(공용 칸 폭 부품)와 글 사이에 두 칸일 때와 같은 틈을 둔다. */
+  .st-lib[data-split-shut] > .st-set-q{ padding-left:var(--ds-gap-pane); }
+}
