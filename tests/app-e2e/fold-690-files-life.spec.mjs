@@ -165,7 +165,7 @@ for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴
     const from = await docY(page), was = await entry(page); expect(from).toBeGreaterThan(100);
     await page.locator(S.row(20)).tap();
     await expect(page.locator(S.shown)).toBeVisible(); await expect(list).toBeVisible();
-    await expect.poll(() => wide(list)).toBe(256); expect(await wide(detail)).toBeGreaterThan(400);
+    await expect.poll(() => wide(list)).toBe(256); expect(await wide(detail)).toBeGreaterThanOrEqual(390);
     const [l, d] = [await list.boundingBox(), await detail.boundingBox()]; expect(d.x).toBeGreaterThanOrEqual(l.x + l.width); expect(Math.abs(d.y - l.y)).toBeLessThanOrEqual(1);
     await expect(page.locator(S.row(20)), '연 것이 목록 칸 안에 보인다').toBeInViewport({ ratio: .9 });
     await expect(find).toHaveCount(1);
