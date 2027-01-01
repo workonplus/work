@@ -114,7 +114,7 @@ test('식물보호 외울 문장에도 칠하고, 카드 앞면에서는 답이 
   const tip = TIPS[0][1].slice(0, 6), { marks, errors } = await open(page, [412, 915], { query: '?view=study&st=plant' });
   const zone = st(page).locator('[data-st-read="plant/tips"]'); await expect(zone).toContainText(tip);
   await pick(page, zone, tip); await expect(bar(page)).toBeVisible(); await color(page, '형광펜 노랑').click(); await expect(zone.locator('mark.hl-pen')).toHaveText(tip);
-  expect(marks.posts[0]).toMatchObject({ source_type: 'study', source_id: TIP }); expect(marks.posts[0].source_title).toBe('식물보호 · 외울 문장');
+  expect(marks.posts[0]).toMatchObject({ source_type: 'study', source_id: TIP }); expect(marks.posts[0].source_title).toBe('식물 · 외울 문장');
   await at(page, 'cards').click(); await expect(st(page).locator('[data-st-read]')).toHaveCount(0); await at(page, 'flip').click(); await expect(st(page).locator('[data-st-read^="plant/q"]')).toHaveCount(1);
   expect(await over(page)).toBeLessThanOrEqual(1); expect(errors).toEqual([]);
 });
@@ -148,7 +148,7 @@ for (const [label, width, height] of [SIZES[1], SIZES[3]]) test(`${label}: 노�
 });
 
 test('밑줄을 처음에 못 읽으면 한 줄로 알리고, 과목을 다시 열면 다시 읽어 칠한 것이 돌아온다 (412)', async ({ page }) => {
-  const tip = TIPS[0][1].slice(0, 6), hl = [hlRow(1, TIP, tip, '식물보호 · 외울 문장')];
+  const tip = TIPS[0][1].slice(0, 6), hl = [hlRow(1, TIP, tip, '식물 · 외울 문장')];
   const { marks, errors } = await open(page, [412, 915], { query: '?view=study&st=plant', hl, failReads: 99 }); // 다시 해 보는 것까지 모두 실패
   const zone = st(page).locator('[data-st-read="plant/tips"]'); await expect(zone).toContainText(tip); await expect(zone.locator('mark.hl-mark')).toHaveCount(0);
   await expect(page.locator('#kptuNotice')).toContainText('형광펜·밑줄·댓글을 불러오지 못했어요'); // 지워진 것이 아니라 못 읽은 것
