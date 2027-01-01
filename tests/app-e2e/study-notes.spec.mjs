@@ -112,7 +112,7 @@ for (const [label, width, height] of SIZES) test(`${label}: 권·과 차례 목�
 
 test('폴더를 잇지 않은 과목은 [노트 폴더 선택] 한 줄: 정하면 서버에 폴더 번호가 남고 목록이 나온다 (텔레마케팅, 412)', async ({ page }) => {
   const { row, s, errors } = await open(page, [412, 915], { topic: 'tele', linked: false });
-  await expect(st(page).locator('[data-st-tab="tele"]')).toHaveAttribute('aria-pressed', 'true'); await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', 'NCS', '식물보호', '텔레마케팅', '영어 말하기']);
+  await expect(st(page).locator('[data-st-tab="tele"]')).toHaveAttribute('aria-pressed', 'true'); await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', 'NCS', '식물', '텔레마케팅', '영어 말하기']);
   await expect(at(page, 'lib-pick')).toHaveText('노트 폴더 선택'); await expect(st(page).locator('[data-st-note-row]')).toHaveCount(0); expect(await over(page)).toBeLessThanOrEqual(1); await shot(page, 'notes-unlinked-412');
   await at(page, 'lib-pick').click(); const sheet = page.locator('[data-folder-sheet], .folder-sheet, #folderDestSheet').first(); await expect(page.getByText('텔레마케팅 노트 폴더')).toBeVisible(); await shot(page, 'notes-pick-412');
   await page.getByRole('button', { name: /가상과목$/ }).first().click(); await page.getByRole('button', { name: '이 폴더로 정하기' }).click();
