@@ -6,8 +6,8 @@
 // 기기 저장 없음.
 import {exportFileName, pdfFromJpeg, rasterScale} from './note-board-export-model.mjs';
 
-// 내보내기에서 빼는 것: 손잡이·크기 손잡이·빼기(×)·⋯·맞춤선·끄는 선·숨은 칸.
-const DROP = '[data-nb-handle],[data-nb-resize],.nb-x,.nb-more,[data-note-row-more],[data-nb-guides],[data-nb-temp],[data-nb-text-edit],[data-img-retry],.nb-node-bar,[hidden]';
+// 내보내기에서 빼는 것: 손잡이·크기 손잡이·빼기(×)·⋯·맞춤선·끄는 선·숨은 칸, 넣은 기록의 펴기·[다시]·[되살리기] 단추(파일에서는 눌러도 하는 일이 없다).
+const DROP = '[data-nb-handle],[data-nb-resize],.nb-x,.nb-more,[data-note-row-more],[data-nb-guides],[data-nb-temp],[data-nb-text-edit],[data-img-retry],.nb-node-bar,.ed-embed-fold,.ed-embed-act,[hidden]';
 const SKIP_PROPS = /^(cursor|pointer-events|user-select|-webkit-user-select|touch-action|-webkit-touch-callout|transition.*|animation.*|will-change|caret-color|outline.*)$/;
 
 // 이슈 5549번: 견주는 '기본값'은 앱 모양 파일이 닿지 않는 칸(shadow root)에서 잰다. 앱 화면 안에서 재면 앱의 태그 규칙(`*{box-sizing:border-box}` 등)까지
@@ -44,6 +44,10 @@ function styleText(el, {parent = null, flow = false, pseudo = null} = {}) {
     const v = cs.getPropertyValue(p);
     if (v !== base[p] || (up && INHERITED.test(p) && v !== up.getPropertyValue(p)) || ALWAYS.test(p)) out.push(`${p}:${v}`);
   }
+  // 몇 줄까지만 보이고 '…'로 끝나는 칸(-webkit-line-clamp: 보드 카드 제목·넣은 기록 앞 글): 크롬은 이 칸의 display를 'flow-root'로 알려 주는데,
+  // 그 값을 그대로 적으면 파일에서는 줄 제한이 풀려 글이 '…' 없이 잘리거나 끝없이 이어진다. 제한이 걸리는 원래 값으로 적는다.
+  // 높이도 줄 수가 정하게 둔다: 화면에서 잰 높이는 화소에 맞춰 내려간 값(36.4 → 36.375)이라, 굳혀 적으면 마지막 줄이 '안 들어간다'고 보고 앞 줄 끝에 '…'이 붙는다.
+  if (!/^(none)?$/.test(cs.webkitLineClamp || '') && /^(flow-root|-webkit-box)$/.test(cs.display)) out.push('display:-webkit-box', '-webkit-box-orient:vertical', 'height:auto', 'block-size:auto');
   return out.join(';');
 }
 // 모양 파일이 ::before·::after로 그린 것(할 일 네모·기록 날짜의 ✓ 등)은 파일에 그 규칙이 없으니 같은 모양의 글자 칸으로 넣는다.

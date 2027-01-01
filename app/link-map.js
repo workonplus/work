@@ -4,9 +4,10 @@
 //  - 고른 보기는 이 화면 메모리에만(기기 저장 없음). 서버 화면 기억 칸은 다음 DB 건(설계 17절).
 import {kindTagHtml, kindOf} from './link-kinds.mjs';
 import {rowTitle} from './link-model.mjs';
-import {mapLayout} from './link-map-model.mjs';
-import {rowLocked, lockType, dressEvents, readEventLines} from './link-store.js';
+import {mapLayout, mapNodes} from './link-map-model.mjs';
+import {rowLocked, withMirrors, lockType, dressEvents, readEventLines} from './link-store.js';
 import {lockedTitle} from './source-lock.js';
+import {MIRROR_EVENT} from './mirror-lock.js';
 import {waitHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
 import {partStyles} from './part-styles.js';
@@ -20,7 +21,7 @@ const readMap = (me, all) => window.KPTURuntime.api('/rest/v1/rpc/app_ties_map',
 const WORDS = {ring: '둘레', all: '전체'};
 let mode = 'ring', now = null; // 떠 있는 지도(기록 창이 하나라 하나뿐)
 window.addEventListener('kptu:ties-changed', () => now?.reload());
-window.addEventListener('kptu:feature-lock-changed', () => now?.paint());
+for (const type of ['kptu:feature-lock-changed', MIRROR_EVENT]) window.addEventListener(type, () => now?.paint());
 window.addEventListener('kptu:session-changed', () => { detachMap(); mode = 'ring'; });
 export function detachMap() { now?.stop(); now = null; }
 
@@ -56,7 +57,7 @@ export function mountMap(host, opts) {
   }
   async function load() {
     const mine = ++run, want = mode;
-    try { const answer = await readMap(me, want === 'all'); if (!alive || mine !== run) return; got.set(want, answer); failed = false; }
+    try { const answer = await readMap(me, want === 'all'); await withMirrors(mapNodes(answer)); if (!alive || mine !== run) return; got.set(want, answer); failed = false; }
     catch { if (!alive || mine !== run) return; failed = true; }
     paint();
     const cells = plan?.cells;
