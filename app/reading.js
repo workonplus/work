@@ -1166,7 +1166,7 @@ function bindRows(box) {
     },
     // 고른 줄: [삭제]는 removeMany(⋯ 삭제와 같은 규칙, 묻기·알림은 한 번).
     // PCM3: menu = 고른 뒤 막대 [메뉴](글 하나면 그 줄 ⋯ 메뉴, 여러 개면 막대 동작만 — 공용 select-bar.js).
-    select: {attr: 'data-rd-pick', label: '선택한 글', menu: true, acts: () => [{key: 'delete', label: '삭제', danger: true}],
+    select: {attr: 'data-rd-pick', label: '선택한 글', seat: () => (split() ? box : null), menu: true, acts: () => [{key: 'delete', label: '삭제', danger: true}],
       run: async (key, ids) => { if (key === 'delete') await removeMany(ids); }}});
   bindRowHold(box, sw);
   box.addEventListener('contextmenu', rowContext);

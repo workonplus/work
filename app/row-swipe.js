@@ -157,7 +157,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   // 고르는 동안 목록 주인이 그 칸을 통째로 다시 그리면 막대도 함께 빠지므로, 아래 follow가 브라우저가 그리기 전에 같은 자리에 다시 앉힌다.
   let inPane = false;
   function seatBar() {
-    const b = ensureBar(), pane = root.matches('.kptu-follow-pane') ? root : select.seat?.();
+    const b = ensureBar(), pane = select.seat?.() || (root.matches('.kptu-follow-pane') ? root : null);
     if (!pane) { inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); return b; }
     if (pane.firstElementChild === b) return b;
     // 내려 둔 목록이면 보던 줄이 그 자리에 있게 막대가 더한 높이만큼 더 내린다(다시 앉히는 때는 스크롤 값에 이미 들어 있다).

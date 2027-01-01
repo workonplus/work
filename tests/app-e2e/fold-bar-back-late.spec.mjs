@@ -63,6 +63,15 @@ for (const [name, S] of Object.entries(SCREENS)) for (const width of S.widths) t
   await page.evaluate(() => scrollTo(0, 0)); await settle(page); expect(await box()).toEqual(was);
   expect(errors).toEqual([]);
 });
+for (const name of ['저장한 글', '할 일']) test(`① ${name}: 고르는 중에 접었다 펴도 막대는 목록 칸 안, 두 칸은 그대로`, async ({ page }) => {
+  const S = SCREENS[name]; await size(page, 884); await S.open(page); await settle(page);
+  const box = async () => { const a = await laidOutBox(page.locator(S.list)), b = await laidOutBox(page.locator(S.pane)); return [a.x, a.width, b.x, b.width].map(Math.round); };
+  const was = await box(); await holdTouch(page.locator(S.row).nth(2)); await expect(bar(page)).toBeVisible();
+  const inList = () => page.locator(S.list).evaluate(l => l.contains(document.querySelector('.row-swipe-pickbar')));
+  expect(await inList()).toBe(true);
+  await size(page, 412); await expect(bar(page)).toHaveCount(1); // 한 칸
+  await size(page, 884); await expect.poll(inList).toBe(true); await expect.poll(box).toEqual(was);
+});
 test('① 412 저장한 글·할 일: 한 칸에서는 지금처럼 막대가 목록 바로 위에 선다', async ({ page }) => {
   await size(page, 412); await openTasks(page);
   await holdTouch(page.locator('#gtTaskBody .gt-row').nth(2)); await expect(bar(page)).toBeVisible();
@@ -93,13 +102,13 @@ test('② 412 조직 관리: 받는 사이 둘을 누르면 마지막에 누른 
   await page.goBack(); await expect(page.locator('#wdModal')).toBeHidden(); expect(await current(page)).toBe('team');
 });
 const LATE = {
-  '조직(다른 화면 위)': ['workplace-detail.js', () => { window.__late = window.KPTUViewLoader.load('team').then(() => window.KPTUWorkplace.open('o1')); }],
+  '조직(다른 화면 위)': ['workplace-detail.js', () => { window.__late = window.KPTUViewLoader.load('team').then(() => { window.__opening = true; return window.KPTUWorkplace.open('o1'); }); }],
   '사업 보고': ['meeting-round-detail.js', () => { window.__late = import('./report-open.js').then(m => { window.__opening = true; return m.openReport('m3'); }); }],
-  '사업영역 관리': ['project-system-v3.js', () => { window.__late = window.KPTUAreaWindow.open({}); }],
+  '사업영역 관리': ['project-system-v3.js', () => { window.__late = window.KPTUAreaWindow.open({}); window.__opening = true; }],
 };
 for (const [name, [file, open]] of Object.entries(LATE)) test(`② 412 ${name}: 받는 사이 뒤로 가면 창이 앞 화면 위에 뒤늦게 뜨지 않는다`, async ({ page }) => {
   await size(page, 412); const held = await gated(page, `**/${file}*`); await openTasks(page);
-  await page.evaluate(open); await expect.poll(() => held.asked).toBeGreaterThan(0);
+  await page.evaluate(open); await expect.poll(() => held.asked).toBeGreaterThan(0); await expect.poll(() => page.evaluate(() => window.__opening)).toBe(true); // 여는 일이 시작된 뒤에 뒤로 간다
   await page.goBack(); await expect.poll(() => current(page)).toBe('home');
   held.free(); await page.evaluate(() => window.__late); await settle(page);
   expect(await windows(page)).toEqual([]);

@@ -378,9 +378,8 @@ function loadDetail(){
 }
 const detailLoaded=()=>window.KPTUWorkplace&&window.KPTUWorkplace.open!==openBeforeDetail;
 // 받는 사이 다른 화면으로 갔으면 열지 않는다(늦게 뜬 조직 창이 앞 화면을 덮던 고장).
-const beforeDetail=name=>async(...args)=>{const view=window.KPTURouter?.current;await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');if(window.KPTURouter?.current===view)return window.KPTUWorkplace[name](...args)};
-const openBeforeDetail=beforeDetail('open');
-if(!window.KPTUWorkplace)window.KPTUWorkplace={open:openBeforeDetail,openRecord:beforeDetail('openRecord'),openMemo:beforeDetail('openMemo'),load:loadDetail}; // workplace-detail.js가 {open:wdOpen}으로 바꾼다
+async function openBeforeDetail(...args){const view=window.KPTURouter?.current;await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');if(window.KPTURouter?.current===view)return window.KPTUWorkplace.open(...args)}
+if(!window.KPTUWorkplace)window.KPTUWorkplace={open:openBeforeDetail,load:loadDetail}; // workplace-detail.js가 {open:wdOpen}으로 바꾼다
 document.addEventListener('click',e=>{
  if(detailLoaded())return;
  const row=e.target.closest?.('[data-ps-workplace-org]');if(!row)return;
