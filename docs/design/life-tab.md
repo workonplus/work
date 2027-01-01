@@ -25,7 +25,7 @@
 | 부품 | 어디 | 이 설계에서 |
 | --- | --- | --- |
 | 메뉴 원본 | `app/menu-model.mjs` ITEMS(홈·읽기·일정·노트·파일·조직·사업·사진), 폰 하단바 = 숨기지 않은 모든 칸 + [메뉴](지금 8칸, #4123), 사람별 순서·숨김은 `view_prefs.menu_layout`(서버, `view-prefs.js`) | ITEMS에 `{id:'life', label:'생활', firstSub:true, sub:[습관, 옷장, 식물]}` 한 줄. 저장된 순서에 없는 새 id는 `placeMissing`이 기본 자리에 붙임 |
-| 하위 탭 줄·밀기 | `menu-sub-tabs.js`(`subDock:'bottom'`이면 하단바 바로 위 가운데 줄), `tab-swipe.js`·`side-swipe.js`·`gesture-claim.js` | 생활 하위 탭 줄은 `subDock:'bottom'`(엄지 자리, RC3-05). 좌우 밀기는 공용 부품 그대로 |
+| 하위 탭 줄·밀기 | `menu-sub-tabs.js`(`subDock:'bottom'`이면 하단바 바로 위 가운데 줄), `side-swipe.js`·`gesture-claim.js` | 생활 하위 탭 줄은 `subDock:'bottom'`(엄지 자리, RC3-05). 좌우 밀기는 공용 부품 그대로 |
 | 뒤로가기 | `app-router.js` 겹(layer)·`history.pushState`, `mobile-modal-history.js`, `native-back-guard.js`, `edge-back-swipe.js` | 한 벌·한 그루·습관 세부·아래 판은 겹 하나씩 |
 | 습관 | `home-repeat.js`(홈 줄 + 시트의 유일한 renderer), `habit-view.mjs`(카드 글·모양), `repeat-*.js`, 표 `app_repeat_tracks`·`app_repeat_checks`·`app_repeat_entries` | **독립 화면이 없다**: 시트 안 카드 목록을 생활 › 습관 칸이 같이 쓰도록 renderer를 '그리는 곳(host)'만 받게 푼다(6절 L1) |
 | 옷장 | 노트 폴더 ⋯ [옷장으로 보기] = 폴더 `table_view.wardrobe.on`(#4619, `basket-notes.js` `toggleWardrobe`), 그림 칸 `note-wardrobe.js`·계산 `note-wardrobe-model.mjs`, 칸 틀 `note-props-model.mjs` `PROP_TEMPLATES.wardrobe`, 옷 하나 = 노트(속성 `props`, 그림 `metadata.wardrobe.svg`, 입은 날 `metadata.wardrobe.worn`) | 그림 칸 계산은 그대로 재사용. **옷 한 벌 화면은 노트 상세(`basket-notes.js`)를 빌리지 않는다** — '본문이 없는 노트입니다'(`basket-notes.js` 읽기 모드)와 '관련'(`note-related.js`)이 거기서 나온다 |

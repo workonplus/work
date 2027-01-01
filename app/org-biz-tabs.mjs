@@ -19,8 +19,6 @@ import {ITEMS, subsOf} from './menu-model.mjs';
 export const ORG_BIZ_MENU_ID = 'team';
 const asTab = s => Object.freeze({id: s.view, view: s.view, text: s.label, ...(s.short ? {short: s.short} : {}), ...(s.feature ? {feature: s.feature} : {})});
 export const TABS = Object.freeze((ITEMS.find(item => item.id === ORG_BIZ_MENU_ID)?.sub || []).map(asTab));
-/** 큰 탭 줄을 좌우 밀기로 넘기는가 — 메뉴 표의 같은 칸(tabSwipe)이 정한다. */
-export const TAB_SWIPE = ITEMS.find(item => item.id === ORG_BIZ_MENU_ID)?.tabSwipe !== false;
 /** 이 탭들이 맡는 라우터 화면 이름(별칭 포함 — 사업영역 관리 projects는 사업 관리 안의 창). */
 export const TAB_VIEWS = Object.freeze(['team', 'meetings', 'projects', 'weekly']);
 const VIEW_TAB = Object.freeze({team: 'team', meetings: 'meetings', projects: 'meetings', reports: 'meetings', weekly: 'weekly'});
@@ -34,15 +32,6 @@ export function visibleTabs(features = null) {
   const keep = new Set(subsOf(ORG_BIZ_MENU_ID, features).map(s => s.view));
   return TABS.filter(tab => keep.has(tab.view));
 }
-
-/** 좌우 밀기(TAB_SWIPE가 참일 때): 지금 탭에서 dir(+1 = 다음, -1 = 앞) 쪽 탭의 화면 이름. 끝이면 null(넘어가 돌지 않는다). */
-export function stepTab(view, dir, features = null) {
-  const list = visibleTabs(features), at = list.findIndex(tab => tab.id === tabOfView(view));
-  if (at < 0 || (dir !== 1 && dir !== -1)) return null;
-  return list[at + dir]?.view || null;
-}
-
-// 좌우 밀기 판정은 공용 side-swipe-model.mjs 한 곳으로 옮겼다(V93-SW1 — 방향 잠금, 요청 3882번).
 
 // ORG-탭안보기메뉴(2026-11-29 사용자 결정 "PC만 이 시안대로"·"B안", docs/design/approved/org-tab-view-menu.md):
 // PC(앱 틀 넓은 폭)에서는 큰 탭 아래 보기 줄([목록|전체 표])·보기 상자([목록 ▾])를 없애고, 켜진 큰 탭 안에 지금 보기 이름 + 꺾쇠를 넣는다.

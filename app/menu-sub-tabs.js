@@ -6,7 +6,6 @@
 //   같은 요소를 옮길 뿐이라 상태 주인은 그 화면 모듈 그대로다. 다른 화면·PC 틀이면 원래 자리로, 비게 된 머리 줄은 접힌다([data-sub-tabs-lifted]).
 // 라우터가 칸을 보이는 그 일 안(kptu:view-changed)에서 맞추므로 처음부터 최종 모양이다. 서버 기능 목록은 첫 그리기 전에 받아 둔 답(없으면 빼지 않음).
 import {ITEMS, subsOf} from './menu-model.mjs';
-import {bindTabSwipe} from './tab-swipe.js';
 
 const boot = globalThis.__KPTU_CUSTOM_WORDS__;
 const got = boot && typeof boot.then === 'function' ? await boot.catch(() => null) : null;
@@ -20,15 +19,11 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 // LIFE-일기: 일기가 서는 칸은 기능·숨긴 메뉴에 따라 달라져, 묶음은 지금 메뉴 구성(menu-layout.js)이 바뀔 때마다 다시 읽는다.
 const readGroups = () => ITEMS.filter(item => item.sub && !item.ownTabs && !item.bottomBar).map(item => {
   const tabs = subsOf(item.id, window.KPTUMenuLayout?.currentFeatures?.() ?? features, window.KPTUMenuLayout?.current?.().hidden);
-  return {id: item.id, label: item.label, tabs, dock: item.subDock === 'bottom', swipe: item.tabSwipe !== false};
+  return {id: item.id, label: item.label, tabs, dock: item.subDock === 'bottom'};
 }).filter(group => group.tabs.length > 1);
 let GROUPS = readGroups();
 const groupOf = view => GROUPS.find(group => group.tabs.some(tab => tab.view === view)) || null;
 const PANEL = {calendar: 'calendarView', tasks: 'tasksView', diary: 'diaryView', files: 'filesView', library: 'libraryView', photos: 'photosView', outside: 'outsideView', recs: 'recsView', reading: 'readingView', arsenal: 'arsenalView', habits: 'habitsView', wardrobe: 'wardrobeView', plants: 'plantsView', mind: 'mindView', occasions: 'occasionsView', goals: 'goalsView', study: 'studyView'};
-// 좌우 밀기로 옆 하위 탭(NAV-파일안브리핑 "좌우 스와이프로 탭 이동", V89-SW1): 하위 탭이 둘 이상인 묶음(GROUPS)은 같은 규칙으로 받는다(묶음 이름 목록을 두지 않음).
-// 받지 않는 묶음은 메뉴 표(menu-model.mjs)의 tabSwipe: false 한 곳이 정한다 — RSW1(2026-12-10 사용자 결정, 요청 3976번): [읽기]는 눌러서만 옮긴다.
-// 2027-01-01 사용자 결정까지 [일정]·[생활]·[파일] 모두 끈 상태라 지금은 이 길로 밀기가 붙는 묶음이 없다.
-const stepIn = (view, dir) => { const tabs = groupOf(view)?.tabs || [], at = tabs.findIndex(tab => tab.view === view); return at < 0 ? null : tabs[at + dir]?.view || null; };
 
 /** 줄 안쪽 단추들(시험이 같은 글자를 본다). short = 짧은 이름(있는 탭만, 읽기 이름은 긴 이름).
  *  RTB1(2026-12-10 사용자 요청 "저장한 글 탭만 흰색 — 통일"): 탭 줄 안 탭은 모두 같은 모양이다. 운영자 표시(ops-mark.mjs)는 세로 목록 줄에만 붙이고 이 줄에는 붙이지 않는다. */
@@ -151,7 +146,6 @@ function place(view = window.KPTURouter?.current, show = false) {
   // 다른 화면(하위 줄이 없는 화면 포함)이 되면 앞 화면에서 올렸던 단추는 그 화면 머리 줄로 돌아간다.
   lower(group?.dock && panel ? panel : null);
   if (!group || !panel) return;
-  if (group.swipe) bindTabSwipe(panel, () => (window.KPTURouter?.current === view && PHONE.matches && groupOf(view)?.swipe ? view : null), stepIn);
   let strip = panel.querySelector('[data-menu-sub-tabs]'); // 칸 맨 위 또는 머리 줄 자리 안(FILES-머리한줄)
   if (!strip) {
     strip = document.createElement('div');

@@ -1,5 +1,5 @@
 // 좌우 밀기로 탭·칩·보기를 넘기는 손가락 붙이기 한 곳(V93-SW1, 요청 3882번). 판정 숫자는 side-swipe-model.mjs 하나.
-// 쓰는 곳: basket-notes.js(노트 보기), diary-day-lines.js(날짜), review-report.js·life-wardrobe-style-big.js(크게 보기 넘기기), tab-swipe.js(지금 붙는 메뉴 없음).
+// 쓰는 곳: basket-notes.js(노트 보기), diary-day-lines.js(날짜), review-report.js·life-wardrobe-style-big.js(크게 보기 넘기기).
 // 각 화면은 '어디서 시작하면 안 받는가'(skip)와 '넘길 때 할 일'(onSwipe)만 준다.
 // 공통으로 받지 않는 곳: 입력 칸·글 쓰는 칸·창 안·data-no-tab-swipe(글 읽기 본문 등)·옆으로 굴러가는 칸(표·사진 줄) 안.
 // 손가락 알림은 모두 passive — 위아래 굴리기를 막지 않는다(판정만 하고 브라우저 굴리기는 그대로).
