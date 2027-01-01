@@ -63,7 +63,7 @@ test('① 옛 주소·go(projects)는 사업 보고 + 창(detail.areas), 화면 
 test('① 다른 곳의 사업영역 연결은 모두 KPTUAreaWindow.open 하나로 연다',()=>{
   const opens={
     'team.js':/\[data-report-areas\]'\)\)return void window\.KPTUAreaWindow\?\.open\?\.\(/,
-    'basket.js':/if \(project\) await window\.KPTUAreaWindow\.open\(\{ id: link\.project_id \}\)/,
+    'basket.js':/if \(project\) await window\.KPTUAreaWindow\.open\(\{ id: link\.project_id, still \}\)/,
     'global-search.js':/target\.view === 'projects'\) await window\.KPTUAreaWindow\?\.open\?\.\(\{id: target\.id\}\)/,
     'journal-open.js':/window\.KPTUAreaWindow\.open\(\{ id: target\.project, trigger \}\)/
   };
