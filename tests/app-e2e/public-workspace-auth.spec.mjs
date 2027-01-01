@@ -66,7 +66,7 @@ async function signIn(page,returnTo=APP){
   // 앱이 화면을 연 표시(kptu-shell-ready)까지 기다린다. '보인다'만 보면 모양 파일(CSS)이 오기 전 빈 문서도 보이는 것으로 세어져,
   // 앱이 로그인을 읽기도 전에 다음 일(다른 탭에서 계정 바꾸기 등)을 했다 — 그러면 앱은 처음부터 바뀐 계정으로 열려 다시 불러올 일이 없다.
   await expect(page.locator('#appView')).toHaveClass(/kptu-shell-ready/,{timeout:20000});
-  await expect(page.locator('#appView')).toBeVisible({timeout:20000});
+  await expect(page.locator('#appView')).toBeVisible();
 }
 
 test('anonymous Web2 root renders only the dedicated login and makes no workspace request',async({page})=>{
