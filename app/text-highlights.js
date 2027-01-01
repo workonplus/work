@@ -9,7 +9,7 @@ import {editMemoAsk} from './memo-edit.js';
 import {saveColumns, saveAsking, askAndSave} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모를 덮지 않는다
 import {takeBodyMemo, keepBodyMemo, memoToThread, onMemoReveal} from './memo-reveal.js';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
-import {MEMO_TYPES} from './memo-model.mjs';
+import {MEMO_TYPES, isAiMemo, AI_MEMO} from './memo-model.mjs';
 import {memoBodyHtml, memoPreview} from './memo-body.mjs'; // 요청 4324: 메모 글 서식(줄바꿈·목록·굵게)과 한 줄 미리보기
 import {zoneSourceOf} from './text-select-bar.js';
 import {partStyles} from './part-styles.js';
@@ -379,13 +379,13 @@ function paintMemoLines(zoneEl) {
     const line = document.createElement('span');
     line.className = 'hl-memo-line' + (pen ? ` hl-c-${markToken(highlightById(pen.dataset.hlId)?.mark_color)}` : '');
     line.dataset.memo = spot.body;
-    line.dataset.memoHead = memoPreview(spot.body); // 접힌 한 줄 = 첫 줄(CSS ::before). 펼치면 전체가 서식대로(openMemoLine)
+    line.dataset.memoHead = aiHead(spot.id) + memoPreview(spot.body); // 접힌 한 줄 = 첫 줄(CSS ::before). 펼치면 전체가 서식대로(openMemoLine)
     line.dataset.memoId = spot.id;
     memoTies(memoById(spot.id)); // 메뉴를 열기 전에 연결 개수를 알아 둔다
     line.tabIndex = 0;
     line.setAttribute('role', 'button');
     line.setAttribute('aria-expanded', 'false');
-    line.setAttribute('aria-label', `댓글 펼치기: ${memoPreview(spot.body)}`);
+    line.setAttribute('aria-label', `댓글 펼치기: ${aiHead(spot.id)}${memoPreview(spot.body)}`);
     if (openMemoIds.has(spot.id)) setMemoLineOpen(line, true); // 다시 그려도 펼친 메모는 그대로
     if (block && block !== zoneEl && zoneEl.contains(block)) { block.append(line); continue; }
     // 문단 칸이 없는 글(줄바꿈 그대로인 원문): 그 줄 끝(다음 줄바꿈) 뒤, 없으면 고른 글 끝 뒤.
@@ -470,6 +470,8 @@ onMemoReveal(() => { for (const z of [...memoZones]) { if (!z.isConnected) { mem
 // 고치기·달기·지우기는 모두 아래 한 곳(editMemoRow·memoOnRow·removeMemoRow)을 거친다 — 칠한 곳 메뉴·목록 ⋯도 같은 길.
 // 요청 4324: 메모 입력 칸은 여러 줄(붙여 넣은 글의 줄바꿈·빈 줄·목록이 그대로 남는다). 저장은 Ctrl+Enter 또는 [저장].
 const MEMO_HINT = '생각을 적어요', MEMO_ROWS = 4;
+// AI 연결이 단 댓글은 줄 앞에 작은 'AI'(요청 5575번).
+const aiHead = id => (isAiMemo(memoById(id)) ? `${AI_MEMO} · ` : '');
 const memoById = id => (memosNow() || []).find(m => m.id === id) || null;
 async function editMemoRow(m, anchor) {
   if (!m?.id) return null;
@@ -486,20 +488,20 @@ const removeMemoRow = m => dropMemo(m);
 // 수정은 펼친 메모의 ⋯ 또는 줄 메뉴(우클릭·꾹 누르기)의 [메모 수정]. 펼친 글은 줄 안 shadow 칸에 그려 글 칸 글자(textContent — 칠한 자리 계산)에 섞이지 않는다.
 // 펼침 상태는 이 화면 메모리(openMemoIds)만 — 메모 목록이 바뀌어 줄을 다시 그려도 그대로.
 const openMemoIds = new Set();
-const SHADOW_CSS = ':host{display:block}.b{min-width:0}.b p,.b ul,.b ol{margin:0;white-space:normal;overflow-wrap:anywhere}.b p+p,.b p+ul,.b p+ol,.b ul+p,.b ol+p,.b ul+ul,.b ol+ol,.b ul+ol,.b ol+ul{margin-top:6px}.b ul,.b ol{padding-left:1.3em}.b strong{font-weight:700;color:var(--kptu-ink)}.b a{color:var(--kptu-link,var(--kptu-primary-ink));text-decoration:underline;word-break:break-all}'
+const SHADOW_CSS = ':host{display:block}.ai{display:block;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}.b{min-width:0}.b p,.b ul,.b ol{margin:0;white-space:normal;overflow-wrap:anywhere}.b p+p,.b p+ul,.b p+ol,.b ul+p,.b ol+p,.b ul+ul,.b ol+ol,.b ul+ol,.b ol+ul{margin-top:6px}.b ul,.b ol{padding-left:1.3em}.b strong{font-weight:700;color:var(--kptu-ink)}.b a{color:var(--kptu-link,var(--kptu-primary-ink));text-decoration:underline;word-break:break-all}'
   + '.more{float:right;margin:-2px 0 0 6px;min-width:32px;min-height:28px;padding:0 6px;border:0;border-radius:var(--ds-radius-control,8px);background:transparent;color:var(--kptu-muted);font:inherit;cursor:pointer}.more:focus-visible,.b a:focus-visible{outline:2px solid var(--kptu-link,var(--kptu-primary-ink));outline-offset:1px}';
 function setMemoLineOpen(line, on) {
   const id = line?.dataset?.memoId, m = memoById(id);
   if (!id || !m) return;
   const root = line.shadowRoot || line.attachShadow({mode: 'open'});
   if (on) {
-    root.innerHTML = `<style>${SHADOW_CSS}</style><button type="button" class="more icon-btn" data-hl-memo-more aria-haspopup="true" aria-label="댓글 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="b">${memoBodyHtml(m.body, esc, {cls: 'memo-th-link', pcls: 'mb'})}</div>`;
+    root.innerHTML = `<style>${SHADOW_CSS}</style><button type="button" class="more icon-btn" data-hl-memo-more aria-haspopup="true" aria-label="댓글 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button>${isAiMemo(m) ? `<b class="ai">${AI_MEMO}</b>` : ''}<div class="b">${memoBodyHtml(m.body, esc, {cls: 'memo-th-link', pcls: 'mb'})}</div>`;
     root.querySelectorAll('a').forEach(a => a.removeAttribute('class'));
     openMemoIds.add(id);
   } else { root.replaceChildren(); openMemoIds.delete(id); }
   line.classList.toggle('is-open', on);
   line.setAttribute('aria-expanded', String(on));
-  line.setAttribute('aria-label', `${on ? '댓글 접기' : '댓글 펼치기'}: ${memoPreview(m.body)}`);
+  line.setAttribute('aria-label', `${on ? '댓글 접기' : '댓글 펼치기'}: ${aiHead(id)}${memoPreview(m.body)}`);
 }
 const toggleMemoLine = line => setMemoLineOpen(line, !line.classList.contains('is-open'));
 const MEMO_LINE_ITEMS = Object.freeze([{id: 'edit', label: '댓글 수정'}, {id: 'delete', label: '댓글 삭제', last: true}]);
