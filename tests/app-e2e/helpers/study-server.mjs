@@ -5,7 +5,7 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const STUDY_NOW = '2027-01-04T01:00:00Z'; // 10:00 KST
 export const STUDY_FEATURES = Object.freeze([...OPERATOR_MENU_FEATURES, 'full_app']);
 export function studyServer(page, { rows = [], full = true, ai = {} } = {}) {
-  const s = { rows: rows.map(r => ({ rev: 1, created_at: '2027-01-01T00:00:00Z', ...r })), writes: [], asks: [], fail: false };
+  const s = { rows: rows.map(r => ({ rev: 1, created_at: '2027-01-01T00:00:00Z', ...r })), writes: [], asks: [], fail: false, hold: null };
   const json = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   const answers = {
     study_hear: b => ({ texts: b.clips.map((_, i) => `This is my sample answer number ${i + 1}.`) }),
@@ -20,12 +20,12 @@ export function studyServer(page, { rows = [], full = true, ai = {} } = {}) {
         const item = u.searchParams.get('item') || '';
         return json(route, !full ? [] : s.rows.filter(r => r.topic === q('topic') && (item.startsWith('neq.') ? r.item !== item.slice(4) : r.item === q('item'))).reverse());
       }
-      const body = req.postDataJSON(); s.writes.push({ method: m, topic: body.topic || q('topic'), item: body.item || q('item'), body });
-      if (s.fail) return json(route, { message: 'fake failure' }, 500);
+      const body = req.postDataJSON(); const fail = s.fail; s.writes.push({ method: m, topic: body.topic || q('topic'), item: body.item || q('item'), body });
+      if (fail) { await s.hold; return json(route, { message: 'fake failure' }, 500); } // hold: 저장 답을 그 약속이 풀릴 때까지 늦게 준다
       if (!full) return json(route, { code: '42501', message: 'denied' }, 403);
       if (m === 'POST') {
         if (s.rows.some(r => r.topic === body.topic && r.item === body.item)) return json(route, { code: '23505', message: 'duplicate' }, 409);
-        const row = { topic: body.topic, item: body.item, body: body.body, rev: 1, created_at: STUDY_NOW }; s.rows.push(row); return json(route, [row], 201);
+        const row = { topic: body.topic, item: body.item, body: body.body, rev: 1, created_at: STUDY_NOW }; s.rows.push(row); await s.hold; return json(route, [row], 201);
       }
       const row = s.rows.find(r => r.topic === q('topic') && r.item === q('item'));
       if (!row || row.rev !== Number(q('rev'))) return json(route, []);

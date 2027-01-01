@@ -69,6 +69,8 @@ export async function boardFixture(page, width, { bid = 'bs70003', seed = [], li
   if (open) {
     await page.locator('[data-read-bar-item="board"]:visible').click();
     await expect(page.locator('[data-note-board] [data-nb-card]')).toHaveCount(1);
+    // 상자·글자는 카드보다 늦게 온다. 그 전에 [맞추기]를 누르면 앱은 카드만으로 맞췄다가 상자가 온 뒤 다시 맞춰, 그 사이에 잰 자리에는 카드가 없다.
+    if (seed.some(t => (t.board_id || bid) === bid)) await expect(page.locator('[data-nb-texts] [data-nb-text]').first()).toBeAttached();
   }
   return { errors, linkCalls, linkRows, textCalls, textRows, rows, boardRows };
 }
