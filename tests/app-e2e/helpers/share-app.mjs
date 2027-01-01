@@ -9,16 +9,19 @@ const uuid = n => 'a9920000-0000-4000-8000-' + String(n).padStart(12, '0');
 export const OLD = uuid(1), NEW = uuid(2), NOTE = uuid(3), ART = uuid(4);
 export const listOf = (target, {id = ID, subject = '합성 기사 제목', text = 'https://news.example.org/a/9?utm_source=share'} = {}) => ({id, subject, text, target, items: []});
 
-/** 앱을 연다. pending: 처음부터 든 공유(새로 열림). query: 앱이 여는 주소 물음표 뒤. */
-export async function openShareApp(page, {pending = null, query = '', failAdd = 0, importState = 'ok', features, before = null, link = false} = {}) {
+/** 앱을 연다. pending: 처음부터 든 공유(새로 열림). query: 앱이 여는 주소 물음표 뒤. holdAnswers: 앱의 답을 window.__letAnswers()까지 붙잡아 둔다(차례는 그대로). */
+export async function openShareApp(page, {pending = null, query = '', failAdd = 0, importState = 'ok', features, before = null, link = false, holdAnswers = false} = {}) {
   const errors = [], s = {adds: [], imports: [], notes: [], edge: [], links: [], failAdd, news: [], bodies: {}, folders: [], noteFolders: [],
     rows: [{id: OLD, url: 'https://news.example.org/old', title: '예전에 저장한 글', site: 'news.example.org', saved_at: '2026-10-01T00:00:00Z', read_at: null, body_state: 'ok', body_at: '2026-10-01T00:00:00Z', business_area_id: null, updated_at: '2026-10-01T00:00:00Z', origin: 'direct', news_article_id: null, outside_article_id: null, folder_id: null, body: '예전 본문'}]};
   page.on('pageerror', e => errors.push(e.message));
   let held = null;
   await page.exposeFunction('__heldGet', () => held);
   await page.exposeFunction('__heldSet', p => { held = p; });
-  await page.addInitScript(first => {
+  await page.addInitScript(([first, holdAnswers]) => {
     const listeners = new Set();
+    let held = holdAnswers ? [] : null;
+    const answer = data => { if (held) held.push(data); else setTimeout(() => [...listeners].forEach(fn => fn({data})), 0); };
+    window.__letAnswers = () => { const all = held || []; held = null; all.forEach(answer); return all.map(d => d.slice(0, 10)); };
     // 진짜 앱처럼 화면을 새로 열어도 들고 있다(끝났다고 할 때까지) — 든 것은 화면이 아니라 시험 쪽(held)에 있다.
     window.__hold = p => { window.__pending = p; void window.__heldSet(p); };
     window.__sent = []; window.__pending = first;
@@ -31,7 +34,7 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
         if (m.startsWith('share:get:')) {
           void ready.then(() => {
             const p = window.__pending, id = m.slice(10), data = p && (!id || id === p.id) ? 'share:list:' + JSON.stringify(p) : 'share:none';
-            setTimeout(() => [...listeners].forEach(fn => fn({data})), 0);
+            answer(data);
           });
         } else if (m === 'share:failed') setTimeout(() => [...listeners].forEach(fn => fn({data: 'share:failed:' + JSON.stringify(window.__failed || [])})), 0);
         else if (m.startsWith('share:failed:done:')) window.__failed = (window.__failed || []).filter(r => r.key !== m.slice(18));
@@ -43,7 +46,7 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
     // 화면에 한 번이라도 보인 화면 이름을 모은다(깜박임 확인).
     const look = () => { const v = document.querySelector('#appView.kptu-shell-ready .view-panel:not(.hidden)'); if (v && v.getClientRects().length && getComputedStyle(v).visibility !== 'hidden' && window.__seen.at(-1) !== v.id) window.__seen.push(v.id); requestAnimationFrame(look); };
     requestAnimationFrame(look);
-  }, pending);
+  }, [pending, holdAnswers]);
   const home = await openHome(page, {query, ...(features ? {features} : {}), beforeLoad: async () => {
     // 배포된 화면처럼 판 번호를 붙인다 — 쓰던 글 판정(version-notice.js)은 판 번호가 있을 때만 붙는다.
     await serveBuiltShell(page, testOrigin);

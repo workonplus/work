@@ -130,7 +130,7 @@ const nwTitle = el => el.querySelector('.nw-title')?.textContent || '';
 //   부르는 화면의 매체 삭제 한 곳(outside-statements.js removeMedia: 확인 → 서버 끔 → 알림 [되돌리기]). 넘기지 않은 화면(홈·노트)은 전처럼 항목 없음.
 //   항목은 메뉴를 열 때 한 번에 정한다(늦게 붙거나 빠지지 않음). 밀기 칸·마우스 단추에는 넣지 않는다(세 칸 기준 S70-65).
 export function bindNowRows(host, {row, itemOf, isSaved = () => false, canDelete = () => false, canEdit = () => false, onEdit = null, onMemo = null, shareOf = null, saved = false, changed = () => {}, enabled = () => true, titleOf = nwTitle, rate = false, mediaOf = null, onRemoveMedia = null} = {}) {
-  if (!host) return {close() {}};
+  if (!host) return {close() {}, keep: paint => paint()};
   const rates = !!rate && !saved;
   if (rates) { loadRatings(); globalThis.window?.addEventListener?.('kptu:view-changed', () => { if (host.isConnected) loadRatings(); }); }
   // 하나를 하고 되돌리기 길을 알림에 건다. 저장·숨기기·빼기·삭제는 화면을 곧바로 바꾸고 서버는 뒤에서(UI-바로반영 이슈 3885).
