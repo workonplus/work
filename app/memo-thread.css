@@ -11,6 +11,8 @@
 .memo-th-text p { margin:0; white-space:pre-wrap; }
 .memo-th-text p::after { content:""; display:block; clear:both; }
 .memo-th-tail { float:right; display:inline-flex; align-items:center; gap:2px; margin-left:8px; white-space:nowrap; }
+/* AI 연결이 단 댓글(요청 5575번): 날짜 앞 작은 'AI' 글자 하나. */
+.memo-ai { font-size:var(--ds-text-meta); font-weight:var(--ds-weight-strong,700); color:var(--kptu-muted); }
 .memo-th-ties:not(:empty) { font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .memo-th-tail time { font-size:12px; color:var(--kptu-muted); }
 /* READ-메모링크: 메모 글 속 주소(링크만 글자와 다르게 — 밑줄 + 앱 링크 색). 긴 주소는 칸 안에서 줄을 바꾼다. */
