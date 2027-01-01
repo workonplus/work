@@ -10,7 +10,7 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const N1='55555555-0000-4000-8000-000000000011',L1='66666666-0000-4000-8000-000000000011';
 const img=n=>({drive_file_id:'drvS'+n,file_name:`가짜 현장 사진 ${n}.png`,mime_type:'image/png',size_bytes:6});
-const thisYear=new Date().getUTCFullYear();
+const thisYear=2026; // openHome이 화면 시계를 2026-10-06으로 멈춘다. 진짜 오늘의 해를 쓰면 해가 바뀐 날부터 다른 해의 기록이 된다
 
 async function fixture(page,width){
  await page.setViewportSize({width,height:width>900?800:844});
