@@ -90,9 +90,9 @@ test('노트 폴더로 읽는 과목: 권·과는 숫자 차례(10과가 2과 �
 });
 test('진도 줄의 노트 폴더 칸: 폴더 번호·마지막 과·읽은 날만 두고, 모양이 틀린 값은 버린다', () => {
   const F = 'f5740000-0000-4000-8000-000000000001', N = 'e5740000-0000-4000-8000-000000000001';
-  assert.deepEqual(M.cleanState(null).lib, {folder: '', last: '', read: {}});
-  assert.deepEqual(M.cleanState({lib: {folder: F, last: N, read: {[N]: 20457, x: 1, [F]: '어제'}, name: '가상 폴더'}}).lib, {folder: F, last: N, read: {[N]: 20457}});
-  assert.deepEqual(M.cleanLib({folder: '가상 폴더', last: 3, read: []}), {folder: '', last: '', read: {}});
+  assert.deepEqual(M.cleanState(null).lib, {folder: '', last: '', read: {}, split: 0});
+  assert.deepEqual(M.cleanState({lib: {folder: F, last: N, read: {[N]: 20457, x: 1, [F]: '어제'}, name: '가상 폴더', split: 0.3}}).lib, {folder: F, last: N, read: {[N]: 20457}, split: 0.3});
+  assert.deepEqual(M.cleanLib({folder: '가상 폴더', last: 3, read: [], split: 7}), {folder: '', last: '', read: {}, split: 0});
 });
 
 test('과목 폴더 저절로 잇기: 과목 폴더가 모인 곳이 하나이고 그 과목 폴더가 하나뿐일 때만, 애매하면 잇지 않는다', () => {

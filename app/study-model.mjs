@@ -27,8 +27,8 @@ export const areaOfKey = k => (k[0] === 's' ? setOf(k)?.area || '' : areaOf(Numb
 export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, uuid = v => (typeof v === 'string' && UUID.test(v) ? v : '');
-/** 과목의 노트 폴더 연결(2-5절): {folder 노트 폴더 번호, last 마지막으로 읽던 노트, read {노트: 읽은 날}}. 폴더 이름·노트 글은 두지 않는다. */
-export const cleanLib = v => { const s = plain(v), read = {}; for (const k in plain(s.read)) if (uuid(k) && Number.isFinite(s.read[k])) read[k] = s.read[k]; return {folder: uuid(s.folder), last: uuid(s.last), read}; };
+/** 과목의 노트 폴더 연결(2-5절): {folder 노트 폴더 번호, last 마지막으로 읽던 노트, read {노트: 읽은 날}, split 두 칸일 때 목록 칸 몫(0이면 기본)}. 폴더 이름·노트 글은 두지 않는다. */
+export const cleanLib = v => { const s = plain(v), read = {}; for (const k in plain(s.read)) if (uuid(k) && Number.isFinite(s.read[k])) read[k] = s.read[k]; return {folder: uuid(s.folder), last: uuid(s.last), read, split: s.split > 0 && s.split < 1 ? s.split : 0}; };
 export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : '', lib: cleanLib(s.lib)}; };
 
 /** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. */

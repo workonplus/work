@@ -7,13 +7,14 @@ import {studyId, studyTopicOf, whyName} from '../study-model.mjs';
 
 const TOPIC_NAMES = Object.freeze({history: '한국사', ncs: 'NCS', plant: '식물보호'});
 let lib = null, mods = null, reading = null, failed = false;
+const memoSubs = new Set();
 /** 공용 부품과 내 밑줄·댓글을 받는다(공부 칸을 그리기 전에 — 글이 그려진 뒤에 표시가 늦게 붙어 줄이 밀리지 않게). 못 받아도 공부는 그대로 된다.
  *  못 읽은 것은 남겨 두지 않는다: 공부에 다시 들어오거나 과목을 바꿀 때마다 부르고, 그때 아직 못 읽었으면 다시 읽는다(읽은 뒤에는 가진 것을 쓴다). 답: 읽었으면 참. */
 export function marksReady() {
   return reading ||= (async () => {
     try {
       mods ||= await Promise.all([import('../text-highlights.js'), import('../text-select-bar.js'), import('../memo-store.js')]);
-      const [h, b, m] = mods; lib = {h, b, m};
+      const [h, b, m] = mods; if (!lib) m.onMemos(() => { for (const fn of memoSubs) fn(); }); lib = {h, b, m};
       const got = await Promise.allSettled([h.loadHighlights(), m.loadMemos()]); // 이미 읽었으면 가진 것을 바로 준다
       failed = got[0].status === 'rejected';
     } catch { failed = true; }
@@ -76,6 +77,7 @@ export function noteMemoCounts() { const out = new Map(); for (const m of lib?.m
 /** 밑줄·댓글을 서버에서 다시 받는다(AI 연결이나 다른 기기가 방금 남긴 것이 보이게). 못 받으면 가진 것 그대로. */
 export const freshMarks = () => (lib ? Promise.all([lib.h.loadHighlights({force: true}).catch(() => {}), lib.m.loadMemos({force: true}).catch(() => {})]) : Promise.resolve());
 /** 댓글 목록이 바뀌면 부른다(줄의 댓글 수). 돌려주는 함수로 끊는다. */
-export const onMemoChange = fn => lib?.m.onMemos?.(fn) || (() => {});
+// 부품을 받기 전에 걸어도 된다(받으면 그때부터 알린다 — 전에는 부품보다 먼저 건 화면이 알림을 못 받았다).
+export const onMemoChange = fn => { memoSubs.add(fn); return () => memoSubs.delete(fn); };
 /** 그 글 칸의 그 밑줄 자리로. */
 export const revealIn = (zone, mark) => { if (zone && mark && lib) void lib.h.revealMark(zone, mark, {final: true}); };

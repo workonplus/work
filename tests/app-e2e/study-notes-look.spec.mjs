@@ -44,7 +44,7 @@ async function start(page, width) {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_folders', r => r.fulfill({ json: [{ id: ROOT, workspace_id: 'w', name: '가상과목', parent_id: null, sort_order: 0, color: null, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z' }] }));
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => {
       const q = new URL(r.request().url()).searchParams; if (r.request().method() !== 'GET') return r.fulfill({ status: 500, json: {} });
-      if (q.get('metadata->>folder_id')) return r.fulfill({ json: [{ id: note.id, title: note.title, updated_at: note.updated_at }] });
+      if (q.get('metadata->>folder_id')) return r.fulfill({ json: [{ id: note.id, title: note.title, updated_at: note.updated_at, parent_note_id: null, folder_id: ROOT }] });
       return r.fulfill({ json: Number(q.get('offset') || 0) ? [] : [structuredClone(note)] });
     });
     await page.route(u => u.origin === SB && ['/rest/v1/app_news_highlights', '/rest/v1/app_note_comments', '/rest/v1/app_record_links'].includes(u.pathname), r => (r.request().method() === 'GET' ? r.fulfill({ json: [] }) : r.fallback()));

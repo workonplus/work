@@ -108,6 +108,8 @@
 
 /* 노트 폴더로 읽는 과목(설계 2-5절): 권마다 접히는 목록은 시대별 목록과 같은 줄(.st-fold·.st-lesson). 읽기는 노트 읽기 부품 그대로이고 여기는 자리만 잡는다. */
 .st-lib-head{ align-items:flex-end; }
+.st-lib-locked{ margin:8px 0; }
+.st-note-subs{ margin:0 0 12px; }
 .st-lib-head h4{ margin:18px 0 6px; }
 .st-lib-acts{ display:flex; align-items:center; gap:10px; }
 .st-note-row .st-num{ width:auto; min-width:2.6em; }
@@ -115,5 +117,9 @@
 .st-note-text{ margin:0 0 12px; }
 .st-note-memos{ margin-top:16px; }
 @media (min-width:600px){
-  .st-set.st-lib{ grid-template-columns:minmax(0,15em) minmax(0,1fr); }
+  /* 목록 칸은 좁게(기본 24:76) — 글 칸이 넓어야 표 낱말이 끊기지 않는다. 경계는 공용 칸 폭 부품(split-resize.js)으로 끌고, 그 부품이 두 변수에 fr 값을 넣는다. */
+  .st:has(> .st-body .st-lib){ max-width:calc(var(--ds-read-line-width) * 1.5 + 12em); }
+  .st-set.st-lib{ --st-lib-list:24fr; --st-lib-text:76fr; --st-lib-list-min:132px; grid-template-columns:minmax(var(--st-lib-list-min),var(--st-lib-list)) minmax(0,var(--st-lib-text)); gap:var(--ds-gap-pane); }
+  .st-lib-side .st-note-row{ gap:6px; padding-left:2px; padding-right:2px; }
+  .st-lib-side .st-note-row .st-num{ min-width:2em; }
 }
