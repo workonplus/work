@@ -298,6 +298,8 @@ function allowedPath(host, path) {
 }
 
 function upstreamPath(host, path) {
+  // 이슈 5561: WORK ON+ 이용자의 공유 주소(share.workonplus.com) 탭 아이콘은 그 이름의 것. 공유 화면이 부르는 경로는 그대로 두고 내주는 파일만 바꾼다.
+  if (host === SHARE_KEPT_HOST && path === '/work/favicon.svg') return '/work/app/icons/workon/app-icon.svg';
   if (web2Host(host) && (path === '/favicon.png' || path === '/favicon.ico')) return `/work/personal/portal${path}`;
   return path;
 }

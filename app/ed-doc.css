@@ -25,6 +25,9 @@
 .ed-c-red{--ed-c:var(--ds-project-red)}.ed-c-orange{--ed-c:var(--ds-project-orange)}.ed-c-green{--ed-c:var(--ds-project-green)}
 .ed-c-blue{--ed-c:var(--ds-project-blue)}.ed-c-purple{--ed-c:var(--ds-project-purple)}.ed-c-gray{--ed-c:var(--kptu-muted)}
 .ed-hl{padding:0 1px;border-radius:2px;color:inherit}
+/* 바탕에 바로 쓴 주황·초록 글자만 한 단계 진하게(--ds-text-ink-*). 형광(손·편집기)과 음영 칸 위에서는 고른 색 --ed-c 그대로(음영 칸 규칙 .ed-sh .ed-c가 앞선다). */
+.ed-c-orange{color:var(--ds-text-ink-orange)}.ed-c-green{color:var(--ds-text-ink-green)}
+.ed-c:where(.ed-c-orange,.ed-c-green) :is(mark.hl-pen,.ed-hl),:where(mark.hl-pen,.ed-hl) .ed-c:where(.ed-c-orange,.ed-c-green){color:var(--ed-c)}
 .ed-hl-yellow{background:var(--ds-project-yellow-soft)}.ed-hl-green{background:var(--ds-project-green-soft)}.ed-hl-blue{background:var(--ds-project-blue-soft)}
 .ed-hl-pink{background:var(--ds-project-pink-soft)}.ed-hl-orange{background:var(--ds-project-orange-soft)}
 /* NOTE-인용해서쓰기: 메신저 인용 답장처럼 왼쪽 세로 줄 + 옅은 바탕(모든 노트 인용이 같은 모양). */
