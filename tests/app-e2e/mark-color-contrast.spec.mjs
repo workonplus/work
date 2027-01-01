@@ -1,7 +1,8 @@
 // 색 글자 × 형광펜, 색 글자 그대로, 밑줄 선 색의 읽힘(밝은·어두운 화면). 실제 앱 CSS만 읽는 화면에서 잰다(가짜 글).
 import {test, expect} from '@playwright/test';
+import {testOrigin} from './helpers/test-origin.mjs';
 
-const ORIGIN = process.env.APP_E2E_ORIGIN || 'http://127.0.0.1:4173';
+const ORIGIN = process.env.APP_E2E_ORIGIN || testOrigin;
 const INKS = ['red', 'orange', 'green', 'blue', 'purple', 'gray'];
 const PEN = ['yellow', 'green', 'blue', 'pink', 'orange', 'deep-green', 'deep-blue', 'deep-pink'];
 const ED = ['yellow', 'green', 'blue', 'pink', 'orange'];
@@ -9,6 +10,8 @@ const ED = ['yellow', 'green', 'blue', 'pink', 'orange'];
 async function measure(page) {
   await page.route(ORIGIN + '/app/zz-contrast.html', route => route.fulfill({contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="./base-ui.css"><link rel="stylesheet" href="./theme-tokens.css"><link rel="stylesheet" href="./ed-doc.css"><body style="background:var(--kptu-surface)"><div class="ed-doc"></div>'}));
   await page.goto(ORIGIN + '/app/zz-contrast.html');
+  // 색 규칙이 실제로 읽힌 뒤에 잰다. 하나라도 못 읽으면 여기서 그 파일 이름으로 드러난다.
+  await page.waitForFunction(() => [...document.querySelectorAll('link[rel="stylesheet"]')].every(link => link.sheet?.cssRules.length > 0), null, {timeout: 5000});
   return page.evaluate(({INKS, PEN, ED}) => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
     const ctx = canvas.getContext('2d', {willReadFrequently: true});

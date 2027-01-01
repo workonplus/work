@@ -4,7 +4,7 @@
     "stay": 2720000,
     "back": 1000,
     "start_and_round": 14190000,
-    "second_round": 202000,
+    "second_round": 283000,
     "back_late": 104000,
     "requests": {"stay": 117, "back": 2, "round": 198, "second_round": 147, "back_late": 3},
     "asks": {
