@@ -130,7 +130,8 @@ for (const at of [FOLD, SIDE]) test(`⑨ 저장한 글 ${at.width}: 두 칸의 �
 });
 test('⑨ 저장한 글: 넓은 왼쪽 칸(1280)과 한 칸 목록(412)은 한 줄 그대로', async ({page}) => {
   const {errors} = await openSavedDoc(page, 1280, {title: LONG});
-  const one = async () => { const v = await savedRow(page); expect([v.lines, v.below]).toEqual([1, false]); };
+  // 글을 연 뒤 목록을 한 번 더 그리므로(받기 전·후) 그 사이에 떨어진 줄을 재지 않게 맞을 때까지 본다.
+  const one = () => expect.poll(() => savedRow(page)).toMatchObject({lines: 1, below: false});
   await one();
   await size(page, SHUT);
   await page.goBack();
