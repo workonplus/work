@@ -6,7 +6,8 @@
   --occ-sad-ink:color-mix(in srgb,var(--kptu-muted) 72%,var(--kptu-ink)); --occ-sad-soft:color-mix(in srgb,var(--kptu-muted) 14%,var(--kptu-surface));
   --occ-warn-ink:var(--kptu-warning); }
 .occ *{ box-sizing:border-box; min-width:0; }
-.occ-home{ max-width:640px; padding:0 0 var(--ds-bar-touch); }
+.occ-home{ padding:0 0 var(--ds-bar-touch); }
+@media (min-width:761px){ .occ-home{ max-width:640px; } } /* 펼친 폴드(폰 틀)는 좌우 여백이 같게 화면을 다 쓴다(요청 5553번) */
 .occ-bar{ display:flex; align-items:center; gap:6px; margin:0 0 6px; min-height:var(--ds-bar-touch); }
 .occ-bar > .ds-seg{ flex:none; }
 .occ-bar > .row-act{ flex:none; white-space:nowrap; }

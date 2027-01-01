@@ -242,7 +242,8 @@
 /* 폰 틀 폴드(600~760px): FILES-폴드한줄(S73-120)의 '탭 · 위치 길 · … · 출처 · 보기 한 줄/두 줄' 규칙은 V93-FT1(2026-12-09)로 없앴다 — 탭은 하단바 위,
    출처 그림·보기 단추는 앱 머리 줄 제목 오른쪽이라(menu-sub-tabs.js) 이 줄에는 위치 길·정렬·[새 폴더]·[올리기]만 남아 위 기본 줄 규칙(줄바꿈)을 따른다. */
 .fx-listcol { position:relative; }
-.fx[data-fx-two] .fx-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:stretch; }
+/* 두 목록 사이 경계를 끌면 split-resize.js가 두 변수(fr)를 바꾼다(요청 5553번, files.js mountPanes). */
+.fx[data-fx-two] .fx-main { --ds-split-files-a:50fr; --ds-split-files-b:50fr; --ds-split-files-pane-min:200px; display:grid; grid-template-columns:minmax(0,var(--ds-split-files-a)) minmax(0,var(--ds-split-files-b)); align-items:stretch; }
 /* LIB-두칸아래여백 같은 종류(S60-13): [파일] 두 칸도 두 칸 높이를 긴 쪽에 맞추고 목록 아래 줄 두 개쯤(60px) 비운다(칸 상자는 그대로 블록 — 칸 안 스크롤 길 files-pane-scroll 유지). 빈 자리는 칸 상자라 반대 칸에서 끌어 놓으면 그 칸의 지금 폴더. */
 .fx[data-fx-two] .fx-list { padding-bottom:60px; }
 .fx[data-fx-two] .fx-listcol + .fx-listcol { border-left:.5px solid var(--kptu-border); }

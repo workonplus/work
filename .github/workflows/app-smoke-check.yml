@@ -1650,7 +1650,7 @@ jobs:
         run: node --test tests/bargaining-model.test.mjs tests/bargaining-report-model.test.mjs tests/agreement-split.test.mjs tests/agreement-run.test.mjs tests/agreement-model.test.mjs
 
       - name: Check split-resize column math
-        run: node --test tests/split-resize-math.test.mjs tests/height-resize-model.test.mjs
+        run: node --test tests/split-resize-math.test.mjs tests/files-split.test.mjs tests/height-resize-model.test.mjs
 
       - name: UI-칸안스크롤하나로 옆 칸 따라오기 계산 시험
         run: node --test tests/follow-pane-math.test.mjs

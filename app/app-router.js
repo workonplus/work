@@ -431,6 +431,7 @@
     const sameView=api.current&&viewFromUrl()===api.current;
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
+    if(sameView&&!closed&&passPick())return;
     restoreFromUrl('popstate');
     // 창 위에 겹이 열린 채 창만 닫혔다(그사이 옮기지도 기다리지도 않음): 창이 부른 뒤로가기는 그 겹의 칸만 떠났고 겹은 방금 닫혔다.
     // 아래에 남은 닫힌 창의 칸도 떠난다(위 windowUnder와 같은 뜻). 그 뒤로가기가 올 때까지의 이동·자리·겹은 겹 닫기와 같이 미룬다.
@@ -456,7 +457,11 @@
   //   to the screen). An item no longer there shows the list only (the screen decides; no error). show() returning false (unsaved
   //   input kept) returns to the entry left, without rewriting history.
   const PICK='kptuPick';
-  const pickShows=new Map();
+  // - pick.on(view, show, {inPane}) — inPane() false = no pane for the item at this width (a folded Fold): see passPick below.
+  const pickShows=new Map(),pickPanes=new Map();
+  // Keys of the entries recordPick wrote (not the ones a window or menu stacked above them).
+  const pickSteps=new Set();
+  const pickStep=()=>{const key=here()?.key;if(key)pickSteps.add(key)};
   // The pick in effect on the screen now. Entries pushed above a pick by a menu or a small window copy its record, so coming back
   // from them lands on the same pick: nothing to show again. A screen change forgets it (the screen may have opened another item).
   let pickNow=null;
@@ -493,25 +498,37 @@
     if(was?.view===view&&sameValues(was.values||{},clean)){setPlace(view,clean);return false}
     if(was?.view!==view&&!fromNone){
       history.replaceState({...(history.state||{}),[PICK]:{view,values:clean}},'',pickUrl(view,clean));
-      rememberRoute();movedSoon();
+      pickStep();rememberRoute();movedSoon();
       return true;
     }
     if(was?.view!==view)history.replaceState({...(history.state||{}),[PICK]:{view,values:{}}},'',dropUrl(view));
     // The entry left keeps its own item in the address (a screen may have written the new one there already).
     else history.replaceState(history.state,'',pickUrl(view,was.values||{}));
+    pickStep();
     const state={...(history.state||{}),[PICK]:{view,values:clean}};
     if(!base)delete state[LAYERS];
     delete state.kptuOverlay;
     history.pushState(state,'',pickUrl(view,clean));
+    pickStep();
     // Over a base layer the new entry keeps its list, and › over it after the layer was closed by ‹ opens the layer again.
     if(base)keepReopen(layers.at(-1));
     rememberRoute();movedSoon();
     return true;
   }
-  function onPick(view,show){
+  function onPick(view,show,{inPane=null}={}){
     if(typeof show!=='function')return()=>{};
     pickShows.set(view,show);
-    return()=>{if(pickShows.get(view)===show)pickShows.delete(view)};
+    if(typeof inPane==='function')pickPanes.set(view,inPane);else pickPanes.delete(view);
+    return()=>{if(pickShows.get(view)===show){pickShows.delete(view);pickPanes.delete(view)}};
+  }
+  // 요청 5553번: 펼친 폴드에서 고른 항목들의 칸은 접으면(상세 칸이 없는 폭) 모두 같은 목록이라, 창을 닫은 뒤의 뒤로가기가 고른 수만큼 헛돌았다.
+  // 고른 항목의 칸에서 같은 화면의 아래 칸으로 내려온 뒤로가기는 그 칸을 지나가 한 번에 앞 화면으로 간다(위 skipStaleLayer와 같은 뜻).
+  // 창·메뉴를 닫고 내려온 것(떠난 칸이 고른 항목의 칸이 아님)과 다른 화면에서 돌아온 것은 지나가지 않는다. Web2 첫 기록보다 아래로는 가지 않는다.
+  function passPick(){
+    const view=api.current,entry=here(),inPane=pickPanes.get(view);
+    if(!(traverseDelta<0)||!entry||!inPane||inPane()||pickOf(history.state)?.view!==view||!pickSteps.has(pickLeft)||entry.index<=firstOwnIndex(entry))return false;
+    history.back();
+    return true;
   }
   // Back or forward landed on a picked item's entry: its screen shows that item again.
   function showPick(){
@@ -1102,7 +1119,7 @@
     movedSoon();
   });
   window.addEventListener('kptu:session-changed',e=>{
-    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();movedSoon();return}
+    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();pickSteps.clear();movedSoon();return}
     if(appReady())restoreFromUrl('session');
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
