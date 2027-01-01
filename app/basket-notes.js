@@ -400,7 +400,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     noteOf:id => { const n = loaded ? notes.find(row => row.id === id) : null; return n ? {title:n.title, ...(hasBody(n) ? {raw_text:n.raw_text} : {})} : undefined; },
     openNoteMenu:(anchor, id, x) => { const n = notes.find(row => row.id === id); if (!n || !anchor) return false; if (busy || selected && (!splitOpen() || editing)) return true; if (x) window.KPTUContextMenu?.pinAt?.(anchor, x.x, x.y); openMenu(anchor, n, 'saved'); return true; },
     noteText:id => { if (!loaded) return undefined; const n = notes.find(row => row.id === id); return n ? (hasBody(n) ? String(n.raw_text || '') : undefined) : null; },
-    noteHidden:id => pinLock.noteHidden(notes.find(row => row.id === id))});
+    // 생활이 관리하는 노트(rowById)의 밑줄도 같은 잠금으로 가린다. 모르는 노트(삭제됨)는 어느 폴더였는지 알 수 없어, 노트 잠금이 걸려 있는 동안 가린다.
+    noteHidden:id => { const row = rowById(id); return row ? pinLock.noteHidden(row) : pinLock.notesHidden(); }});
   // S69-27 노트 휴지통: 수는 목록을 읽을 때 함께 읽고(refresh), 노트를 지운 뒤에 다시 읽는다. 되돌리면 목록을 다시 읽어 원래 폴더에 다시 보인다.
   // 끄는 중에는 다시 그리지 않는다(잡은 줄이 떨어져 나가지 않게 — 놓은 뒤 옮기기가 어차피 다시 그린다).
   const trashRepaint = () => { if (loaded && view === 'folder' && !dragging) renderList(); };

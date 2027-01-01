@@ -4,7 +4,7 @@
 // 지키는 것: 처음부터 한 번에 그림(RC5-01) · 무작위지만 하루 동안 같음(새로고침·다른 기기) · 뺄 것은 빠짐(지운 원문·가족 노트·다시 안 보기·같은 글 둘째 줄) ·
 // 누르면 원문 그 밑줄 자리, 뒤로 한 번에 홈 그대로(J1·J4) · 본 기록 PATCH(view_prefs.resurface, 기기 저장 없음) · 줄 메뉴(우클릭·꾹 누르기) · 폰 412·폴드 884·PC 1280.
 import { test, expect } from '@playwright/test';
-import { openHome } from './helpers/home-entry.mjs';
+import { openHome, openQuickBox } from './helpers/home-entry.mjs';
 import { itemKey, pickResurface, readResurface } from '../../app/resurface-model.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -44,7 +44,7 @@ function expected(rec = readResurface(null), opts) {
   return pickResurface(cands, rec, TODAY, opts).picks.map(c => c.text);
 }
 
-async function boot(page, width, height, { hold = null, hls = HLS, memos = MEMOS } = {}) {
+async function boot(page, width, height, { hold = null, hls = HLS, memos = MEMOS, after = null } = {}) {
   await page.setViewportSize({ width, height });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -71,7 +71,7 @@ async function boot(page, width, height, { hold = null, hls = HLS, memos = MEMOS
     }
     return route.fallback();
   });
-  const home = await openHome(page, { resurfaceLine: true, beforeLoad: install });
+  const home = await openHome(page, { resurfaceLine: true, beforeLoad: async () => { await install(); await after?.(); } });
   await expect(page.locator('#journalRoot [data-journal-date]')).toHaveCount(7);
   return { home, errors, calls };
 }
@@ -133,7 +133,7 @@ test('412: 열자마자 펼친 5줄 · 머리 줄을 누르면 접히고 다시 
   await expect(rows(page)).toHaveCount(5);
   await toggle.click(); // 접은 채 새로고침 → 서버·기기에 접힘을 저장하지 않으므로 다시 펼침
   await expect(rows(page)).toHaveCount(0);
-  await page.reload();
+  await page.reload(); await openQuickBox(page);
   await expect(rows(page)).toHaveCount(5);
   expect(await page.evaluate(() => window.__rsDeviceWrites)).toEqual([]);
   expect(JSON.stringify(f.home.prefs.value || {})).not.toMatch(/open|fold|collapse/i);
@@ -148,7 +148,7 @@ test('412: 무작위지만 하루 동안 같은 5줄 — 본 기록 PATCH, 새�
   // 펼쳐 보인 3줄 = 오늘 본 것으로 서버 화면 기억에 저장(글 내용 없이 열쇠만).
   await expect.poll(() => seenToday(f).length).toBe(5);
   expect(JSON.stringify(f.home.prefs.value.resurface)).not.toMatch(/가상|문단/);
-  await page.reload();
+  await page.reload(); await openQuickBox(page);
   await expect(line(page).locator('[data-resurface-count]')).toHaveText('5');
   await expect(rows(page)).toHaveCount(5);
   expect(await texts(page)).toEqual(first);
@@ -179,7 +179,7 @@ test('412: [↻ 다른 것] = 다른 5줄(새로 고쳐도 그대로) — 뺄 �
   expect(new Set(all).size).toBe(10);
   // 후보 12개 중 10개를 봤고 2개가 남았으니 [↻]는 아직 있다.
   await expect(line(page).locator('[data-resurface-other]')).toHaveCount(1);
-  await page.reload();
+  await page.reload(); await openQuickBox(page);
   await expect(rows(page)).toHaveCount(5);
   expect(await texts(page)).toEqual(second);
   expect(f.errors).toEqual([]);
@@ -303,4 +303,117 @@ test('412: 노란 형광 줄에 단 메모 줄 — 그 글을 안 연 상태에�
   expect(memoRows.length, '메모 줄이 하나도 안 뽑힘 — 시험 자료 조정 필요').toBeGreaterThan(0);
   const yellow = await page.evaluate(() => { const d = document.createElement('div'); d.className = 'hl-c-yellow'; document.body.append(d); const v = getComputedStyle(d).getPropertyValue('--hl-line').trim(); d.remove(); const i = document.createElement('i'); i.style.color = v; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
   for (const r of rows) { expect(r.cls, r.key).toContain('hl-c-yellow'); expect(r.c, r.key).toBe(yellow); }
+});
+
+// 잠금: 잠근 노트 폴더(하위 폴더·옛 폴더 이름·노트로 비춘 사업 보고 포함)와 잠긴 텔레그램의 밑줄·댓글은 잠긴 동안 홈에 한 번도 그려지지 않고, 풀면 나온다.
+// 판정은 노트 화면과 같은 feature-lock.js. 못 읽었으면 가린다. 가린 줄은 본 것으로 적지 않는다.
+const F_LOCK = U('e', 1), F_SUB = U('e', 2), F_OPEN = U('e', 3), N_SUB = U('d', 11), N_OLD = U('d', 12), N_OPEN = U('d', 13), MEET = U('f', 1), TG = U('f', 2);
+const LOCK_HLS = [hl(H(21), 'reading', R(1), '보통 글 밑줄'), hl(H(22), 'note', N_OPEN, '열린 폴더 밑줄'), hl(H(23), 'note', N_SUB, '감춘 하위 폴더 밑줄')];
+const LOCK_MEMOS = [{ id: M(21), target_type: 'note', target_id: N_OLD, target_title: '감춘 옛 이름 제목', body: '감춘 옛 이름 댓글', quote: null, kind: null, created_at: at(5), updated_at: at(5) },
+  { id: M(22), target_type: 'meeting', target_id: MEET, target_title: '감춘 보고 제목', body: '감춘 보고 댓글', quote: null, kind: null, created_at: at(6), updated_at: at(6) }];
+const OPEN_TEXTS = ['보통 글 밑줄', '열린 폴더 밑줄'];
+async function lockBoot(page, width, { pin = '1234', folders = [F_LOCK], features = [], fail = false, hls = LOCK_HLS, memos = LOCK_MEMOS } = {}) {
+  const s = { fail };
+  // 한 번이라도 그려진 줄 글을 모두 모은다(깜박임도 잡는다).
+  await page.addInitScript(() => {
+    window.__rsDrawn = []; window.__rsPaints = 0;
+    new MutationObserver(list => {
+      if (list.some(m => m.target.matches?.('[data-journal-resurface]') && [...m.addedNodes].some(n => n.querySelector?.('[data-resurface-row]')))) window.__rsPaints++;
+      for (const e of document.querySelectorAll('[data-journal-resurface] [data-resurface-row]')) window.__rsDrawn.push(e.textContent);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const install = async () => {
+    await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_lock_'), route => {
+      const name = new URL(route.request().url()).pathname.split('/').pop();
+      if (s.fail && name === 'app_lock_note_folders') return route.fulfill({ status: 500, json: {} });
+      if (name === 'app_lock_read') return route.fulfill({ json: { has_pin: !!pin, features, relock: '5m', left: 5, blocked_until: null } });
+      if (name === 'app_lock_note_folders') return route.fulfill({ json: { folders, covered: folders.length ? [F_LOCK, F_SUB] : [], top_names: folders.length ? ['가상 비밀'] : [] } });
+      if (name === 'app_lock_check') return route.fulfill({ json: { ok: route.request().postDataJSON().p_pin === pin, left: 5, blocked_until: null } });
+      return route.fulfill({ status: 404, json: {} });
+    });
+    await page.route(u => u.origin === SB && ['/rest/v1/app_notes', '/rest/v1/app_meetings', '/rest/v1/app_feed_items'].includes(u.pathname), route => {
+      const u = new URL(route.request().url()), q = u.searchParams;
+      if (route.request().method() !== 'GET') return route.fallback();
+      if (u.pathname.endsWith('app_meetings')) return (q.get('id') || '').startsWith('in.(') ? route.fulfill({ json: [{ id: MEET }] }) : route.fallback();
+      if (u.pathname.endsWith('app_feed_items')) return (q.get('id') || '').startsWith('in.(') ? route.fulfill({ json: [{ id: TG }] }) : route.fallback();
+      if (q.has('record_ref')) return route.fulfill({ json: [{ record_ref: MEET, folder_id: F_LOCK, folder: '가상 비밀' }] });
+      if (!(q.get('id') || '').startsWith('in.(')) return route.fallback();
+      const note = (id, folder_id, folder) => ({ id, ai_export_allowed: true, family_list: null, family_past: null, folder_id, folder });
+      return route.fulfill({ json: [note(N_SUB, F_SUB, '안쪽'), note(N_OLD, null, '가상 비밀'), note(N_OPEN, F_OPEN, '보통')] });
+    });
+  };
+  const f = await boot(page, width, 915, { hls, memos, after: install });
+  return Object.assign(s, { f, errors: f.errors });
+}
+const drawn = page => page.evaluate(() => window.__rsDrawn.join('|'));
+async function unlock(page) {
+  await page.evaluate(() => window.KPTUFeatureLock.askNotes());
+  for (const d of '1234') await page.locator(`dialog.lk-here [data-lk-key="${d}"]`).click();
+}
+const relock = page => page.evaluate(() => { const fl = window.KPTUFeatureLock, r = fl.settings().relock; fl.applySaved({ features: fl.settings().features, relock: 'close' }); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; fl.settings().relock = r; });
+const KEY = { sub: itemKey('h', H(23)), old: itemKey('m', M(21)), meet: itemKey('m', M(22)) };
+
+for (const width of [412, 1280]) test(`${width}: 잠근 폴더 노트의 밑줄·댓글은 잠긴 동안 한 번도 그려지지 않고 본 것으로 적히지 않는다 — 풀면 나오고, 다시 잠기면 빠졌다가 풀면 같은 줄이 돌아온다`, async ({ page }) => {
+  const s = await lockBoot(page, width);
+  await expect(rows(page)).toHaveCount(2);
+  expect((await texts(page)).sort()).toEqual([...OPEN_TEXTS].sort());
+  await expect(line(page).locator('[data-resurface-count]')).toHaveText('2');
+  expect(await page.evaluate(() => window.__rsPaints)).toBe(1); // 한 번에 그린다
+  await expect.poll(() => seenToday(s.f).length).toBe(2);
+  for (const k of Object.values(KEY)) expect(seenToday(s.f)).not.toContain(k);
+  expect(await drawn(page)).not.toContain('감춘');
+
+  await unlock(page);
+  await expect(rows(page)).toHaveCount(5);
+  const all = await texts(page);
+  expect(all.filter(t => t.startsWith('감춘')).sort()).toEqual(['감춘 보고 댓글', '감춘 옛 이름 댓글', '감춘 하위 폴더 밑줄']);
+  await expect.poll(() => seenToday(s.f).length).toBe(5);
+
+  await relock(page);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(line(page)).not.toContainText('감춘');
+  await unlock(page);
+  await expect(rows(page)).toHaveCount(5);
+  expect(await texts(page)).toEqual(all);
+  expect(s.errors).toEqual([]);
+});
+
+test('412: 잠근 폴더 목록을 못 읽었으면 노트 줄은 모두 가리고 다른 글 줄만 보인다 — 읽히면 나온다', async ({ page }) => {
+  const s = await lockBoot(page, 412, { folders: [], fail: true });
+  await expect.poll(() => texts(page)).toEqual(['보통 글 밑줄']);
+  expect(await drawn(page)).not.toContain('폴더');
+  s.fail = false;
+  await page.evaluate(() => window.KPTUFeatureLock.refresh());
+  await expect(rows(page)).toHaveCount(5); // 잠근 폴더가 없다
+});
+
+test('412: 잠금을 쓰지 않으면 처음부터 모두 한 번에 보인다', async ({ page }) => {
+  await lockBoot(page, 412, { pin: null, folders: [] });
+  await expect(rows(page)).toHaveCount(5);
+  expect(await page.evaluate(() => window.__rsPaints)).toBe(1);
+});
+
+test('412: 다른 화면에서 잠금이 풀리고 다시 잠겨도 홈에는 가린 채 돌아온다 — 안 본 줄은 적지 않는다', async ({ page }) => {
+  const s = await lockBoot(page, 412);
+  await expect(rows(page)).toHaveCount(2);
+  await expect.poll(() => seenToday(s.f).length).toBe(2);
+  await page.evaluate(() => window.KPTURouter.go('tasks', { source: 'delegated' }));
+  await expect(page.locator('#tasksView')).toBeVisible();
+  await unlock(page);
+  await expect(line(page).locator('[data-resurface-row]')).toHaveCount(5);
+  await relock(page);
+  await expect(line(page).locator('[data-resurface-row]')).toHaveCount(2);
+  await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' }));
+  await expect(rows(page)).toHaveCount(2);
+  for (const k of Object.values(KEY)) expect(seenToday(s.f)).not.toContain(k);
+});
+
+test('412: 잠긴 텔레그램의 밑줄도 풀면 나오고 다시 잠기면 빠진다', async ({ page }) => {
+  await lockBoot(page, 412, { folders: [], features: ['telegram'], memos: [], hls: [LOCK_HLS[0], hl(H(24), 'telegram', TG, '감춘 소식 밑줄')] });
+  await expect.poll(() => texts(page)).toEqual(['보통 글 밑줄']);
+  expect(await drawn(page)).not.toContain('감춘');
+  await unlock(page);
+  await expect(rows(page)).toHaveCount(2);
+  await relock(page);
+  await expect.poll(() => texts(page)).toEqual(['보통 글 밑줄']);
 });

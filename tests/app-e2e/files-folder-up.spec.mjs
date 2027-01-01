@@ -73,11 +73,11 @@ for (const width of [390, 344]) {
     await threeDown(page);
     // 왼쪽 끝이 아닌 곳에서 민 것·왼쪽 끝에서 세로로 끈 것은 아무 일도 없다.
     const b = await box(page).boundingBox();
-    // MENU125: [드라이브] 다음 하위 탭은 [사진]이라 가운데 왼쪽 밀기는 폴더가 아니라 탭을 옮긴다. 뒤로 오면 보던 폴더 그대로.
+    // 가운데 왼쪽 밀기는 폴더도 하위 탭도 옮기지 않는다(2027-01-01 사용자 결정: [파일]은 눌러서만).
     await swipeAt(page, Math.round(width / 2), b.y + b.height / 2, -140);
-    await expect(page.locator('#photosView')).toBeVisible();
-    await page.goBack();
+    await page.evaluate(() => import('./gesture-claim.js').then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))));
     await expect(page.locator('#filesView')).toBeVisible();
+    expect(await page.evaluate(() => window.KPTURouter.current)).toBe('files');
     await expect(here(page)).toHaveText('가짜 3단');
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 4, y: b.y + 10, id: 0 }] });

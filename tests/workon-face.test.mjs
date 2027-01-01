@@ -43,8 +43,10 @@ test('소개·처리방침 쪽 머리 그림·탭 아이콘과 공유 주소의 
   try {
     const router = (await import('../cloudflare/bokdoong-router.mjs')).default;
     for (const host of ['share.workonplus.com', 'share.bokdoong.com']) await router.fetch(new Request(`https://${host}/work/favicon.svg`));
+    for (const host of [WORKON_HOST, 'bokdoong.com']) await router.fetch(new Request(`https://${host}/favicon.ico`));
   } finally { globalThis.fetch = real; }
-  assert.deepEqual(seen, ['/work/app/icons/workon/app-icon.svg', '/work/favicon.svg']);
+  assert.deepEqual(seen, ['/work/app/icons/workon/app-icon.svg', '/work/favicon.svg', '/work/app/icons/workon/app-icon-48.png', '/work/personal/portal/favicon.ico']);
+  for (const path of seen) assert.ok(existsSync(new URL(path.slice('/work/'.length), root)), path);
 });
 
 test('배포 빌드(번호 붙은 파일)도 같다: 아이콘은 이 주소의 것, 그 밖의 번호는 그대로', () => {

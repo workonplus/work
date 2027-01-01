@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {startSwipe, moveSwipe, endSwipe, swipeStep, LOCK_PX, LOCK_RATIO, RATIO, MIN_PX, MIN_FRAC, FLICK_PX, FLICK_MS, MAX_MS, EDGE_SKIP, JUMP_PX} from '../app/side-swipe-model.mjs';
 
 // V93-SW1(요청 #3882, 2026-12-09 사용자 "글 읽으면서 상하 스크롤 의도로 스크롤 했는데 좌우로 받아들이고 원치 않은 탭변경"):
@@ -77,8 +77,8 @@ test('움직임 알림 없이 두 점만 온 손짓(합성)도 같은 잠금 규
   assert.equal(endSwipe(null, {x: 0, y: 0}), 0);
 });
 
-test('같은 종류 전수: 탭·보기를 넘기는 곳(하위 탭 줄·노트 보기)이 모두 공용 bindSideSwipe 하나를 쓰고, 자기 거리·비율 숫자를 두지 않는다', () => {
-  for (const file of ['app/tab-swipe.js', 'app/basket-notes.js']) {
+test('같은 종류 전수: 보기를 넘기는 곳(노트 보기)이 공용 bindSideSwipe 하나를 쓰고, 자기 거리·비율 숫자를 두지 않는다', () => {
+  for (const file of ['app/basket-notes.js']) {
     const src = read(file);
     assert.match(src, /import \{ ?bindSideSwipe ?\} from '\.\/side-swipe\.js';/, file);
     assert.doesNotMatch(src, /Math\.abs\(dx\) < \d+|Math\.abs\(dy\) \* 2/, `${file}: 옛 두 점 판정이 남아 있음`);
@@ -93,11 +93,8 @@ test('같은 종류 전수: 탭·보기를 넘기는 곳(하위 탭 줄·노트 
     assert.doesNotMatch(src, /bindSideSwipe|side-swipe\.js|useSwipe|gesture-claim\.js|data-no-tab-swipe/, `${file}: 읽기 밀기 연결이 남아 있음`);
   }
   assert.doesNotMatch(read('app/gesture-claim.js'), /useSwipe|swipeUsed/, '읽기 화면 보기 줄 밀기 표시(쓰는 곳 없음)');
-  // 하위 탭 밀기를 켜고 끄는 판정은 메뉴 표 한 곳(tabSwipe) — 화면마다 묶음 이름 목록을 두지 않는다.
-  assert.match(read('app/menu-model.mjs'), /\{id: 'note',[^\n]*tabSwipe: false/);
-  assert.match(read('app/menu-model.mjs'), /\{id: 'life',[^\n]*tabSwipe: false/);
-  const tabs = read('app/menu-sub-tabs.js');
-  assert.match(tabs, /swipe: item\.tabSwipe !== false/);
-  assert.match(tabs, /if \(group\.swipe\) bindTabSwipe\(/);
-  assert.doesNotMatch(tabs, /'read'|'outside', 'recs'/, '묶음 이름 목록 없음');
+  // 2027-01-01 사용자 결정: 좌우 밀기로 옆 칸(메뉴의 하위 탭)에 가는 길은 어느 메뉴에도 없다 — 끄는 표시로 숨기지 않고 코드·연결을 없앴다.
+  assert.equal(existsSync(new URL('../app/tab-swipe.js', import.meta.url)), false);
+  for (const file of ['app/menu-sub-tabs.js', 'app/org-biz-tabs.js']) assert.doesNotMatch(read(file), /side-swipe|tab-swipe|SideSwipe|TabSwipe/, `${file}: 하위 탭 밀기 연결이 남아 있음`);
+  assert.doesNotMatch(read('app/menu-model.mjs'), /tabSwipe/);
 });

@@ -1361,8 +1361,12 @@ test('the notice link never carries a sealed sign-in value and cannot leave work
 });
 
 test('workonplus.com keeps the favicon, /s/ short addresses, about pages and the Web1 move; refuses POST', async () => {
-  const icon = await request('https://workonplus.com/favicon.png', { upstream: new Response('png') });
-  assert.equal(icon.calls[0].url, 'https://workonplus.github.io/work/personal/portal/favicon.png');
+  // 기본 탭 아이콘 주소도 WORK ON+ 그림(PNG) 하나. 있는 파일인지는 tests/workon-face.test.mjs.
+  for (const path of ['/favicon.png', '/favicon.ico']) {
+    const icon = await request(`https://workonplus.com${path}`, { upstream: new Response('png', { headers: { 'Content-Type': 'application/octet-stream' } }) });
+    assert.equal(icon.calls[0].url, 'https://workonplus.github.io/work/app/icons/workon/app-icon-48.png');
+    assert.equal(icon.response.headers.get('Content-Type'), 'image/png');
+  }
   const short = await request(`https://workonplus.com/s/${SLUG}`);
   assert.equal(short.response.status, 302);
   assert.equal(short.response.headers.get('Location'), `https://share.workonplus.com/work/share/?s=${SLUG}`);

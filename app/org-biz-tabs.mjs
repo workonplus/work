@@ -33,15 +33,6 @@ export function visibleTabs(features = null) {
   return TABS.filter(tab => keep.has(tab.view));
 }
 
-/** 좌우 밀기: 지금 탭에서 dir(+1 = 다음, -1 = 앞) 쪽 탭의 화면 이름. 끝이면 null(넘어가 돌지 않는다). */
-export function stepTab(view, dir, features = null) {
-  const list = visibleTabs(features), at = list.findIndex(tab => tab.id === tabOfView(view));
-  if (at < 0 || (dir !== 1 && dir !== -1)) return null;
-  return list[at + dir]?.view || null;
-}
-
-// 좌우 밀기 판정은 공용 side-swipe-model.mjs 한 곳으로 옮겼다(V93-SW1 — 방향 잠금, 요청 3882번).
-
 // ORG-탭안보기메뉴(2026-11-29 사용자 결정 "PC만 이 시안대로"·"B안", docs/design/approved/org-tab-view-menu.md):
 // PC(앱 틀 넓은 폭)에서는 큰 탭 아래 보기 줄([목록|전체 표])·보기 상자([목록 ▾])를 없애고, 켜진 큰 탭 안에 지금 보기 이름 + 꺾쇠를 넣는다.
 // 켜진 탭을 다시 누르면 탭 바로 아래 작은 메뉴로 보기를 바꾼다. 보기 목록은 이 표 한 곳(값·글자는 그 화면 상태와 같다):

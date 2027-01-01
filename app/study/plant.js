@@ -10,6 +10,8 @@ import {makeNotes} from './notes.js';
 const Q = new Map(ITEMS.map(x => [`q${x[0]}`, x])), COUNT = 10, TRAPS = ITEMS.filter(x => x[4]).map(x => `q${x[0]}`);
 const ASK = '이 병의 병원체는?', name = id => Q.get(id)[1];
 const spec = id => { const [, t, kind, why] = Q.get(id); return {body: [el('p', {class: 'st-dim', textContent: ASK}), el('p', {class: 'st-face', textContent: t})], ask: t, options: KINDS.map(k => [k, k === kind]), answer: kind, why, label: '병원체', about: `과목: 식물보호산업기사 식물병리학 · 병 이름과 병원체\n${t}\n정답: ${kind}\n${why}`}; };
+/** 오답(wrong.js)이 쓰는 것. */
+export const bank = {spec, known: id => Q.has(id), line: name};
 
 const tips = rows => el('dl', {class: 'st-kv is-year is-tips'}, rows.map(([k, line, list]) => el('div', {}, el('dt', {textContent: k}), el('dd', {}, el('b', {textContent: line}), el('span', {class: 'st-dim is-block', textContent: list})))));
 

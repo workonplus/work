@@ -77,7 +77,7 @@
 | RC3-03 | 뒤로가기 = 맨 위 한 겹 닫기(창·고르기·전체 화면) → 직전 화면 그 스크롤 자리. 전체 화면으로 키운 것도 뒤로 한 번에 원래대로 | 8 | #4114 #4158 PR #3563 #3578 #3797 #3886 #3962 #4018 | P2·B1·S11, Z2a | `back-closes-top.spec.mjs`, `note-full-view.spec.mjs`, `nav-pc-back-history.spec.mjs` — **편집 중 뒤로가기는 결정 대기(시험 없음)** |
 | RC3-05 | 폰 탭 줄은 엄지 닿는 아래 막대(PC엔 아래 탭 없음), 같은 종류 탭 줄은 같은 모양(한 칸만 다른 색 없음), 탭이 빠진 윗줄 단추는 제목 줄로 합친다 | 5 | #3992 #4014 #4021 #3879 #3767 | design-decisions 'FILES-탭하단'·'RLN1'·'RBP1'·'VIEW-탭거르기통일' | `read-bottom-bar.spec.mjs`, `files-tabs-bottom.spec.mjs`, `org-biz-tabs-bottom.spec.mjs`, `view-tabs-one-look.test.mjs` |
 | RC3-01 | 위아래로 밀 때 탭이 바뀌지 않는다: 처음 움직인 방향으로 잠그고, 판정은 공용 밀기 부품 한 곳 | 2 | #3882 #3976 | P1 | `swipe-direction-lock.spec.mjs`, `side-swipe-model.test.mjs` |
-| RC3-02 | 탭 사이 좌우 밀기는 정한 화면에서만(글 읽기는 탭 밀기 없음), 하위 탭 묶음은 한 묶음도 빠지지 않게 같은 규칙 | 2 | #3733 #3976 | P1 | `sub-tabs-swipe.spec.mjs` |
+| RC3-02 | 메뉴의 옆 칸으로는 좌우 밀기로 옮기지 않는다(2027-01-01 사용자 결정 — 눌러서만), 하위 탭 묶음은 한 묶음도 빠지지 않게 같은 규칙 | 2 | #3733 #3976 | P1 | `sub-tabs-swipe.spec.mjs` |
 | RC3-06 | 글 머리는 아래로 밀면 숨고 위로 조금 밀면 다시 보인다. 같은 동작은 공용 부품 하나 | 2 | #3773 #4203 | RH1~RH3 | `read-head-reveal.spec.mjs` |
 | RC3-04 | 모아 보기(메모·밑줄) 줄을 누르면 뒤로가기를 거치지 않고 원문 그 자리로 간다 | 1 | #3958 | 16절 J, Q5 | `memo-jump.spec.mjs` |
 | RC3-07 | 화면·칸을 하나로 합칠 때 없어지는 화면이 지키던 규칙(기능 잠금 가림·원문 그 자리 열기·다시 누르면 처음 보기)을 남는 화면으로 함께 옮긴다. 막대 근처 [+]는 막대 칸을 가리지 않고, 주소로 열어도 전환 줄이 처음부터 그 모양이다 | 1 | PR #4703 | P2·U1 | `news-highlights-telegram.spec.mjs`, `reading-default-all.spec.mjs`, `note-six-bar.spec.mjs` |

@@ -18,7 +18,10 @@ export function farOf(z) {
 export const FAR_LABEL_H = 20;
 // BOARD-글자8단계: 큰 글자(5~8단계) 상자의 이름표는 멀리서도 그만큼 크게(basket.css --nb-far-f와 같은 값) — 겹침 계산도 그 크기로.
 export const farFontFactor = font => ({5:1.4, 6:1.8, 7:2.4, 8:3.2})[font] || 1;
-export const farLabelWidth = text => [...String(text).slice(0, 40)].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e7f ? FAR_PX : Math.round(FAR_PX * 0.55)), 14);
+// 이름표 글자: FAR_LABEL_MAX자를 넘으면 잘린 자리에 '…'을 붙인다(끝난 글처럼 보이지 않게). 화면 이름표와 겹침 계산이 이 함수 하나를 쓴다.
+export const FAR_LABEL_MAX = 40;
+export const farLabelText = text => { const all = [...String(text ?? '')]; return all.length > FAR_LABEL_MAX ? `${all.slice(0, FAR_LABEL_MAX - 1).join('').trimEnd()}…` : all.join(''); };
+export const farLabelWidth = text => [...farLabelText(text)].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e7f ? FAR_PX : Math.round(FAR_PX * 0.55)), 14);
 export function farLabelHides(items, z) {
   const hide = new Set(), kept = [];
   if (!(z > 0)) return hide;

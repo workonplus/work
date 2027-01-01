@@ -13,6 +13,7 @@
 | `workonplus.com/`·`/work/app/**` | 누구에게나 **앱**. `bokdoong.com`과 같은 Pages 파일·캐시·CSP·보안 머리글이고, HTML과 설치 정보의 이름·아이콘·주소만 WORK ON+ 것으로 바꿔 내준다(`cloudflare/workon-face.mjs`). 바꿔 내주는 화면은 늘 새로 받는다(304 없음) |
 | `workonplus.com/work/about/**` | 같은 소개·처리방침·약관을 WORK ON+ 이름과 이 주소로 |
 | `workonplus.com/work/app/onedrive-return.html`·`/work/app/oauth-consent/` | `bokdoong.com`의 같은 주소로 302. 마이크로소프트와 Supabase(Site URL)가 아는 주소가 하나라서다. 원드라이브는 시작한 곳이 `workonplus.com`이면 state 꼬리 `~won`을 보고 돌아온다(`app/onedrive-return.js`). Claude 연결 동의는 운영자 기능이다 |
+| `workonplus.com/favicon.ico`·`/favicon.png` | WORK ON+ 아이콘(PNG). 아이콘 줄이 없는 화면에서 브라우저가 스스로 묻는 주소 |
 | `workonplus.com/s/<짧은 주소>`, 이 주소에서 만드는 공유 링크 | `share.workonplus.com` |
 | `nojoplus.com` | 안내 한 장, 단추는 `workonplus.com`의 같은 화면 |
 | `bokdoong.com` | 그대로. 전체 기능(`full_app`)이 없는 사람이 로그인하면 앱 대신 '이 주소는 쓰지 않아요' 한 장과 `workonplus.com` 단추(같은 화면, 로그인 값은 싣지 않음). 기능 목록을 모르면 그대로 연다 |

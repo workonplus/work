@@ -1,13 +1,12 @@
 // NAV-조직사업합침(2026-11-28 사용자 결정): [조직·사업] 큰 탭 줄 [조직 관리][사업 관리][주간 보고]의 유일한 renderer(폰·폴드 — PC는 켜진 탭 보기 메뉴만, 아래 stripTabs).
-// V90-TB1(2026-12-08): 폰·폴드(~760px)에서 이 줄은 화면 맨 위가 아니라 하단바 바로 위 가운데 전환 줄이다(자리는 ui-standard.css 폰 전환 줄 규칙 — 그리는 곳·누르기·밀기는 그대로). PC 틀은 칸 맨 위 그대로.
-// 뜻(탭 목록·보일 탭·밀기 판정)은 org-biz-tabs.mjs 한 곳. 이 모듈은 세 칸 자리(index.html [data-orgbiz-tabs])에 같은 줄을 그리고
-// 좌우 밀기를 붙이기만 한다. 탭 단추는 [일정]·[생활] 칸 하위 줄과 같은 공용 ⑤ 보기 바꾸기(.ds-seg)이고 data-view라서,
+// V90-TB1(2026-12-08): 폰·폴드(~760px)에서 이 줄은 화면 맨 위가 아니라 하단바 바로 위 가운데 전환 줄이다(자리는 ui-standard.css 폰 전환 줄 규칙 — 그리는 곳·누르기는 그대로). PC 틀은 칸 맨 위 그대로.
+// 뜻(탭 목록·보일 탭)은 org-biz-tabs.mjs 한 곳. 이 모듈은 세 칸 자리(index.html [data-orgbiz-tabs])에 같은 줄을 그리고
+// 붙인다. 탭은 눌러서만 옮긴다(2027-01-01 사용자 결정). 탭 단추는 [일정]·[생활] 칸 하위 줄과 같은 공용 ⑤ 보기 바꾸기(.ds-seg)이고 data-view라서,
 // 누르기·처음 받기 기다림·주소·뒤로가기는 라우터(app-router.js)와 loader-v2.js의 [data-view] 길 그대로다(뒤로가기 = 이전 탭).
 // loader-v2.js가 첫 화면을 열기 전에 부르므로(고친 이름·기능 답을 받은 뒤) 탭 줄은 칸이 처음 보일 때 이미 최종 모양이다.
 // [주간 보고]는 업무일지 칸(#homeView)의 주간 쪽이라 그 칸의 자리는 화면이 weekly일 때만 보인다(홈 [하루]에는 탭 줄이 없다).
 import {word} from './brand/brand.mjs';
-import {visibleTabs, stepTab, PC_TAB_MENU_QUERY, SHORT_TAB_QUERY, tabText, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName} from './org-biz-tabs.mjs';
-import {bindTabSwipe} from './tab-swipe.js';
+import {visibleTabs, PC_TAB_MENU_QUERY, SHORT_TAB_QUERY, tabText, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName} from './org-biz-tabs.mjs';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {teamSegHoldHtml} from './org-team-seg.mjs';
 
@@ -22,7 +21,7 @@ export const tabLabel = tab => word(tab.text, 'tab');
 // [조직 관리][사업 관리][주간 보고](menu-model.mjs → topbar-actions.js)가 맡는다 — [일정]·[파일]처럼 화면 위 전환 줄은 그리지 않는다.
 // 남는 것은 켜진 탭의 보기 메뉴 단추(ORG-탭안보기메뉴) 하나뿐이고, 보기가 하나뿐인 탭(주간 보고)은 줄에 아무것도 없다.
 // ORGBIZ-보기단추짧게: 그 단추 글자는 보기 이름만('목록 ⌄') — 화면 이름은 왼쪽 메뉴가 보여 준다. 읽기 이름은 viewButtonName(화면 이름 + 보기).
-// 폰·폴드(760px까지)는 지금처럼 큰 탭 셋 + 좌우 밀기.
+// 폰·폴드(760px까지)는 지금처럼 큰 탭 셋.
 /** 이 칸 줄에 그릴 탭 목록. PC는 보기 메뉴가 있는 켜진 탭 하나(또는 없음), 폰은 보일 탭 모두. */
 export const stripTabs = (current, pc = isPc(), list = visibleTabs(features)) => (pc ? list.filter(tab => tab.id === current && hasViewMenu(tab.id)) : list);
 
@@ -138,10 +137,6 @@ function placeHome(view = window.KPTURouter?.current) {
   if (slot) slot.hidden = view !== 'weekly';
 }
 
-// 좌우 밀기: 공용 tab-swipe.js 한 곳(NAV-파일안브리핑에서 [파일] 하위 탭 줄과 함께 쓰려고 옮김, 동작 그대로).
-const bindSwipe = (panel, viewNow) => bindTabSwipe(panel, viewNow, (view, dir) => stepTab(view, dir, features));
-const onView = names => () => { const v = window.KPTURouter?.current; return names.includes(v) ? v : null; };
-
 // V90-TB2(2026-12-08): 폰·폴드 앱 머리 줄의 [목록|전체 표] 자리(index.html [data-screen-seg="head"])는 늦게 오는 org-overview.js가 채운다. 들어오기 전 찾기 칸이 넓었다가 좁아지지 않게
 // 같은 폭의 자리 표시를 이 모듈이 첫 화면 전에 미리 둔다(보이는 때는 topbar-actions.css .screen-seg-hold — 조직 관리 칸이 열려 있을 때만, 진짜 탭이 놓이면 org-overview.js placeTabs가 치운다).
 const segSlot = document.querySelector('#appView [data-screen-seg="head"]');
@@ -154,7 +149,4 @@ pcQuery?.addEventListener?.('change', () => { if (menu.active) void menu.close((
 shortQuery?.addEventListener?.('change', () => paint());
 window.addEventListener('kptu:view-prefs-ready', () => refresh());
 window.KPTUOrgBizTabs = {register, refresh};
-bindSwipe(document.querySelector('#teamView'), onView(['team']));
-bindSwipe(document.querySelector('#meetingsView'), onView(['meetings']));
-bindSwipe(document.querySelector('#homeView'), onView(['weekly']));
 window.addEventListener('kptu:view-changed', event => placeHome(event.detail?.view));

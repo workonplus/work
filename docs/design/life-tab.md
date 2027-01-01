@@ -25,7 +25,7 @@
 | 부품 | 어디 | 이 설계에서 |
 | --- | --- | --- |
 | 메뉴 원본 | `app/menu-model.mjs` ITEMS(홈·읽기·일정·노트·파일·조직·사업·사진), 폰 하단바 = 숨기지 않은 모든 칸 + [메뉴](지금 8칸, #4123), 사람별 순서·숨김은 `view_prefs.menu_layout`(서버, `view-prefs.js`) | ITEMS에 `{id:'life', label:'생활', firstSub:true, sub:[습관, 옷장, 식물]}` 한 줄. 저장된 순서에 없는 새 id는 `placeMissing`이 기본 자리에 붙임 |
-| 하위 탭 줄·밀기 | `menu-sub-tabs.js`(`subDock:'bottom'`이면 하단바 바로 위 가운데 줄), `tab-swipe.js`·`side-swipe.js`·`gesture-claim.js` | 생활 하위 탭 줄은 `subDock:'bottom'`(엄지 자리, RC3-05). 좌우 밀기는 공용 부품 그대로 |
+| 하위 탭 줄·밀기 | `menu-sub-tabs.js`(`subDock:'bottom'`이면 하단바 바로 위 가운데 줄), `side-swipe.js`·`gesture-claim.js` | 생활 하위 탭 줄은 `subDock:'bottom'`(엄지 자리, RC3-05). 좌우 밀기는 공용 부품 그대로 |
 | 뒤로가기 | `app-router.js` 겹(layer)·`history.pushState`, `mobile-modal-history.js`, `native-back-guard.js`, `edge-back-swipe.js` | 한 벌·한 그루·습관 세부·아래 판은 겹 하나씩 |
 | 습관 | `home-repeat.js`(홈 줄 + 시트의 유일한 renderer), `habit-view.mjs`(카드 글·모양), `repeat-*.js`, 표 `app_repeat_tracks`·`app_repeat_checks`·`app_repeat_entries` | **독립 화면이 없다**: 시트 안 카드 목록을 생활 › 습관 칸이 같이 쓰도록 renderer를 '그리는 곳(host)'만 받게 푼다(6절 L1) |
 | 옷장 | 노트 폴더 ⋯ [옷장으로 보기] = 폴더 `table_view.wardrobe.on`(#4619, `basket-notes.js` `toggleWardrobe`), 그림 칸 `note-wardrobe.js`·계산 `note-wardrobe-model.mjs`, 칸 틀 `note-props-model.mjs` `PROP_TEMPLATES.wardrobe`, 옷 하나 = 노트(속성 `props`, 그림 `metadata.wardrobe.svg`, 입은 날 `metadata.wardrobe.worn`) | 그림 칸 계산은 그대로 재사용. **옷 한 벌 화면은 노트 상세(`basket-notes.js`)를 빌리지 않는다** — '본문이 없는 노트입니다'(`basket-notes.js` 읽기 모드)와 '관련'(`note-related.js`)이 거기서 나온다 |
@@ -208,7 +208,7 @@
 - [생활]이 없는 작업공간(서버 기능 키 `life` 없음)과 메뉴 수정에서 [생활]을 숨긴 사람은 전처럼 [일정] 아래(달력 · 할 일 · 일기)다. 그래서 어떤 저장값에서도 이 화면이 사라지거나 두 번 나오지 않는다.
 - 자리를 정하는 곳은 `app/menu-model.mjs`의 `dayHome` 하나다. PC 왼쪽 메뉴(`topbar-actions.js`), 폰 하위 줄(`menu-sub-tabs.js` — 옛 '일정 보기 전환' 줄 셋을 없애고 이 줄 하나로), 하단바·머리 켜짐 표시, 위 줄 이름이 모두 이 표를 읽는다.
 - 폰 하위 줄은 일곱 칸이라 좁은 폰에서 옆으로 밀린다. 이름은 자르거나 두 줄로 만들지 않고, 열 때 고른 칸을 가운데로 보인다. 일기 [+]는 전처럼 이 줄 오른쪽 끝이고 줄이 그 앞에서 끝난다.
-- 좌우 밀기는 [생활] 다른 화면과 같다. [일정] 줄(그 안에 선 일기 포함)은 전처럼 밀기로 옮기지 않는다.
+- 좌우 밀기는 [생활] 다른 화면과 같다(2027-01-01 사용자 결정 뒤로는 어느 칸도 밀어서 옮기지 않는다). [일정] 줄(그 안에 선 일기 포함)은 전처럼 밀기로 옮기지 않는다.
 - 지키는 시험: `tests/app-e2e/life-day-menu.spec.mjs`([생활] 있음), `review-menu.spec.mjs`(돌아보기 자리·[생활] 없음), `schedule-tab-calendar.spec.mjs`(둘 다), `tests/menu-model.test.mjs`. 점검표 해당: RC3-01·02·05, RC4-02, RC5-01·02, RC6-02, RC11-03.
 
 ## 재발 방지 점검 (docs/design/regression-checklist.md)

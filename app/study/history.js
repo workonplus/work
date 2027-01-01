@@ -30,25 +30,27 @@ const photo = (r, asked, onShown) => el('figure', {class: 'st-relic'}, relicPic(
 const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([h, ps, pics = []]) => [el('h4', {textContent: h}), ps.map(t => el('p', {textContent: t})), pics.map(n => photo(RELICS[n]))]) : LESSONS[i].s.map(t => el('p', {textContent: t})));
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
+// ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
+function spec(id) {
+  if (id[0] === 'q') {
+    const q = Q.get(Number(id.slice(1))), answer = q[3][q[4] - 1];
+    return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], ask: q[2], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
+  }
+  if (id[0] === 'p') {
+    const r = relic(id), all = [r.answer, ...r.others], why = `${r.t}: ${r.look}`; let shown; const wait = new Promise(done => { shown = done; });
+    return {wait, body: [photo(r, true, shown), el('p', {class: 'st-q', textContent: r.ask})], ask: r.ask, options: shuffle(all.map((t, i) => [t, !i, i])), picked: i => all[i], answer: r.answer, why, label: r.t, about: `${r.ask}\n정답: ${r.answer}\n${why}`};
+  }
+  const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
+  return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], ask: pair[0], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer, lesson.k.findIndex(x => x[1] === t)]), picked: i => lesson.k[i]?.[1], answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
+}
+/** 오답(wrong.js)이 과목마다 쓰는 것: 문항 → 문제, 이 앱이 아는 문항인가, 목록에 보일 한 줄(물음이 서로 비슷한 문제는 자료 글). */
+export const bank = {spec, known, line: id => (id[0] === 'q' ? Q.get(Number(id.slice(1)))[1].replace(/\*\*/g, '') : id[0] === 'p' ? `유물 사진 · ${relic(id).ask}` : cardOf(id).pair[0])};
+
 export function mountHistory(host, {box, today, askStudy, onRun, notify}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'history'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
 
   // 노트 폴더에 써 둔 학습 노트(notes.js): 처음 화면 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
   const lib = makeNotes(host, {topic: 'history', box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '한국사'});
-
-  // ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
-  function spec(id) {
-    if (id[0] === 'q') {
-      const q = Q.get(Number(id.slice(1))), answer = q[3][q[4] - 1];
-      return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], ask: q[2], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
-    }
-    if (id[0] === 'p') {
-      const r = relic(id), why = `${r.t}: ${r.look}`; let shown; const wait = new Promise(done => { shown = done; });
-      return {wait, body: [photo(r, true, shown), el('p', {class: 'st-q', textContent: r.ask})], ask: r.ask, options: shuffle([r.answer, ...r.others]).map(t => [t, t === r.answer]), answer: r.answer, why, label: r.t, about: `${r.ask}\n정답: ${r.answer}\n${why}`};
-    }
-    const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
-    return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], ask: pair[0], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
-  }
 
   // ---------- 하루치 ----------
   function start(i) {

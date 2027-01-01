@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TABS, TAB_VIEWS, tabOfView, visibleTabs, stepTab, PC_TAB_MENU_QUERY, TAB_VIEW_OPTIONS, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName,
+import {TABS, TAB_VIEWS, tabOfView, visibleTabs, PC_TAB_MENU_QUERY, TAB_VIEW_OPTIONS, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName,
   WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekNumberShort} from '../app/org-biz-tabs.mjs';
 import {daySpan} from '../app/business-area-model.mjs';
 import {itemOf, subsOf, viewOf} from '../app/menu-model.mjs';
@@ -31,12 +31,8 @@ test('보일 탭은 목록 하나(visibleTabs): [주간 보고]는 서버 기능
   assert.doesNotMatch(dom, /display\s*=\s*['"]none|style\.display/);
 });
 
-test('좌우 밀기: 왼쪽으로 밀면 다음 탭, 오른쪽이면 앞 탭, 끝에서는 돌지 않는다', () => {
-  assert.equal(stepTab('team', 1), 'meetings'); assert.equal(stepTab('meetings', 1), 'weekly'); assert.equal(stepTab('weekly', 1), null);
-  assert.equal(stepTab('weekly', -1), 'meetings'); assert.equal(stepTab('team', -1), null);
-  assert.equal(stepTab('projects', 1), 'weekly', '사업영역 관리 창(사업 관리 위)에서도 사업 관리 기준');
-  assert.equal(stepTab('home', 1), null); assert.equal(stepTab('team', 0), null);
-  // 좌우 밀기 판정은 tests/side-swipe-model.test.mjs(공용 side-swipe-model.mjs, V93-SW1).
+test('좌우 밀기로 옆 탭에 가지 않는다(2027-01-01 사용자 결정): 그리는 곳에 밀기 연결이 없다', () => {
+  for (const file of ['app/org-biz-tabs.js', 'app/org-biz-tabs.mjs']) assert.doesNotMatch(read(file), /side-swipe|bindSwipe|bindSideSwipe|stepTab/, file);
 });
 
 test('자리·주인: 세 칸 맨 위 자리는 index.html에, 그리는 주인은 org-biz-tabs.js 하나, 첫 화면 전에 불러온다', () => {

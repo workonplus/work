@@ -1,5 +1,5 @@
 // STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부의 셈만 하는 순수 모듈(화면·서버 호출 없음).
-// 한국사·직업기초능력(NCS) 진도 한 줄(body)의 모양은 같다: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, sets:{영역:{id,n,ok,sec}} 하다 멈춘 실전 묶음, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
+// 한국사·직업기초능력(NCS) 진도 한 줄(body)의 모양은 같다: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w, l 마지막으로 틀린 날(그 뒤에 맞혔을 때), a 틀릴 때 고른 답}}, qs:{문제번호:[맞음,푼횟수]}, sets:{영역:{id,n,ok,sec}} 하다 멈춘 실전 묶음, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
 export const DAY_MS = 864e5;
 export const dayNo = key => { const [y, m, d] = String(key).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 export const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
@@ -31,13 +31,25 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 
 export const cleanLib = v => { const s = plain(v), read = {}; for (const k in plain(s.read)) if (uuid(k) && Number.isFinite(s.read[k])) read[k] = s.read[k]; return {folder: uuid(s.folder), last: uuid(s.last), read, split: s.split > 0 && s.split < 1 ? s.split : 0}; };
 export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : '', lib: cleanLib(s.lib)}; };
 
-/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. */
-export function mark(s, id, ok, today) {
-  const was = s.box[id], b = ok ? Math.min(GAP.length - 1, was ? was.b + 1 : 2) : 0;
-  s.box[id] = {b, d: today + GAP[b], w: (was?.w || 0) + (ok ? 0 : 1)};
+/** 마지막으로 틀린 날(모르면 null). 마지막 결과가 틀림이면 다시 나오는 날의 하루 전이고, 그 뒤에 맞힌 것은 맞힐 때 적어 둔 l이다(적기 전에 맞힌 옛 기록은 모른다). */
+export const lastWrong = v => (!v?.w ? null : v.b === 0 ? v.d - GAP[0] : Number.isFinite(v.l) ? v.l : null);
+// 틀릴 때 고른 답(a): 보기 차례 0~ · NO_IDEA [모르겠어요] · LEFT 모의에서 안 푼 것. 카드처럼 고른 답이 없으면 두지 않는다.
+export const NO_IDEA = -1, LEFT = -2;
+/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. pick: 고른 답(틀렸을 때만 남긴다). */
+export function mark(s, id, ok, today, pick) {
+  const was = s.box[id], b = ok ? Math.min(GAP.length - 1, was ? was.b + 1 : 2) : 0, l = lastWrong(was), a = ok ? was?.a : pick;
+  s.box[id] = {b, d: today + GAP[b], w: (was?.w || 0) + (ok ? 0 : 1), ...(ok && l != null && {l}), ...(Number.isInteger(a) && {a})};
   if (id[0] === 'q' || id[0] === 's') { const n = id[0] === 'q' ? id.slice(1) : id, q = s.qs[n] || [0, 0]; s.qs[n] = [q[0] + (ok ? 1 : 0), q[1] + 1]; }
 }
 export const due = (s, today) => Object.entries(s.box).filter(([, v]) => v.d <= today).sort((a, b) => a[1].b - b[1].b || b[1].w - a[1].w || a[1].d - b[1].d || (a[0] < b[0] ? -1 : 1)).map(x => x[0]);
+/** 오답(설계 2-6절): 한 번이라도 틀린 문항을 틀린 날이 가까운 것부터. now = 마지막으로 푼 결과가 틀림(오답), 아니면 그 뒤에 맞힌 것. */
+export const wrongList = (s, known = () => true) => Object.entries(s.box).filter(([id, v]) => v?.w > 0 && known(id)).map(([id, v]) => ({id, w: v.w, day: lastWrong(v), a: v.a, now: v.b === 0})).sort(byWrongDay);
+export const byWrongDay = (a, b) => (b.day ?? -1) - (a.day ?? -1) || b.w - a.w || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** 다시 풀 차례: 틀린 지 오래된 것부터(하다 나가도 다음에는 아직 안 푼 것부터 나온다). 같은 지문의 문제는 처음 나온 자리에 차례대로 모은다. */
+export function redoOrder(rows) {
+  const packs = new Map(); for (const r of [...rows].sort((a, b) => byWrongDay(b, a))) { const k = `${r.topic}/${setOf(r.id)?.id || r.id}`; if (!packs.has(k)) packs.set(k, []); packs.get(k).push(r); }
+  return [...packs.values()].flatMap(p => p.sort((a, b) => (a.id < b.id ? -1 : 1)));
+}
 export const nextLesson = (s, count) => { for (let i = 0; i < count; i++) if (!s.done[i]) return i; return -1; };
 /** 안 해 본 것부터, 다 했으면 한 지 가장 오래된 것. */
 export const nextTopic = (s, count) => { const n = nextLesson(s, count); if (n >= 0) return n; let at = 0; for (let i = 1; i < count; i++) if (s.done[i].d < s.done[at].d) at = i; return at; };
