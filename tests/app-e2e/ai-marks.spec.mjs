@@ -5,6 +5,9 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
 import { noteViewOpen } from './helpers/note-view.mjs';
+import { studyServer, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
+import { studyId } from '../../app/study-model.mjs';
+import { STORIES } from '../../app/study/history-stories.mjs';
 import { createHandler } from '../../supabase/functions/mcp-read/core.mjs';
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', NOTE = 'd5750000-0000-4000-8000-000000000001', SHOTS = process.env.SHOT_DIR || '', V = 'ab'.repeat(16);
 const U = n => `e5750000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
@@ -77,5 +80,25 @@ for (const width of [412, 1280]) test(`AI가 칠한 자리와 AI 댓글 표시 $
   await noteViewOpen(page, 'comment');
   await expect(page.locator(`#basketView [data-memo-line="${U(14)}"] .memo-ai`)).toHaveText('AI'); await expect(page.locator(`#basketView [data-memo-line="${U(13)}"] .memo-ai`)).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/ai-marks-list-${width}.png` });
+  expect(errors).toEqual([]);
+});
+
+for (const width of [412, 1280]) test(`공부 글에 AI가 이어 단 댓글도 앞에 AI ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const id = studyId('history', 'lesson-1'), quote = STORIES[0][0][1][0].slice(8, 30).trim(), x = { target_type: 'study', target_id: id, target_title: '한국사 · 가상', quote };
+  const memos = [memo(10, '왜 그런가요?', x), memo(11, '이어서 단 설명\n둘째 줄', { ...x, kind: 'ai' })], srv = studyServer(page, {});
+  const pen = { id: U(50), workspace_id: 'w', source_type: 'study', source_id: id, source_part: null, quote, quote_prefix: '', quote_suffix: '', memo: null, mark_kind: 'highlight', mark_color: 'green', mark_style: null, created_at: at(40), updated_at: at(40) };
+  await openHome(page, { menuLayout: null, query: '?view=study', now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: async () => {
+    await srv.install(); await routeMemos(page, { memos });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_news_highlights', r => r.fulfill({ json: [pen] }));
+  } });
+  await page.locator('#studyView .st [data-st-go]').click();
+  const zone = page.locator('#studyView [data-st-read="history/lesson-1"]'), lines = zone.locator('.hl-memo-line');
+  await expect(zone.locator('mark.hl-pen.hl-c-green')).toHaveText(quote);
+  await expect(lines).toHaveCount(2); await expect(lines.nth(0)).toHaveAttribute('data-memo-head', '왜 그런가요?'); await expect(lines.nth(1)).toHaveAttribute('data-memo-head', 'AI · 이어서 단 설명 …');
+  await lines.nth(1).click(); await expect(lines.nth(1).locator('b.ai')).toHaveText('AI');
+  const box = await lines.nth(1).boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ai-study-${width}.png` });
   expect(errors).toEqual([]);
 });
