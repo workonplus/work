@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { NOTE_CELLS } from './helpers/note-view.mjs';
 
 // V93-SW1(요청 #3882, 2026-12-09 사용자 "읽기에서 좌우 스와이프로 … 의도되지 않은 탭변경이 많음 / 글 읽으면서 상하 스크롤 의도로 스크롤 했는데
 // 좌우로 받아들이고 원치 않은 탭변경"): 좌우 밀기로 탭을 넘기는 판정은 공용 side-swipe.js 한 곳 — 처음 12px 움직인 방향으로 그 밀기 전체를 잠근다.
-// 폰 412, 실제 터치(CDP Input.dispatchTouchEvent). 위 큰 탭 = 하위 탭 줄 [읽을 거리|추천|저장한 글|아스날](tab-swipe.js),
+// 폰 412, 실제 터치(CDP Input.dispatchTouchEvent). (그때) 위 큰 탭 = 하위 탭 줄 [읽을 거리|추천|저장한 글|아스날],
 // 아래 작은 탭 = [읽을 거리]의 [글|밑줄|메모](outside-statements.js). 글은 넣지 않고 목록 칸에 긴 빈 칸만 더해 화면이 굴러가게 한다(가짜 자료 없음).
 // RSW1(2026-12-10 사용자 결정, 요청 3976번 "읽기에서 좌우 스와이프로 탭 이동 아예 빼자"): [읽기]는 위 큰 탭·작은 탭·[저장한 글] 칩 모두 밀기로 넘기지 않는다 —
-// 확실한 좌우 밀기도 그대로. 방향 잠금(공용 side-swipe.js)은 밀기가 남은 [파일] 하위 탭 줄에서 지킨다(맨 아래 시험).
+// 확실한 좌우 밀기도 그대로. 2027-01-01 사용자 결정으로 [파일] 하위 탭 밀기도 없어져, 방향 잠금(공용 side-swipe.js)은 밀기가 남은 노트 보기(폴더·목록·태그)에서 지킨다(맨 아래 시험).
 test.use({ hasTouch: true });
 
 const view = page => page.evaluate(() => window.KPTURouter?.current);
@@ -124,16 +125,18 @@ test('저장한 글 폰 412: 비스듬한 위아래 밀기도 확실한 좌우 �
   expect(page.url()).toBe(url);
 });
 
-test('파일 폰 412: 밀기가 남은 하위 탭 줄도 같은 방향 잠금 — 비스듬한 위아래 밀기는 그대로, 확실한 좌우 밀기는 옆 탭(드라이브)', async ({ page }) => {
+test('노트 보기 폰 412: 공용 밀기의 방향 잠금 — 비스듬한 위아래 밀기는 그대로, 확실한 좌우 밀기는 옆 보기(목록)', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
-  await openHome(page, { menuLayout: null, query: '?view=library' }); // FILETAB: [파일] 첫 탭은 [업무 자료]
-  await expect.poll(() => view(page)).toBe('library');
-  await page.evaluate(() => { const f = document.createElement('div'); f.style.height = '3000px'; document.getElementById('libraryView').append(f); });
+  await openHome(page, { menuLayout: null, query: '?view=basket' }); // 노트 화면 모듈을 첫 화면에서 받아 두고
+  await chooseBasketKind(page, 'note'); // [노트] 칸으로
+  const shown = () => page.locator('[data-note-list]').getAttribute('data-notes-view');
+  await expect.poll(shown).toBe('folder');
+  await page.evaluate(() => { const f = document.createElement('div'); f.style.height = '3000px'; document.querySelector('[data-note-list]').append(f); });
   await finger(page, line(320, 700, 190, 640)); // 가로 130·세로 60
   await finger(page, line(300, 700, 180, 460)); // 비스듬한 위로
   await page.waitForTimeout(400);
   await settle(page);
-  expect(await view(page)).toBe('library');
+  expect(await shown()).toBe('folder');
   await finger(page, line(320, 500, 180, 500));
-  await expect.poll(() => view(page)).toBe('files');
+  await expect.poll(shown).toBe('list');
 });

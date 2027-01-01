@@ -19,6 +19,8 @@ import {ITEMS, subsOf} from './menu-model.mjs';
 export const ORG_BIZ_MENU_ID = 'team';
 const asTab = s => Object.freeze({id: s.view, view: s.view, text: s.label, ...(s.short ? {short: s.short} : {}), ...(s.feature ? {feature: s.feature} : {})});
 export const TABS = Object.freeze((ITEMS.find(item => item.id === ORG_BIZ_MENU_ID)?.sub || []).map(asTab));
+/** 큰 탭 줄을 좌우 밀기로 넘기는가 — 메뉴 표의 같은 칸(tabSwipe)이 정한다. */
+export const TAB_SWIPE = ITEMS.find(item => item.id === ORG_BIZ_MENU_ID)?.tabSwipe !== false;
 /** 이 탭들이 맡는 라우터 화면 이름(별칭 포함 — 사업영역 관리 projects는 사업 관리 안의 창). */
 export const TAB_VIEWS = Object.freeze(['team', 'meetings', 'projects', 'weekly']);
 const VIEW_TAB = Object.freeze({team: 'team', meetings: 'meetings', projects: 'meetings', reports: 'meetings', weekly: 'weekly'});
@@ -33,7 +35,7 @@ export function visibleTabs(features = null) {
   return TABS.filter(tab => keep.has(tab.view));
 }
 
-/** 좌우 밀기: 지금 탭에서 dir(+1 = 다음, -1 = 앞) 쪽 탭의 화면 이름. 끝이면 null(넘어가 돌지 않는다). */
+/** 좌우 밀기(TAB_SWIPE가 참일 때): 지금 탭에서 dir(+1 = 다음, -1 = 앞) 쪽 탭의 화면 이름. 끝이면 null(넘어가 돌지 않는다). */
 export function stepTab(view, dir, features = null) {
   const list = visibleTabs(features), at = list.findIndex(tab => tab.id === tabOfView(view));
   if (at < 0 || (dir !== 1 && dir !== -1)) return null;
