@@ -125,8 +125,8 @@
   ]
  },
  "home": {
-  "files": 265,
-  "kb": 3111,
+  "files": 263,
+  "kb": 3103,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -255,7 +255,6 @@
    "meeting-compact.js",
    "meeting-time.js",
    "meeting-when.js",
-   "memo-model.mjs",
    "menu-dismiss.js",
    "menu-layout.js",
    "menu-model.mjs",
@@ -360,7 +359,6 @@
    "side-swipe.js",
    "small-notice.js",
    "source-flags.mjs",
-   "source-lock.js",
    "summary-note-model.mjs",
    "tab-swipe.js",
    "task-due.mjs",

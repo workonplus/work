@@ -105,3 +105,13 @@ test('저장 모양: 서버 값 거르기, 14일 지난 날 버림, 열쇠 상�
   // 가장 큰 경우(본 기록 70 + 다시 안 보기 30)도 이 칸만으로 4000바이트의 절반 안.
   assert.ok(JSON.stringify(savedResurface({seen: saved.seen, skip: s.skip})).length < 2000);
 });
+
+test('잠겨서 가린 지금 줄(held)만큼 덜 고른다 — 빈 자리를 채우지 않고, 본 기록도 그대로라 풀면 같은 5줄', () => {
+  const day = '2026-12-12', first = pickResurface(CANDS, EMPTY, day), rec = markSeen(EMPTY, day, first.picks.map(c => c.key));
+  const off = first.picks.slice(0, 2).map(c => c.key), open = CANDS.filter(c => !off.includes(c.key));
+  const shut = pickResurface(open, rec, day, {held: 2});
+  assert.deepEqual(keysOf(shut), first.picks.slice(2).map(c => c.key).sort());
+  const after = markSeen(rec, day, shut.picks.map(c => c.key)) || rec;
+  assert.equal(after.seen[day].length, 5); // 새로 적힌 줄 없음
+  assert.deepEqual(keysOf(pickResurface(CANDS, after, day)), keysOf(first));
+});

@@ -90,10 +90,11 @@ export function poolOf(cands, rec, today) {
     .map(({c}, index) => ({key: c.key, index, item: c}));
 }
 // 오늘의 5줄. other = [↻ 다른 것](지금 줄 빼고 다음 5줄). 반환 {picks: 후보들(섞은 차례), total: 고를 수 있는 수, more: [↻]로 바꿀 것이 있나}.
-export function pickResurface(cands, rec, today, {other = false} = {}) {
+// held = 지금 보이는 줄 가운데 잠겨서 가린 수(후보에서 빠져 온다): 그만큼 덜 고른다 — 빈 자리를 채우지 않아 풀었을 때 그 줄이 그대로 돌아온다.
+export function pickResurface(cands, rec, today, {other = false, held = 0} = {}) {
   const lines = poolOf(cands, rec, today);
   const remind = {day: today, picks: currentKeys(rec, today), seen: {}};
-  const got = other ? pickOther(lines, remind, today, PICK_COUNT) : pickToday(lines, remind, today, PICK_COUNT);
+  const got = other ? pickOther(lines, remind, today, PICK_COUNT) : pickToday(lines, remind, today, PICK_COUNT - held);
   return {picks: got.picks.map(l => l.item), total: lines.length, more: lines.length > got.picks.length};
 }
 // 보인 줄을 오늘 본 것으로 적은 새 기록. 이미 오늘 마지막 줄이 이 줄들이면 null(서버에 다시 쓰지 않음).
