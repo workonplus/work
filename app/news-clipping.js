@@ -229,7 +229,9 @@ function sourcesHtml() {
 
 // FILES-다시그리기메뉴자리: 자동 채우기·읽음 표시 등으로 다시 그려도 열린 폴더 ⋯ 메뉴는 같은 폴더의 새 칸에 붙는다(공용 keepMenus).
 var ncMenus; // 메뉴는 아래에서 만든다(그 전 그리기는 붙일 메뉴 없음)
-function paint() { return keepMenus(ncMenus || [], {attrs:['data-nc-folder-more']}, paintNow); }
+// 줄을 밀어 연 칸([저장]·[숨기기]·[선택])도 늦게 온 읽기(읽음 표시·평가·매체)로 다시 그릴 때 같은 줄에 그대로 둔다(row-swipe.js keep).
+var ncSwipe; // 줄 밀기는 아래에서 붙인다
+function paint() { return keepMenus(ncMenus || [], {attrs:['data-nc-folder-more']}, () => (ncSwipe ? ncSwipe.keep(paintNow) : paintNow())); }
 function paintNow() {
   if (!root) return;
   root.dataset.mode = state.mode; refreshScreenFind(); // S70-54: 목록이 아닌 칸(키워드·매체·폴더)에서는 맨 위 칸이 읽을 거리 찾기가 아니다
@@ -523,7 +525,7 @@ function rowChanged(item, kind, on) {
   else if (!hit) load().catch(() => {});
   paint();
 }
-bindNowRows(root?.querySelector('[data-nc-list]'), {row: '[data-nc-item]', itemOf: el => (el.dataset.ncItem ? {type: 'news', id: el.dataset.ncItem} : null), rate: true, // HOME-읽을거리평가
+ncSwipe = bindNowRows(root?.querySelector('[data-nc-list]'), {row: '[data-nc-item]', itemOf: el => (el.dataset.ncItem ? {type: 'news', id: el.dataset.ncItem} : null), rate: true, // HOME-읽을거리평가
   enabled: () => state.mode === 'list',
   isSaved: item => !!itemById(item.id)?.starred_at,
   canDelete: item => canDeleteNews(itemById(item.id)),
