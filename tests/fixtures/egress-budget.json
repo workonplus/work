@@ -1,12 +1,12 @@
 {
   "start": {
-    "start": 2440000,
-    "stay": 3670000,
+    "start": 2430000,
+    "stay": 2720000,
     "back": 1000,
     "start_and_round": 14190000,
-    "second_round": 380000,
+    "second_round": 283000,
     "back_late": 104000,
-    "requests": {"stay": 122, "back": 2, "round": 186, "second_round": 147, "back_late": 3},
+    "requests": {"stay": 117, "back": 2, "round": 198, "second_round": 147, "back_late": 3},
     "asks": {
       "stay": ["app_ai_feedback", "app_calendar_report_plans", "app_call_edits", "app_call_personal", "app_diary_stars", "app_dispute_stages", "app_document_briefs", "app_documents", "app_feed_days", "app_feed_items", "app_folder_prefs", "app_home_day_picks", "app_journal_drafts", "app_ledger_records", "app_library_folders", "app_meetings", "app_meetings:list", "app_memos", "app_mind_prefs", "app_news_highlights", "app_note_folders", "app_notes:basket", "app_notes:diary", "app_notes:note", "app_org_affiliation_tags", "app_org_key_people_briefs", "app_profiles", "app_project_progress_updates", "app_read_ratings", "app_reading_folders", "app_reading_items", "app_record_links", "app_repeat_checks", "app_repeat_entries", "app_repeat_tracks", "app_spaces", "app_suborganization_affiliations", "app_suborganization_assignees", "app_suborganization_dispute_stages", "app_suborganization_status_items", "app_suborganization_timeline", "app_suborganization_updates", "app_suborganizations", "app_task_attachments", "app_waiting_items", "app_workspace_members", "functions/ai-assist", "functions/cloud-files", "functions/google-calendar", "functions/google-tasks", "functions/meeting-transcribe", "functions/onedrive-photos", "functions/phone-push", "rpc/app_cloud_list_page", "rpc/app_day_plan_on", "rpc/app_input_draft_list", "rpc/app_list_stamp", "rpc/app_lock_note_folders", "rpc/app_lock_read", "rpc/app_my_features", "rpc/app_trash_list"],
       "back": ["app_workspace_members"],
@@ -27,5 +27,7 @@
     "app_spaces": 3620
   },
   "second_ratio": {"app_note_folders": 0.05, "app_library_folders": 0.05, "app_library_folder_items": 0.05, "app_documents": 0.05, "app_meetings:list": 0.05, "app_spaces": 0.05, "app_notes:note": 0.05, "app_notes:basket": 0.05},
-  "raised": []
+  "raised": [
+    {"date": "2027-01-01", "key": "start.requests.round", "to": 198, "why": "켤 때 받던 통화 전체·연결 줄 물음이 그 메뉴를 열 때로 옮겨 와 한 바퀴 물음 수만 177→188. 켤 때 물음은 115→111, 켤 때 바이트는 3.4MB→2.5MB로 줄었다"}
+  ]
 }
