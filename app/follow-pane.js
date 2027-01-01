@@ -88,7 +88,7 @@ export function roomy({ view, top, rectTop }) {
 // 두 칸이 모두 붙은 화면의 끝 여백 맞춤(follow-tail.js). 폰 틀에서 칸을 처음 붙일 때만 받는다(첫 화면에는 쓰지 않음).
 let tails = null, tailsAsked = false;
 function fitTails() {
-  if (tails) { tails.fitTails(panes, covered, cells); return; }
+  if (tails) { tails.fitTails(panes, covered, cells, besideRect); return; }
   if (tailsAsked || !phoneFrame()) return;
   tailsAsked = true;
   import('./follow-tail.js').then(m => { tails = m; fitTails(); }, () => { tailsAsked = false; }); // 못 받으면 앞의 여백 그대로, 다음에 다시

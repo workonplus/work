@@ -1,4 +1,3 @@
-import {besideRect} from './follow-pane.js';
 const GAP = 12; // 칸 아래 틈(follow-pane.js와 같은 값)
 // 요청 5553번 A-9(2027-01-01): 폰 틀(펼친 폴드)에서 나란히 선 칸이 모두 붙은 화면은 칸마다 끝 줄까지 자기 안에서 보이고 칸은 하단바·전환 줄 위에서 끝난다.
 // 그런데 화면 하나로 굴러가는 때를 위한 아래 여백(main + 화면 묶음의 전환 줄·[+] 몫)이 그대로 남아 화면이 34~98px 더 굴러가며 두 칸이 같이 올라갔다.
@@ -20,19 +19,19 @@ function endsAbove(body, list, dock) {
   return range.getBoundingClientRect().bottom + Math.max(0, ...plus.map(r => window.innerHeight - r.top - dock)) <= end;
 }
 // 칸 양옆에 선 것이 모두 칸(또는 칸을 품은 틀)이거나 다 보이는 짧은 본문인가. 칸이 화면 폭을 다 쓰면(업무 자료 두 칸 틀) 옆에 선 것이 없다.
-function allPanes(el, list, dock, cells) {
+function allPanes(el, list, dock, cells, beside) {
   for (let node = el; node.parentElement && !node.classList.contains('view-panel'); node = node.parentElement) {
     const r = node.getBoundingClientRect();
     for (const sib of cells(node.parentElement)) {
       if (sib === node || sib.contains(node) || !sib.getClientRects().length || sib.matches('.split-resize-handle,[role="separator"]')) continue;
-      if (/(absolute|fixed)/.test(getComputedStyle(sib).position) || !besideRect(r, sib.getBoundingClientRect())) continue;
+      if (/(absolute|fixed)/.test(getComputedStyle(sib).position) || !beside(r, sib.getBoundingClientRect())) continue;
       if (!list.some(p => sib.contains(p)) && !endsAbove(sib, list, dock)) return false;
     }
   }
   return true;
 }
-/** panes: 붙인 칸 Map, covered(칸 정보) → 칸 아래를 가리는 높이, cells(틀) → 나란히 선 후보(follow-pane.js). */
-export function fitTails(panes, covered, cells) {
+/** panes: 붙인 칸 Map, covered(칸 정보) → 칸 아래를 가리는 높이, cells(틀) → 나란히 선 후보, beside(a, b) → 옆에 나란히 섰나(모두 follow-pane.js가 넘긴다 — 여기서 그 파일을 부르면 서로 부르기가 되어 배포 빌드가 멈춘다). */
+export function fitTails(panes, covered, cells, beside) {
   const views = new Map(); // 화면 묶음 -> 그 안에 보이는 폰 틀 칸들
   for (const el of panes.keys()) {
     const panel = el.closest('.view-panel');
@@ -41,7 +40,7 @@ export function fitTails(panes, covered, cells) {
   for (const [panel, list] of views) {
     let tail = null;
     const dock = Math.max(0, ...list.map(el => covered(panes.get(el))));
-    if (list.length && window.innerWidth <= 760 && list.every(el => allPanes(el, list, dock, cells))) {
+    if (list.length && window.innerWidth <= 760 && list.every(el => allPanes(el, list, dock, cells, beside))) {
       const end = panel.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(panel).paddingBottom) || 0);
       tail = tailBelow({ below: dock, after: Math.max(0, end - lowest(list)) });
     }
