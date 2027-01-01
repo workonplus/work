@@ -22,6 +22,8 @@ export const scopeOf = rt => { const c = ctx(rt); return `${c?.user?.id || ''}:$
 export const ITEM_FIELDS = 'id,workspace_id,source,day,occurred_at,room_key,room_label,title,summary,points,counterpart,counterpart_basis,speaker_split,raw_count,organization_id,project_id,drive_url,pinned_at,hidden_at,created_at,updated_at';
 // The list keeps the last 120 days, read to the end in pages of PAGE rows; older ones stay in the table and in Drive.
 export const LIST_DAYS = 120;
+// 앱이 통화 화면을 미리 열 때(보이지 않는 동안)는 이만큼만 읽는다 — 전체는 화면에 들어올 때(요청 4954번: 켤 때마다 120일치 약 1MB를 받던 것).
+export const AHEAD_DAYS = 14;
 const PAGE = 500;
 // 주요 인물 '지난 기록'에 쓰는 텔레그램 줄: 글이 많은 표라 필요한 칸만, 최근 TELEGRAM_MAX줄까지 읽는다(넘으면 화면이 어느 날부터 봤는지 알린다).
 export const TELEGRAM_MAX = 4000;
@@ -174,9 +176,9 @@ export async function linkOrganization(row, organizationId, summary, rt = window
 // ---------- CALL-개인통화함 3단계: 개인 통화함(app_call_personal). 업무 읽기(위)와 섞이지 않게 이 아래에만 둔다.
 export const PERSONAL_FIELDS = 'id,workspace_id,kind,day,occurred_at,title,summary,points,counterpart,counterpart_basis,speaker_split,drive_url,hidden_at,moved_at,updated_at';
 // personal (개인 통화) and unsure (애매, 정하기 전) rows of the last LIST_DAYS days, newest first; raw_text is not in the list.
-export async function readPersonal(rt = window.KPTURuntime, today = kstDay(), {fields = PERSONAL_FIELDS, size = PAGE} = {}) {
+export async function readPersonal(rt = window.KPTURuntime, today = kstDay(), {fields = PERSONAL_FIELDS, size = PAGE, kinds = 'personal,unsure'} = {}) {
   const ws = workspaceOf(rt), from = addDays(today, -LIST_DAYS);
-  const rows = await readPages(offset => rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(personal,unsure)&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${size}&offset=${offset}`), {size, key:`feed:personal:${size}`});
+  const rows = await readPages(offset => rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(${kinds})&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${size}&offset=${offset}`), {size, key:`feed:${kinds}:${size}`});
   return rows.filter(r => r?.id && r.workspace_id === ws && (r.kind === 'personal' || r.kind === 'unsure')).map(r => ({...r, box:'personal'}));
 }
 export async function readPersonalRaw(id, rt = window.KPTURuntime) {
