@@ -668,7 +668,7 @@ a.auto-link{color:var(--kptu-link);text-decoration:underline;text-underline-offs
 
 /* 노트 글 읽기(요청 5574번): 노트 화면의 읽는 글 칸(#basketView .basket-read-text)과 다른 화면에서 같은 노트를 읽는 칸(.note-read-text — 생활 › 공부)이 함께 쓰는 글 모양.
    전에는 노트 화면 모양 파일(basket.css)에만 있어 다른 화면에서 읽으면 줄 간격·줄바꿈이 달랐다. 자리(여백·테두리·폭)는 화면마다 자기 파일에 둔다. */
-:is(#basketView .basket-read-text,.note-read-text){ font-size:15px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; color:var(--kptu-ink); }
+:is(#basketView .basket-read-text,.note-read-text){ font-size:var(--ds-text-read); line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; color:var(--kptu-ink); }
 :is(#basketView .basket-read-text,.note-read-text).md-body{ white-space:normal; }
 #appView :is(#basketView .basket-read-text,.note-read-text).md-body :is(td,th){ overflow-wrap:normal; word-break:keep-all; }
 #appView :is(#basketView .basket-read-text,.note-read-text).md-body table{ -webkit-overflow-scrolling:touch; }

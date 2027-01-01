@@ -356,14 +356,6 @@ export async function readFolderNotes(folderIds, {names = []} = {}, rt = window.
   const where = `or=${encodeURIComponent(`(${[`metadata->>folder_id.in.(${ids.join(',')})`, ...quoted].join(',')})`)}`;
   return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&${where}&select=${fields}&order=created_at.desc,id.desc`, rt, {options: {singleFlight: false}});
 }
-// STUDY-TAB(요청 5574번): 폴더 나무 하나의 노트 제목만(생활 › 공부의 과목 목록 — 글·서식·첨부는 받지 않는다, 글은 연 노트만 readNoteDoc으로). 같은 owner-RLS 읽기.
-// find: 그 폴더들 안에서 제목이나 글에 이 말이 든 노트만(서버가 찾고 제목만 돌려준다).
-export async function readFolderNoteTitles(folderIds, {find = ''} = {}, rt = window.KPTURuntime) {
-  const ids = (folderIds || []).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
-  if (!ids.length) return [];
-  const word = String(find || '').replace(/[%_*(),"\\]/g, ' ').trim(), like = word ? `&or=${encodeURIComponent(`(title.ilike.*${word}*,raw_text.ilike.*${word}*)`)}` : '';
-  return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&metadata->>folder_id=in.(${ids.join(',')})${like}&select=id,title,updated_at&order=created_at.asc,id.asc`, rt, {options: {singleFlight: false}});
-}
 // One note again (after its files were saved): the same owner-RLS read as the list. null when it is gone.
 export async function readNoteDoc(id, rt = window.KPTURuntime) {
   const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note&select=${noteFields()}`, {singleFlight:false});

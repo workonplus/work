@@ -1,7 +1,7 @@
 // STUDY-TAB 노트 폴더로 읽는 과목(설계 docs/design/study-tab.md 2-5절): 과목마다 노트 폴더 하나를 잇고, 그 폴더의 노트를 권·과 차례로 공부 칸에서 읽는다.
 // 글을 복사하지 않는다. 원본은 노트(app_notes) 하나이고 여기는 읽는 자리만이다: 본문·첨부는 노트 읽기와 같은 부품(note-read-body.js · library-note-read.js),
 // 형광펜·밑줄·본문 속 댓글은 marks.js(출처 종류 note 그대로), 글 아래 댓글은 memo-thread.js, 수정은 노트 화면의 기존 길(source-open.js openNote)이다.
-// 목록은 제목만 받고(basket-data.js readFolderNoteTitles) 글은 연 노트만 받는다. 어느 폴더인지·읽은 과·마지막으로 읽던 과는 그 과목의 진도 줄(lib) 안이다. 기기 저장 없음.
+// 목록은 제목만 받고(notes-data.js readFolderNoteTitles) 글은 연 노트만 받는다. 어느 폴더인지·읽은 과·마지막으로 읽던 과는 그 과목의 진도 줄(lib) 안이다. 기기 저장 없음.
 import {el, button} from './dom.js';
 import {noteShelf, notePlace, dayNo, guessLibFolder} from '../study-model.mjs';
 import {paintRead, noteMemoCounts, freshMarks, onMemoChange, revealIn} from './marks.js';
@@ -21,7 +21,7 @@ export function makeNotes(host, {topic, box, today, show, begin, quit, home, not
   async function load() {
     let id = lib().folder; const my = ++asked;
     try {
-      const [{readNoteFolders}, {folderSubtree}, {readFolderNoteTitles}, {withoutLife}] = await Promise.all([import('../note-folders-data.js'), import('../library-tree.js'), import('../basket-data.js'), import('../life-folders.mjs')]);
+      const [{readNoteFolders}, {folderSubtree}, {readFolderNoteTitles}, {withoutLife}] = await Promise.all([import('../note-folders-data.js'), import('../library-tree.js'), import('./notes-data.js'), import('../life-folders.mjs')]);
       const got = await readNoteFolders(rt); if (my !== asked) return; if (!got.ready) throw new Error('STUDY_FOLDERS');
       folders = got.folders;
       // 아직 잇지 않았으면: 과목 폴더가 모여 있는 곳에서 이 과목 폴더가 하나뿐일 때 저절로 잇는다(study-model guessLibFolder). 애매하면 [노트 폴더 선택] 한 줄.
@@ -81,7 +81,7 @@ export function makeNotes(host, {topic, box, today, show, begin, quit, home, not
     if (!q) { hits = null; home(); return; }
     hits = new Set(rows.filter(r => match(r.title)).map(r => r.id)); home();
     try {
-      const {folderSubtree} = await import('../library-tree.js'), {readFolderNoteTitles} = await import('../basket-data.js');
+      const {folderSubtree} = await import('../library-tree.js'), {readFolderNoteTitles} = await import('./notes-data.js');
       const got = await readFolderNoteTitles([...folderSubtree(folders, lib().folder)], {find: q}, rt); if (my !== finding || reading) return;
       const more = got.filter(r => rows.some(x => x.id === r.id) && !hits.has(r.id)); if (!more.length) return;
       for (const r of more) hits.add(r.id); home();
