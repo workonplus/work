@@ -6,7 +6,7 @@ import { start as startFiles, openFiles, setFilesView } from './helpers/files-se
 import { leftoverDeviceKeys, installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { bootLibrary, libFolder, libDoc } from './helpers/library-folder-server.mjs';
 import { plantsServer, garden, PL, HOME } from './helpers/plants-server.mjs';
-import { note, U, wardrobeServer, closet } from './helpers/wardrobe-server.mjs';
+import { note, U, wardrobeServer, closet, folder } from './helpers/wardrobe-server.mjs';
 import { habitViewFixture, farSession, HV_NOW } from './helpers/habit-view-fixture.mjs';
 import { repeatServer } from './helpers/repeat-server.mjs';
 import { openMind } from './helpers/mind-server.mjs';
@@ -169,6 +169,7 @@ for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴
     const [l, d] = [await list.boundingBox(), await detail.boundingBox()]; expect(d.x).toBeGreaterThanOrEqual(l.x + l.width); expect(Math.abs(d.y - l.y)).toBeLessThanOrEqual(1);
     await expect(page.locator(S.row(20)), '연 것이 목록 칸 안에 보인다').toBeInViewport({ ratio: .9 });
     await expect(find).toHaveCount(1);
+    for (const pane of [list, detail]) expect(await pane.evaluate(e => e.scrollWidth - e.clientWidth), '칸이 좌우로 밀리지 않는다').toBe(0);
     if (S.plus) {
       expect(await list.locator('.lw-grid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
       const plus = await page.locator('#appView button.ds-new:visible').boundingBox(); expect(plus.x).toBeGreaterThan(l.x + l.width / 2); expect(plus.x + plus.width).toBeLessThanOrEqual(l.x + l.width); expect(plus.y + plus.height).toBeLessThanOrEqual(await dockTop(page));
@@ -180,6 +181,10 @@ for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴
     await page.goBack();
     await expect(detail).toBeHidden(); await expect.poll(() => wide(list)).toBeGreaterThan(640);
     await expect.poll(() => entry(page)).toBe(was); await expect.poll(async () => Math.abs(await docY(page) - from)).toBeLessThanOrEqual(2);
+    if (view === 'arsenal') { // 앞으로 가면 마지막에 본 경기가 다시 열린다
+      const last = await page.locator(S.row(18)).getAttribute('data-ars-row');
+      await page.goForward(); await expect(page.locator(S.shown)).toHaveAttribute('data-ars-review', last); await page.goBack(); await expect(detail).toBeHidden();
+    }
     // ‹ 목록도 같은 일이고 헛도는 뒤로가기를 남기지 않는다.
     await page.locator(S.row(20)).tap(); await expect(page.locator(S.shown)).toBeVisible();
     await page.locator(S.back).tap(); await expect(detail).toBeHidden(); await expect.poll(() => entry(page)).toBe(was);
@@ -255,6 +260,38 @@ test('아스날 690: 리뷰를 보며 목록을 거르거나 찾아도 읽던 �
   expect(await top(detail)).toBeGreaterThan(100);
   await page.setViewportSize(SHUT); await settle(page); await expect(line).toBeInViewport();
   await page.setViewportSize(FOLD); await settle(page); await expect(line).toBeInViewport();
+});
+
+test('아스날 690: 두 칸의 왼쪽 목록은 줄을 바꿔 상대 이름까지 보인다', async ({ page }) => {
+  await TWO.arsenal.open(page); await page.setViewportSize(FOLD); await page.locator(TWO.arsenal.row(3)).tap(); await expect(page.locator(TWO.arsenal.shown)).toBeVisible();
+  const cut = await page.locator('#arsenalRoot .ars-row-title').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth || getComputedStyle(e).whiteSpace === 'nowrap').length);
+  expect(cut, '잘린 제목').toBe(0);
+});
+
+const COATS = (id, t, f) => note(U(id), t, U(f), { metadata: { folder_id: U(f), wardrobe: {} } });
+for (const width of [690, 884, 1280]) test(`옷장 코디 ${width}: 내 코디를 열어 왼쪽 칸이 좁으면 오늘 코디는 한 벌씩, 이름과 까닭이 읽히고 [코디로 저장]도 칸 안 · 닫으면 세 벌 나란히`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  const srv = wardrobeServer(page, { folders: [...closet(), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: [...Array.from({ length: 20 }, (_, i) => COATS(120 + i, `가상 옷 ${i}`, [2, 3, 6, 7][i % 4])), note(U(201), '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [{ note_id: U(121), layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: false }] } } })] });
+  await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install });
+  const v = page.locator('#wardrobeView'), list = v.locator('[data-lw-list]'), looks = v.locator('[data-lo-look]');
+  await expect(looks).toHaveCount(3);
+  const share = () => v.locator('[data-lo-rail]').evaluate(r => r.children[0].offsetWidth / r.clientWidth);
+  await expect.poll(share).toBeLessThan(.4);
+  await v.locator(`[data-lw-open="${U(201)}"]`).tap(); await expect(v.locator('[data-lw-title]')).toBeVisible();
+  if (width === 1280) expect(await share(), '넓은 칸은 전처럼 셋').toBeLessThan(.4);
+  else {
+    await expect.poll(share).toBeGreaterThan(.9);
+    const seen = await looks.first().evaluate(e => ({ names: [...e.querySelectorAll('.lo-look-name .lw-t, .lo-look-name > span')].filter(x => x.scrollWidth > x.clientWidth + 1).length, why: e.querySelector('.lo-why').clientWidth }));
+    expect(seen.names, '잘린 이름').toBe(0); expect(seen.why).toBeGreaterThan(90);
+    const l = await list.boundingBox(), save = await v.locator('[data-lo-save]').boundingBox(); expect(save.x + save.width).toBeLessThanOrEqual(l.x + l.width);
+  }
+  await v.locator('[data-lw-back]').tap(); await expect.poll(share).toBeLessThan(.4);
+});
+
+test('옷장 [옷] 690: 좁은 왼쪽 칸에서도 보기 단추·[자세히]·⋯가 한 줄', async ({ page }) => {
+  await LIFE.wardrobe.open(page); await page.locator(TWO.wardrobe.row(1)).tap(); await expect(page.locator(TWO.wardrobe.shown)).toBeVisible();
+  const mids = await page.locator('#wardrobeView .lw-list .lw-head').first().locator('.lw-tabs, [data-lw-look], [data-lw-screen]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  expect(mids).toHaveLength(3); expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(1);
 });
 
 test('습관 690: 식사 카드의 숫자(1,240/1,850)가 잘리지 않는다', async ({ page }) => {

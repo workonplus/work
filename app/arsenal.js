@@ -38,7 +38,7 @@ install();
 
 const root = document.getElementById('arsenalRoot');
 const $ = sel => root?.querySelector(sel);
-let matches = null, rawData = [], loading = null, failed = false, selected = null, detailOpen = false, layer = null, followed = null, listY = 0;
+let matches = null, rawData = [], loading = null, failed = false, selected = null, detailOpen = false, layer = null, followed = null, listY = 0, seat = null;
 const filters = {season: ALL, competition: ALL, query: ''};
 
 // 자료 한 번 불러오기(고전 스크립트, window.ARSENAL_MATCHES). 실패하면 [다시]로 다시 부를 수 있다.
@@ -164,7 +164,10 @@ function openMatch(id, {picked = false} = {}) {
   if (first) listY = window.scrollY;
   if (!pc.matches) {
     detailOpen = true;
-    layer ||= window.KPTURouter?.layer?.open('arsenal-review', {reopen:() => openMatch(id), close:() => { layer = null; detailOpen = false; window.KPTURouter?.setPlace?.('arsenal', {match:null}); paint(); backToList(selected); return true; }}) || null;
+    // 겹 하나에서 여러 경기를 이어 볼 수 있다: 앞으로 가면 그 겹에서 마지막에 본 경기를 다시 연다.
+    if (!layer) seat = {id};
+    const at = seat; at.id = id;
+    layer ||= window.KPTURouter?.layer?.open('arsenal-review', {reopen:() => openMatch(at.id), close:() => { layer = null; detailOpen = false; window.KPTURouter?.setPlace?.('arsenal', {match:null}); paint(); backToList(selected); return true; }}) || null;
   }
   if (first) window.scrollTo({top:0, behavior:'instant'}); // 이제 두 칸이 굴러간다
   paint();

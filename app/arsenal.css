@@ -12,6 +12,9 @@
 @media(min-width:600px) and (max-width:760px){
   #appView #arsenalView .ars[data-open="true"] .ars-body{ --ds-split-list-min:200px; --ds-split-detail-min:300px; grid-template-columns:minmax(0,var(--ds-split-list)) minmax(0,var(--ds-split-detail)); align-items:start; }
   #appView #arsenalView .ars[data-open="true"] .ars-list{ display:block; }
+  /* 좁은 목록 칸: 제목을 자르지 않고 줄을 바꿔 상대 이름까지 보인다(시안). */
+  #appView #arsenalView .ars[data-open="true"] .ars-row-top{ flex-wrap:wrap; row-gap:0; }
+  #appView #arsenalView .ars[data-open="true"] .ars-row-title{ white-space:normal; overflow-wrap:anywhere; }
 }
 @media(min-width:761px){
   /* UI-칸폭끌기전수: 목록 | 리뷰 경계를 끌어 폭 조절(split-resize.js가 --ds-split-list·detail에 fr 값을 넣음, 기본 1:2). */

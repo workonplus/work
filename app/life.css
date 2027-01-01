@@ -175,7 +175,7 @@
 .has-worn .lo-board .lo-flat{ width:min(100%,24em,42dvh); }
 .lo-meta{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 /* 오늘 코디 세 벌: 폰은 한 벌이 칸을 채우고 옆으로 넘기며(옆 벌은 안 보임, 2026-12-27 사용자 결정), 넓으면 셋이 나란히. */
-.lo-home{ max-width:60em; padding:0 var(--ds-gap-bar); }
+.lo-home{ container:lo-home / inline-size; max-width:60em; padding:0 var(--ds-gap-bar); }
 .lo-dayrow{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); }
 .lo-dayrow > .lo-day{ flex:1 1 auto; min-width:0; overflow:hidden; }
 #appView .lo-home .lo-dayrow > .lo-shuffle{ flex:none; margin-left:auto; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
@@ -210,7 +210,11 @@
 .lo-dots{ display:flex; justify-content:center; gap:var(--ds-chip-row-gap); min-height:.5em; }
 .lo-dots i{ width:.4em; height:.4em; border-radius:50%; background:var(--kptu-faint); opacity:.5; }
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
-@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
+/* 세 벌을 나란히 두는 것은 넓은 화면에서 이 칸도 넓을 때만. 코디를 열어 목록 칸이 좁아지면(펼친 폴드·884 두 칸) 폰처럼 한 벌씩 넘긴다 — 셋으로 나누면 옷 이름이 한 글자로 잘린다. */
+@media (min-width:600px){
+  @container lo-home (min-width:320px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
+  @container lo-home (max-width:319.98px){ .lo-swap-head{ flex-wrap:wrap; justify-content:flex-end; } } /* [코디로 저장]이 칸 밖으로 잘리지 않게 */
+}
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
 .lo-views{ flex:none; }
 .lo-tucks{ display:inline-flex; align-items:center; gap:var(--ds-button-gap); flex:none; }
@@ -534,7 +538,10 @@
   .lw.has-detail .lw-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
   .lw.has-detail .lw-detail{ padding-inline:var(--ds-gap-bar); }
   .lw.has-detail .lw-list button.ds-new:not(#_ #_ #_){ right:calc(var(--lw-list-end,0px) + var(--ds-gap-bar)); }
-  .lw.has-detail .lw-list .lo-swap-head{ flex-wrap:wrap; } /* 좁은 목록 칸에서 [코디로 저장]이 칸 밖으로 잘리지 않게 */
+  /* 머리 줄 끝 단추의 넓힌 누르는 범위(양옆 4~6px)까지 칸 안에 둔다 — 칸 밖으로 나가면 그만큼 옆으로 밀린다. */
+  .lw.has-detail .lw-detail .lw-top{ margin-inline:0; }
+  .lw.has-detail .lw-list .lw-head{ padding-right:var(--ds-gap-bar); }
+  .lw.has-detail .lw-tabs{ --ds-seg-pad-x:calc(var(--ds-seg-inset) * 2); } /* [코디|옷|스타일]·[자세히]·⋯가 240px 한 줄에 */
   .lw.has-detail .lw-list::after{ content:""; display:block; height:var(--ds-new-room,0px); }
 }
 @media (min-width:600px){
