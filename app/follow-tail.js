@@ -5,7 +5,7 @@ const GAP = 12; // 칸 아래 틈(follow-pane.js와 같은 값)
 // 옆 본문이 칸이 아닌 화면(노트·사진·드라이브·업무 자료 한 칸 — 본문은 화면 스크롤)은 본문이 짧아 [+]·하단바 위에서 다 끝날 때만 같게 하고(긴 나무 때문에 빈 화면이 굴러갔다),
 // 본문이 길거나 칸 아래에 다른 내용이 있는 화면은 앞의 여백 그대로다(마지막 줄을 [+] 위로 올릴 수 있어야 한다).
 // 본문이 긴 화면의 칸은 이 여백 앞에서 끝나는 틀 안에만 붙어 있을 수 있어, 맨 끝까지 내리면 틀 끝에 밀려 34~98px 올라갔다. 그래서 그 여백 가운데 떠 있는 줄 몫을 뺀
-// 만큼(over)을 틀 안으로 옮긴다: 화면 묶음의 아래 여백을 그만큼 줄이고(--follow-over-end) 틀 안에서 가장 아래까지 가는 본문 아래에 더한다(--follow-body-end). 화면 길이·마지막 줄 자리는 그대로다.
+// 만큼(over)을 틀 안으로 옮긴다: 화면 묶음의 아래 여백을 그만큼 줄이고(--follow-over-end) 틀 안에서 가장 아래까지 가는 본문 아래에 더한다(--follow-body-end). 화면 길이·마지막 줄 자리는 그대로다([+]가 없는 화면은 더하지 않는다).
 /** 순수 계산(tests/follow-pane-math.test.mjs): 칸 아래에 둘 화면 끝 여백(px). after = 칸 아래 끝에서 화면 묶음 내용 끝까지. 칸 아래에 다른 내용이 있으면 null. */
 export function tailBelow({ below, after }) {
   return after > GAP * 2 ? null : Math.max(0, Math.round(below + GAP - after));
@@ -28,20 +28,20 @@ function ownPad(el) {
 }
 const setEnd = (el, px) => { el.style.setProperty('--follow-over-end', `${px}px`); el.setAttribute('data-follow-over', ''); };
 const dropEnd = el => { el.removeAttribute('data-follow-over'); el.style.removeProperty('--follow-over-end'); };
-function putOver(panel, { over = 0, body = null, pad = 0, main = null, mainPad = 0 } = {}) {
+function putOver(panel, { over = 0, inside = 0, body = null, pad = 0, main = null, mainPad = 0 } = {}) {
   const was = moved.get(panel);
-  if (was ? was.over === over && was.pad === pad && was.mainPad === mainPad && was.body === body && body.hasAttribute('data-follow-body') : !over) return;
+  if (was ? was.over === over && was.inside === inside && was.pad === pad && was.mainPad === mainPad && was.body === body && body.hasAttribute('data-follow-body') : !over) return;
   if (was) {
     moved.delete(panel);
     dropEnd(panel); if (was.main) dropEnd(was.main);
     was.body.removeAttribute('data-follow-body'); was.body.style.removeProperty('--follow-body-end');
   }
   if (!over) return;
-  body.style.setProperty('--follow-body-end', `${num(getComputedStyle(body).marginBottom) + over}px`); body.setAttribute('data-follow-body', '');
+  body.style.setProperty('--follow-body-end', `${num(getComputedStyle(body).marginBottom) + inside}px`); body.setAttribute('data-follow-body', '');
   setEnd(panel, Math.max(0, pad - over));
   // 떠 있는 줄이 없을 때(자판이 열려 하단바가 숨음)는 옮길 몫이 화면 묶음의 여백보다 크다 — 나머지는 main의 여백에서 뺀다.
   if (main && over > pad) setEnd(main, Math.max(0, mainPad - (over - pad))); else main = null;
-  moved.set(panel, { over, body, pad, main, mainPad });
+  moved.set(panel, { over, inside, body, pad, main, mainPad });
 }
 // 긴 본문 옆에 붙은 칸 하나: 틀의 내용 끝 아래에 남는 여백을 재어 옮길 몫과, 그 몫을 받을 본문(틀 안에서 가장 아래까지 가는 것)을 찾는다. 옮긴 뒤에 다시 재도 값이 같다.
 function seatOver(el, panel, below, cells) {
@@ -52,7 +52,9 @@ function seatOver(el, panel, below, cells) {
   const cs = getComputedStyle(box), main = panel.closest('main'), last = low(panel), end = low(box) - num(cs.borderBottomWidth) - num(cs.paddingBottom);
   const after = last - num(getComputedStyle(panel).paddingBottom) - end, pad = ownPad(panel), mainPad = main ? ownPad(main) : 0;
   const over = overBelow({ space: after + pad + mainPad, below, after });
-  return over ? { over, pad, main, mainPad, body: bodies.reduce((a, c) => (low(c) > low(a) ? c : a)) } : null;
+  // 떠 있는 [+] 몫(--ds-new-room)이 없는 화면(드라이브)은 마지막 줄 아래를 비울 까닭이 없다 — 옮기지 않고 줄여, 다른 칸처럼 떠 있는 줄 위 12px에서 끝난다.
+  const inside = getComputedStyle(panel).getPropertyValue('--ds-new-room').trim() ? over : 0;
+  return over ? { over, inside, pad, main, mainPad, body: bodies.reduce((a, c) => (low(c) > low(a) ? c : a)) } : null;
 }
 const shownPane = el => el.classList.contains('kptu-follow-narrow') && el.getClientRects().length > 0;
 const lowest = list => Math.max(...list.map(el => el.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(el).marginBottom) || 0)));
