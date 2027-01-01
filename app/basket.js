@@ -1399,7 +1399,7 @@ async function openChipPlace(linkId) {
   try {
     // MTG-프로젝트합치기 ①: 사업영역은 사업영역 관리 창(area-window.js)으로 정리함 위에 연다.
     if (project) await window.KPTUAreaWindow.open({ id: link.project_id, still });
-    else { await window.KPTUViewLoader.load('team'); if (still()) await window.KPTUWorkplace.open(link.organization_id, { still }); }
+    else { await window.KPTUViewLoader.load('team'); const { openPlace } = await import('./place-open.js'); if (still()) await openPlace('organization', link.organization_id); } // 조직은 화면 이동 길로: 뒤로 한 번이면 이 노트(PC에서 창만 띄우면 뒤로가기 기록이 없어 뒤의 노트가 닫혔다)
   } catch { if (selected?.id === link.note_id) detail.querySelector('[data-basket-status]').textContent = project ? word('사업영역을 열지 못했어요. 다시 시도해 주세요.') : word('담당조직을 열지 못했어요. 다시 시도해 주세요.'); }
 }
 // Another screen (or this one) changed links or documents: re-read them only, keeping any open note and its drafts.

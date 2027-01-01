@@ -147,6 +147,14 @@ test('note screen: tapping a chip opens that project; its 🧺 line opens back t
  await expect(page.locator('#ps3DetailModal')).toBeVisible();await expectProjectTitle(page,'테스트 프로젝트',{contains:true});expect(f.deleted).toEqual([]);expect(f.errors).toEqual([]);
 });
 
+// 노트에서 연 조직·사업영역 창은 뒤로 한 번이면 그 노트로 돌아온다(PC에서는 조직 창이 남고 뒤의 노트가 닫혔다).
+for(const [kind,link,modal] of [['조직','l1','#wdModal'],['사업영역','l2','#ps3DetailModal']])for(const width of [412,884,1280])test(`note screen: ${kind} chip, back once returns to the note ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});const f=await basket(page);await openList(page,width);await openBasketUpdate(page,'n');
+ const text=page.locator('[data-basket-read-text]');await expect(text).toBeVisible();
+ await page.locator(`[data-basket-state] [data-basket-chip-open="${link}"]`).click();await expect(page.locator(modal)).toBeVisible();
+ await page.goBack();await expect(page.locator(modal)).toBeHidden();await expect(text).toBeVisible();expect(f.errors).toEqual([]);
+});
+
 // 요청 5553번: 창 파일을 받는 사이 뒤로 가 노트만 닫으면 그 창이 목록 위에 뒤늦게 뜨지 않는다. 다시 누르면 열린다.
 for(const [kind,link,file,modal] of [['조직','l1','workplace-detail.js','#wdModal'],['사업영역','l2','project-system-v3.js','#ps3DetailModal']])for(const width of [412,1280])test(`note screen: ${kind} chip, then back to the list while it loads — no late window ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});let free,asked=0;const gate=new Promise(r=>{free=r;});
@@ -154,10 +162,12 @@ for(const [kind,link,file,modal] of [['조직','l1','workplace-detail.js','#wdMo
  const f=await basket(page);await openList(page,width);await openBasketUpdate(page,'n');
  const chip=page.locator(`[data-basket-state] [data-basket-chip-open="${link}"]`),text=page.locator('[data-basket-read-text]');
  await chip.click();await expect.poll(()=>asked).toBeGreaterThan(0);
- await page.goBack();await expect(text).toBeHidden();
+ const onNote=kind==='조직'; // 조직은 화면부터 옮기고 창을 받으므로 뒤로 한 번이면 노트, 사업영역은 아직 노트 위라 노트가 닫힌다
+ if(onNote)await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('team');
+ await page.goBack();await expect(text).toBeVisible({visible:onNote});
  free();await page.waitForLoadState('networkidle');await page.evaluate(()=>new Promise(r=>setTimeout(r,600)));
  await expect(page.locator(modal)).toBeHidden();await expect(page.locator('#areaWindow')).toBeHidden();
- await openBasketUpdate(page,'n');await chip.click();await expect(page.locator(modal)).toBeVisible();expect(f.errors).toEqual([]);
+ if(!onNote)await openBasketUpdate(page,'n');await chip.click();await expect(page.locator(modal)).toBeVisible();expect(f.errors).toEqual([]);
 });
 
 test('a disconnect elsewhere re-reads the basket list underneath (shared event): a note with no link left comes back to 처리 전',async({page})=>{
