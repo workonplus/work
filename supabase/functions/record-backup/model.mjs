@@ -63,6 +63,8 @@ export const NOT_BACKED = Object.freeze({
 });
 export const KEEP_WEEKS = 4;            // 11/16 사용자 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
 export const AUTO_EVERY_DAYS = 7;       // 매주 자동 백업
+// 요청 4954: 실패한 자동 백업은 이만큼 쉰 뒤 다시 한다. 전에는 앱을 켤 때마다 모든 기록(수십 MB)을 처음부터 다시 읽었다. 사람이 누른 [지금 백업]은 쉬지 않는다.
+export const AUTO_RETRY_DAYS = 3;
 export const ROWS_PER_TABLE = 20000;    // 넘으면 잘린 백업을 만들지 않고 실패
 export const DOC_BYTES = 3 * 1024 * 1024; // 읽기용 문서 상한(넘으면 문서는 건너뛰고 CSV만)
 export const CELL_CHARS = 2000;         // 읽기용 문서의 한 칸 글자 상한(CSV는 자르지 않음)
@@ -261,6 +263,11 @@ export function trashPlan(children) {
   const list = Array.isArray(children) ? children : [];
   const appMade = list.filter(c => c?.appProperties?.kptu_backup === 'file');
   return appMade.length === list.length ? { folder: true, files: [] } : { folder: false, files: appMade.map(c => c.id) };
+}
+// 앞선 시도가 실패로 끝나고 쉬는 중인가: 마지막 시도가 마지막 성공보다 뒤이고 AUTO_RETRY_DAYS가 안 지났을 때.
+export function autoResting(triedAt, lastAt, now) {
+  const tried = Date.parse(triedAt || ''), last = Date.parse(lastAt || '');
+  return Number.isFinite(tried) && !(last >= tried) && now - tried < AUTO_RETRY_DAYS * 86400000;
 }
 // 자동 백업 차례: 켜져 있고, 마지막 성공이 없거나 7일 이상 지났을 때.
 export function autoDue(auto, lastAt, now) {

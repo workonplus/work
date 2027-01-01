@@ -15,7 +15,7 @@ import {esc} from './notice-box.mjs';
 import {seoulDateKey} from './meeting-time.js';
 import {readRemind, remindLines, pickToday, pickOther} from './family-remind-model.mjs';
 import {keepMenus} from './anchored-menu.js';
-import {listSpec, listLine, listDocOf, REMIND_CHANGED} from './family-note-send.mjs';
+import {listSpec, listLine, listDocOf, REMIND_CHANGED} from './family-list-spec.mjs';
 import {notify} from './small-notice.js';
 
 // 줄 ⋯ 메뉴는 누를 때 받는다(첫 화면 무게). 받기 전에는 열린 메뉴도 없다.

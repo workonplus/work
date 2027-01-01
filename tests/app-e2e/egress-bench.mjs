@@ -1,6 +1,6 @@
 // 나가는 데이터 재기 도구(요청 #4954, docs/design/egress-budget.md 4절): 앱 한 번 켜기 → 그대로 두기(미리 열기) → 메뉴 한 바퀴 → 한 바퀴 더로 나눠 답 본문 크기(압축 전)와 요청 수를 묶음별로 적는다.
 // 운영 서버에 가지 않는다(지어낸 자료 helpers/egress-data.mjs). 옛 판과 견줄 때는 그 판을 git worktree로 띄우고 --origin만 바꾼다.
-// 사용: python3 tests/app-e2e/helpers/static-server.py 8125 &  뒤  node tests/app-e2e/egress-bench.mjs [--origin=http://127.0.0.1:8125] [--width=1280|412] [--idle=40] [--top=14] [--out=x.json]
+// 사용: python3 tests/app-e2e/helpers/static-server.py 8125 &  뒤  node tests/app-e2e/egress-bench.mjs [--origin=http://127.0.0.1:8125] [--width=1280|412] [--idle=40] [--away=70] [--top=14] [--out=x.json]
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
@@ -30,6 +30,9 @@ await signInWithSession(page); await homeTodayShown(page, 60000); await settled(
 await page.goto(`${ORIGIN}/app/`); await homeTodayShown(page, 60000);
 await nap(10000); await settled(); put('켜고 10초 남짓', server.take());
 await nap(idle); await settled(); put('더 두기', server.take());
+// 다른 창에 갔다가 돌아오기: 탭이 가려졌다 다시 보일 때 앱이 듣는 신호를 그대로 낸다(가려 둔 시간은 --away=초, 기본 70초).
+const seen = state => page.evaluate(s => { Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => s}); Object.defineProperty(document, 'hidden', {configurable: true, get: () => s === 'hidden'}); document.dispatchEvent(new Event('visibilitychange', {bubbles: true})); window.dispatchEvent(new Event(s === 'hidden' ? 'blur' : 'focus')); }, state);
+await seen('hidden'); await nap(Number(args.away || 70) * 1000); await seen('visible'); await nap(3000); await settled(); put('돌아오기', server.take());
 await round('한 바퀴'); await round('두 바퀴');
 await browser.close();
 if (args.out) writeFileSync(args.out, JSON.stringify({out, menus, asks}, null, 1));
