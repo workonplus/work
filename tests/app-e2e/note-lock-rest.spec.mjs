@@ -55,6 +55,9 @@ test('사업 관리 휴지통: 잠긴 동안 노트 줄만 \'잠김\', 잊지 �
   await expect(list.locator('[data-ps3-trash-row]')).toHaveText(/가상 지운 할 말/);
   await expect(locked).toHaveCount(1);
   await expect(locked).not.toContainText(/첨부|연결/);
+  const gap = loc => loc.evaluate(el => { const line = el.closest('.ps3-restore-line').getBoundingClientRect(), b = el.getBoundingClientRect(); return Math.round(line.right - b.right); });
+  expect(await gap(locked.locator('.lk-open'))).toBeGreaterThanOrEqual(12); // 줄 끝 단추 여백(다른 줄과 같은 .ps3-prow-restore)
+  expect(await list.locator('.ps3-restore-line').nth(1).evaluate(el => getComputedStyle(el).borderTopWidth)).not.toBe('0px'); // 구분선은 줄 전체 폭
   expect(await drawnSecret(page)).toEqual([]);
   await unlockAt(page, locked);
   await expect(list).toContainText('감춘 지운 노트');
@@ -76,6 +79,7 @@ async function readingBoot(page, width, opts) {
     { ...base, id: WEB_ROW, origin: 'direct', url: 'https://example.com/a', title: '가상 기사', site: 'example.com', body: '가상 기사 본문', saved_at: '2026-10-05T01:00:00Z' }];
   await openHome(page, { beforeLoad: async () => {
     await lock.install();
+    await opts?.also?.();
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_reading_items', r => {
       const q = new URL(r.request().url()).searchParams, sel = q.get('select') || '', id = (q.get('id') || '').replace(/^eq\./, '');
       const shape = x => { const n = notes.find(y => y.id === x.note_id); return { ...x, note: !n ? null : sel.includes('metadata,') ? n : { title: n.title, raw_text: n.raw_text, folder_id: n.metadata.folder_id, folder: 'x' } }; };
@@ -105,6 +109,50 @@ for (const width of [412, 1280]) test(`저장한 글 ${width}: 잠근 폴더의 
   await expect(s.detail).not.toContainText('감춘');
   await expect(s.list).toBeVisible();
   await expect(row.locator('.rd-nm')).toHaveText('잠김');
+  expect(s.errors).toEqual([]);
+});
+// 고치던 댓글: 잠겨서 글이 닫혀도, 풀고 다시 열면 고치기 칸과 쓰던 글이 돌아온다(새 댓글 초안과 같은 화면 메모리 — 저절로 저장하지 않음).
+for (const width of [412, 1280]) test(`저장한 글 ${width}: 댓글을 고치던 중 잠겨도 풀고 다시 열면 쓰던 글이 남아 있다`, async ({ page }) => {
+  const memo = (n, ref, body) => ({ id: U('9', n), workspace_id: 'w', target_type: 'reading', target_id: ref, target_title: '가상', body, quote: null, kind: null, created_at: AT, updated_at: AT });
+  let memos;
+  const s = await readingBoot(page, width, { also: async () => { memos = await routeMemos(page, { memos: [memo(1, LOCKED_ROW, '감춘 옛 댓글'), memo(2, OPEN_ROW, '가상 다른 글 댓글')] }); } }), row = id => s.list.locator(`[data-rd-open="${id}"]`), field = s.detail.locator('[data-cm-edit-text]');
+  const edit = async n => { await s.detail.locator(`[data-cm-row="${U('9', n)}"]`).click({ button: 'right' }); await page.locator('#rowMenu').getByText('댓글 수정', { exact: true }).click(); await expect(field).toBeVisible(); };
+  const back = async id => { if (width < 761) await s.detail.locator('[data-rd-back]').click(); await row(id).click(); };
+  await unlockAt(page, row(LOCKED_ROW));
+  await row(LOCKED_ROW).click();
+  await edit(1);
+  await field.fill('감춘 고치던 댓글');
+  await relock(page);
+  await expect(s.detail).not.toContainText('감춘');
+  await expect(field).toHaveCount(0);
+  await unlockAt(page, row(LOCKED_ROW));
+  await row(LOCKED_ROW).click();
+  await expect(field).toHaveValue('감춘 고치던 댓글');
+  await expect(field).not.toBeFocused(); // 글을 열 때 폰 자판이 뜨지 않게
+  expect(memos.patches).toEqual([]);
+  // 다른 글로 갔다 와도 글마다 따로 남고, 바꾼 글자가 없는 고치기 칸은 남지 않는다.
+  await back(OPEN_ROW);
+  await expect(s.detail).toContainText('가상 다른 글 댓글');
+  await expect(field).toHaveCount(0);
+  await edit(2);
+  await back(LOCKED_ROW);
+  await expect(field).toHaveValue('감춘 고치던 댓글');
+  await s.detail.locator('[data-cm-edit-save]').click();
+  await expect(field).toHaveCount(0);
+  await expect(s.detail).toContainText('감춘 고치던 댓글');
+  expect(memos.patches.map(p => p.id)).toEqual([U('9', 1)]);
+  await back(OPEN_ROW);
+  await expect(s.detail).toContainText('가상 다른 글 댓글');
+  await expect(field).toHaveCount(0);
+  // 저장했거나 취소한 것은 다시 나오지 않는다.
+  await edit(2);
+  await field.fill('가상 버릴 글');
+  await s.detail.locator('[data-cm-edit-cancel]').click();
+  await back(LOCKED_ROW);
+  await expect(field).toHaveCount(0);
+  await back(OPEN_ROW);
+  await expect(s.detail).toContainText('가상 다른 글 댓글');
+  await expect(field).toHaveCount(0);
   expect(s.errors).toEqual([]);
 });
 test('저장한 글: 찾기에도 잠긴 글은 걸리지 않는다(\'잠김\'을 쳐도)', async ({ page }) => {
@@ -147,6 +195,30 @@ test('습관 근력 운동: 잠긴 내용은 줄이 사라지지 않고 \'잠김
   await expect(page.locator('#edWindow')).toHaveCount(0);
   await expect(row).toContainText('잠김');
   expect(s.hn.calls.filter(c => c.m === 'POST')).toEqual([]);
+  expect(s.errors).toEqual([]);
+});
+
+// 바깥을 누르면 닫히는 창 위의 PIN 창: 숫자·[취소]·어두운 곳을 마우스로 눌러도 아래 창은 그대로(lock-pad.js shieldEvents 한 곳).
+test('PC 1280 홈 습관 창: 잠긴 내용의 PIN을 마우스로 넣어도 습관 창이 닫히지 않는다', async ({ page }) => {
+  const s = await habitBoot(page, 1280), panel = page.locator('#repeatPanel'), pin = page.locator('dialog.lk-here'), row = s.item.locator(`[data-hv-note="${HABIT_DAY}"]`);
+  await expect(row).toContainText('잠김');
+  await row.click();
+  await pin.locator('[data-lk-key="1"]').click();
+  await expect(pin.locator('.lk-dot.on')).toHaveCount(1);
+  await expect(panel).toBeVisible();
+  await pin.locator('[data-lk-cancel]').click();
+  await expect(pin).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await row.click();
+  await expect(pin).toBeVisible();
+  await page.mouse.click(5, 450); // 창 밖 어두운 곳 = PIN 창만 닫힘
+  await expect(pin).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await unlockAt(page, row);
+  await expect(panel).toBeVisible();
+  await expect(row).toContainText('감춘 운동 첫 줄');
+  await page.mouse.click(5, 450); // 습관 창의 바깥 누름은 전처럼 닫는다
+  await expect(panel).toHaveCount(0);
   expect(s.errors).toEqual([]);
 });
 

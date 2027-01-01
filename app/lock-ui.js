@@ -6,7 +6,7 @@ import * as lock from './feature-lock.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {myFeaturesOrNull} from './my-features.js';
 import {isFullApp} from './full-app.mjs';
-import {padBox, padTyped, tap, shake as padShake, wrongMsg, onPadKeys, keyOfClick} from './lock-pad.js';
+import {padBox, padTyped, tap, shake as padShake, wrongMsg, onPadKeys, keyOfClick, shieldEvents} from './lock-pad.js';
 
 const rpc = (name, body) => window.KPTURuntime.api('/rest/v1/rpc/' + name, {method: 'POST', body, singleFlight: false});
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
@@ -346,23 +346,9 @@ function onKey(event) {
   else if (event.key === 'Backspace') { event.preventDefault(); press('back'); }
 }
 document.addEventListener('keydown', onKey);
-// S71-38 가림막: 맨 위 겹이 덮는 동안 그 안에서 생긴 누르기·글쇠 사건은 앱의 다른 손잡이에 가지 않는다.
-// 브라우저 inert는 아래 칸이 사건을 받지 못하게만 한다 — document·window에서 듣는 손잡이(⋯ 메뉴 '바깥 누름'으로 닫기·Esc·Tab 돌리기,
-// 창의 Enter 저장 등)는 잠금 판을 누른 사건도 받아, 아래 메뉴가 닫히며 뒤로 가기를 하거나 아래 창이 움직였다.
-// 그래서 window 잡기 단계(문서의 어떤 손잡이보다 앞)에서 멈추고 잠금 화면 자신의 손잡이에만 넘긴다. 브라우저 기본 동작(단추 누름·Tab 이동)은 그대로.
-const OWN = {pointerdown: padDown, click: onClick, keydown: onKey};
-const SHIELD = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu',
-  'keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'change', 'paste', 'copy', 'cut'];
-const PASSIVE = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel'];
+// S71-38 가림막(lock-pad.js shieldEvents): 맨 위 겹이 덮는 동안 누르기·글쇠 사건은 잠금 화면 자신의 손잡이에만 간다.
 // 덮는 동안 나머지 문서는 inert라 사건은 판 안이나(누르기·초점) 문서 몸통(초점이 빠진 순간의 글쇠)에서만 생긴다 — 어느 쪽이든 멈춘다.
-function shield(event) {
-  const box = layer();
-  if (!box?.open || !box.matches(':modal')) return;
-  event.stopPropagation();
-  OWN[event.type]?.(event);
-}
-for (const type of SHIELD) window.addEventListener(type, shield, true);
-for (const type of PASSIVE) window.addEventListener(type, shield, {capture: true, passive: true});
+shieldEvents(() => { const box = layer(); return !!box?.open && box.matches(':modal'); }, {pointerdown: padDown, click: onClick, keydown: onKey});
 window.KPTURouter?.on?.('lock', () => { void enter(); });
 // 앱 전체(S69-08): 잠금 설정 목록을 보던 중 앱 전체가 다시 잠기면(앱을 떠났다 돌아옴) 목록 대신 숫자 판.
 window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTURouter?.current === 'lock' && ui.mode === 'list' && lock.appLocked()) void enter(); });
