@@ -18,7 +18,7 @@ const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.s
 const answer=title=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({title})}]}],usage:{input_tokens:400,output_tokens:20}});
 const note=(n,extra={})=>({id:id(n),workspace_id:WS,kind:'note',title:'임단투 교섭 준비 메모 정리',raw_text:'임단투 교섭 준비 메모 정리\n3차 교섭 일정과 요구안 초안, 위원 구성 연락처 010-1234-5678',updated_at:AT,metadata:{folder_id:'f1',folder:'회의'},archived_at:null,ai_export_allowed:true,...extra});
 
-function harness({openai=null,usage=[],notes=null,aiMonth=AI_MONTH_UNDER}={}){
+function harness({onPatch=null,openai=null,usage=[],notes=null,aiMonth=AI_MONTH_UNDER}={}){
   const calls={openai:[],rest:[],logs:[]};
   const db={
     app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'},{workspace_id:OTHER_WS,user_id:STRANGER,role:'owner'}],
@@ -29,7 +29,8 @@ function harness({openai=null,usage=[],notes=null,aiMonth=AI_MONTH_UNDER}={}){
   const visible=(table,row,uid)=>table==='app_workspace_members'?row.user_id===uid:wsOwner[row.workspace_id]===uid;
   const cell=(row,k)=>k.includes('->>')?(row[k.split('->>')[0]]||{})[k.split('->>')[1]]:row[k];
   const cmp=(v,op,val)=>op==='eq'?String(v)===val:op==='gte'?v!=null&&String(v)>=val:op==='lt'?v!=null&&String(v)<val:op==='is'?(val==='null'?v==null:String(v)===val):(()=>{throw new Error('op '+op)})();
-  const matches=(row,url)=>{for(const [k,v] of url.searchParams){if(['select','limit','order','on_conflict'].includes(k))continue;const i=v.indexOf('.');if(!cmp(cell(row,k),v.slice(0,i),v.slice(i+1)))return false;}return true;};
+  const jsonb=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(jsonb):Object.fromEntries(Object.keys(v).sort().map(k=>[k,jsonb(v[k])]))):v; // jsonb 비교: 열쇠 순서와 상관없음
+  const matches=(row,url)=>{for(const [k,v] of url.searchParams){if(['select','limit','order','on_conflict'].includes(k))continue;const i=v.indexOf('.');if(k==='metadata'&&v.startsWith('eq.')){if(JSON.stringify(jsonb(row.metadata))!==JSON.stringify(jsonb(JSON.parse(v.slice(3)))))return false;continue;}if(!cmp(cell(row,k),v.slice(0,i),v.slice(i+1)))return false;}return true;};
   const doFetch=async(input,init={})=>{
     const url=new URL(String(input)),method=init.method||'GET',headers=new Headers(init.headers);
     if(url.origin==='https://api.openai.com'){calls.openai.push(JSON.parse(init.body));return openai?openai(calls.openai.at(-1)):respond(answer('임단투 3차 교섭 준비'));}
@@ -41,7 +42,7 @@ function harness({openai=null,usage=[],notes=null,aiMonth=AI_MONTH_UNDER}={}){
     const rows=db[table];assert.ok(rows,'unexpected table '+table);
     if(method==='GET')return respond(rows.filter(r=>visible(table,r,uid)&&matches(r,url)));
     if(method==='POST'&&table==='app_ai_daily_usage'){const b=JSON.parse(init.body);const i=rows.findIndex(r=>r.user_id===b.user_id&&r.day===b.day);if(i>=0)rows[i]={...rows[i],...b};else rows.push(b);return respond('',201);}
-    if(method==='PATCH'&&table==='app_notes'){const b=JSON.parse(init.body);assert.deepEqual(Object.keys(b),['metadata'],'only metadata is written');const hit=rows.filter(r=>visible(table,r,uid)&&matches(r,url));hit.forEach(r=>Object.assign(r,b));return new Response(null,{status:204});}
+    if(method==='PATCH'&&table==='app_notes'){onPatch?.();const b=JSON.parse(init.body);assert.deepEqual(Object.keys(b),['metadata'],'only metadata is written');const hit=rows.filter(r=>visible(table,r,uid)&&matches(r,url));hit.forEach(r=>Object.assign(r,b));return new Response(null,{status:204});}
     throw new Error('unexpected write '+method+' '+table);
   };
   const handler=createAiAssistHandler(withAiMonth({env:n=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'})[n],
@@ -64,7 +65,7 @@ test('owner: one AI call, the short title stored only in metadata.ai_title (othe
   assert.equal(n.title,'임단투 교섭 준비 메모 정리');
   assert.deepEqual(n.metadata,{folder_id:'f1',folder:'회의',ai_title:'임단투 3차 교섭 준비',ai_title_at:new Date(NOW).toISOString()});
   const patch=calls.rest.find(c=>c.method==='PATCH');
-  assert.match(patch.query,/updated_at=eq\.2026-10-28T01:00:00\.000Z/);assert.match(patch.query,/metadata->>ai_title=is\.null/);assert.match(patch.query,/kind=eq\.note/);
+  assert.match(patch.query,/updated_at=eq\.2026-10-28T01:00:00\.000Z/);assert.match(patch.query,/metadata->>ai_title=is\.null/);assert.match(patch.query,/metadata=eq\.\{/);assert.match(patch.query,/kind=eq\.note/);
   assert.equal(db.app_ai_daily_usage[0].requests,1);assert.equal(db.app_ai_daily_usage[0].input_tokens,400);
   assert.ok(!/임단투|교섭/.test(JSON.stringify(calls.logs)),'no note text or title in logs');
   assert.equal(DAILY_LIMITS.note_title,60);
@@ -103,6 +104,30 @@ test('a note changed after it was read is not overwritten; another owner\'s note
   for(const body of [{kind:'note_title'},{kind:'note_title',id:'not-a-uuid'},{kind:'note_title',id:id(1),title:'x'}]){
     const r=await post(other.handler,body);assert.equal(r.status,400);
   }
+});
+
+// 제목 없는 노트를 저장한 직후: 고정·즐겨찾기·폴더는 metadata만 바꾸고 updated_at은 그대로다. AI 답을 기다리는 사이 누른 것이 제목 쓰기에 덮이지 않는다.
+test('pin, favorite and folder set while the AI is answering are kept when the title is written',async()=>{
+  const press={pinned_at:'2026-10-28T02:59:58.000Z',favorite_at:'2026-10-28T02:59:59.000Z',folder_id:'f2',folder:'가상 폴더'};
+  const {handler,calls,db}=harness({openai:()=>{Object.assign(db.app_notes[0],{metadata:{...db.app_notes[0].metadata,...press}});return respond(answer('임단투 3차 교섭 준비'));}});
+  assert.equal((await (await post(handler,{kind:'note_title',id:id(1)})).json()).title,'임단투 3차 교섭 준비');
+  assert.deepEqual(db.app_notes[0].metadata,{...press,ai_title:'임단투 3차 교섭 준비',ai_title_at:new Date(NOW).toISOString()});
+  assert.equal(calls.openai.length,1);
+});
+test('a pin removed or set between the last read and the write is not undone: the write misses, is read again and written once more; it gives up after three',async()=>{
+  const race=times=>{
+    let left=times;
+    const h=harness({onPatch:()=>{if(left-->0)h.db.app_notes[0].metadata={...h.db.app_notes[0].metadata,favorite_at:`2026-10-28T02:59:5${left}.000Z`};}});
+    return h;
+  };
+  const once=race(1);
+  assert.equal((await (await post(once.handler,{kind:'note_title',id:id(1)})).json()).title,'임단투 3차 교섭 준비');
+  assert.equal(once.db.app_notes[0].metadata.favorite_at,'2026-10-28T02:59:50.000Z');
+  assert.equal(once.calls.rest.filter(c=>c.method==='PATCH').length,2);assert.equal(once.calls.openai.length,1,'AI is asked once');
+  const always=race(9);
+  assert.equal((await (await post(always.handler,{kind:'note_title',id:id(1)})).json()).skipped,'changed');
+  assert.equal(always.calls.rest.filter(c=>c.method==='PATCH').length,3);
+  assert.equal(always.db.app_notes[0].metadata.ai_title,undefined);assert.equal(always.db.app_notes[0].metadata.favorite_at,'2026-10-28T02:59:56.000Z');
 });
 
 test('the monthly AI limit applies before any call',async()=>{

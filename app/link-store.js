@@ -10,6 +10,7 @@ import {splitLife} from './life-folders.mjs';
 import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
+import {askMirrors, mirrorHidden} from './mirror-lock.js';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
@@ -130,7 +131,11 @@ async function eventCandidates() {
 // 잠긴 원문(노트 폴더·텔레그램 등)의 줄인가. 연결 줄과 고르기 창 후보가 같은 판정(source-lock.js)을 쓴다.
 export const lockType = row => row.type === 'highlight' || row.type === 'memo' ? row.homeType : row.type;
 // 지워진 밑줄·메모의 글 사본(요청 4977): 달려 있던 노트를 화면이 모르거나 달려 있던 곳 기록이 없으면, 노트 잠금을 쓰는 중일 때 가린다(link-model.mjs goneCopyHidden).
-export const rowLocked = row => sourceLocked(lockType(row), row.note) || goneCopyHidden(row, {noteKnown: !!row.note, lockInUse: !!window.KPTUFeatureLock?.notesHidden?.()});
+// 사업 보고·조직 기록(과 거기 달린 밑줄·메모)은 거울 노트가 잠근 폴더에 있으면 잠긴 것이다(mirror-lock.js). 줄을 읽는 곳이 withMirrors로 먼저 알아 둔다.
+const mirrorOf = row => row.type === 'highlight' || row.type === 'memo' ? {type: row.homeType, ref: row.homeRef} : {type: row.type, ref: row.ref};
+export const withMirrors = async rows => { await askMirrors((rows || []).map(mirrorOf)); return rows; };
+const mirrorLocked = row => { const at = mirrorOf(row); return mirrorHidden(at.type, at.ref); };
+export const rowLocked = row => sourceLocked(lockType(row), row.note) || mirrorLocked(row) || goneCopyHidden(row, {noteKnown: !!row.note, lockInUse: !!window.KPTUFeatureLock?.notesHidden?.()});
 
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null, links: given = null} = {}) {
@@ -142,6 +147,7 @@ export async function readConnections(me, {noteLinks = null, links: given = null
       : Promise.resolve([]),
   ]);
   const rows = await withNoteFolders(rowsFromTies(ties));
+  await withMirrors([...rows, ...links, ...(noteLinks ? rowsFromNoteLinks(me.ref, noteLinks) : [])]);
   return {ties: rows, links};
 }
 
@@ -162,7 +168,7 @@ function unsupported(me, e) {
 export async function readSecond(me, first) {
   const ask = secondAsk((first || []).filter(r => !rowLocked(r))); // 잠긴 줄의 연결은 묻지 않는다(잠긴 노트가 무엇과 이어졌는지 드러나지 않게)
   if (!ask.length) return [];
-  return withNoteFolders(secondRows(me, first, await readTieRows(ask)));
+  return withMirrors(await withNoteFolders(secondRows(me, first, await readTieRows(ask))));
 }
 
 export const merged = (me, data, noteLinks) => mergeRows(me, noteLinks ? rowsFromNoteLinks(me.ref, noteLinks) : data?.links || [], data?.ties || []);
@@ -253,7 +259,7 @@ export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
   // 밑줄·메모가 달린 노트의 폴더(잠금 판정용)는 한 번에 묻는다.
   const homes = Promise.all([marks.catch(() => []), said.catch(() => [])]).then(([m, s]) => noteFolders([...m.filter(r => r.source_type === 'note').map(r => r.source_id), ...s.filter(r => r.target_type === 'note').map(r => r.target_id)]));
   homes.catch(() => {});
-  const withHome = async (rows, typeKey, idKey, titleKey) => { const home = await homes; return rows.map(r => ({ref: r.id, title: r[titleKey], homeType: r[typeKey], note: r[typeKey] === 'note' ? home.get(r[idKey]) || null : null})); };
+  const withHome = async (rows, typeKey, idKey, titleKey) => { const home = await homes; return rows.map(r => ({ref: r.id, title: r[titleKey], homeType: r[typeKey], homeRef: r[idKey], note: r[typeKey] === 'note' ? home.get(r[idKey]) || null : null})); };
   const full = await fullKnown();
   const features = myFeaturesOrNull().catch(() => null); // 밑줄은 모아 보기와 같은 것만(News 기능이 없으면 News·텔레그램 밑줄 없음)
   const jobs = {
@@ -270,9 +276,10 @@ export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
   const out = {failed: [], capped};
   await Promise.all(PICK_KINDS.map(async type => {
     if (LATE_KINDS.includes(type) && !full) { out[type] = []; return; }
-    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), homeType: r.homeType || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
+    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), homeType: r.homeType || '', homeRef: r.homeRef || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
     catch { out[type] = []; out.failed.push(type); }
   }));
+  await withMirrors(PICK_KINDS.flatMap(type => out[type] || []));
   return out;
 }
 
