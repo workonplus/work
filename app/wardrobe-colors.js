@@ -50,7 +50,7 @@ export function openColorNames({rows, save, trigger = null}) {
   const F = {busy: false, ask: null};
   const html = '<div class="lw-form lw-colors"><div class="bottom-sheet-head lw-form-head"><b>색 이름</b><button type="button" class="icon-btn" data-ln-close aria-label="닫기">✕</button></div>'
     + `<form class="lw-field" data-ln-add><input type="text" maxlength="${COLOR_MAX}" placeholder="새 색" aria-label="새 색" autocomplete="off" enterkeyhint="done"><button type="submit" class="row-act">더하기</button></form><p class="lw-form-say" data-ln-say role="alert"></p><div data-ln-rows></div></div>`;
-  const sheet = openBottomSheet({id: 'lifeColorSheet', className: 'lw-sheet', label: '색 이름', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => tap(b)});
+  const sheet = openBottomSheet({id: 'lifeColorSheet', className: 'lw-sheet', label: '색 이름', html, trigger, dirty: () => !!add.querySelector('input').value.trim(), host: document.querySelector('#appView') || document.body, onClick: b => tap(b)});
   const q = s => sheet.panel.querySelector(s), box = q('[data-ln-rows]'), add = q('[data-ln-add]'), say = t => { q('[data-ln-say]').textContent = t; };
   function paint() {
     const list = rows(), held = box.contains(document.activeElement) ? document.activeElement.dataset : null, sel = held?.lnName ? `[data-ln-name="${held.lnName}"]` : '';
@@ -63,7 +63,7 @@ export function openColorNames({rows, save, trigger = null}) {
     try { await job(); return true; } catch (error) { say(error?.plain ? error.message : '저장하지 못했어요. 다시 해 주세요.'); return false; } finally { F.busy = false; if (sheet.panel.isConnected) paint(); }
   }
   function tap(b) {
-    if ('lnClose' in b.dataset) { void sheet.close(); return; }
+    if ('lnClose' in b.dataset) { void sheet.leave(); return; }
     const id = b.dataset.lnDel || b.dataset.lnMove; if (!id || F.busy) return;
     if (b.dataset.lnMove) { const to = box.querySelector('[data-ln-to]').value; if (to) void run(async () => { await save.remove(id, to); F.ask = null; }); return; }
     if (rows().find(r => r.id === id)?.n) { F.ask = F.ask === id ? null : id; paint(); box.querySelector('[data-ln-to]')?.focus({preventScroll: true}); return; }

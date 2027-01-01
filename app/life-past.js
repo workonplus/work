@@ -20,9 +20,11 @@ export function openPastSheet({title, saveLabel, names, now = {}, today, price =
     + field('날짜', `<input type="date" data-lt-day value="${esc(now.day || '')}" max="${today}" aria-label="보낸 날">`)
     + (price ? field('판 값', `<input type="text" inputmode="numeric" data-lt-price value="${esc(priceText(now.price))}" placeholder="비어 있음" aria-label="판 값(원)" autocomplete="off" enterkeyhint="done">`) : '')
     + `${field('한마디', `<input type="text" data-lt-memo maxlength="${TEXT_MAX}" value="${esc(now.memo || '')}" placeholder="비어 있음" autocomplete="off" enterkeyhint="done">`)}<p class="lw-form-say" data-lt-say role="alert"></p></form>`;
-  const sheet = openBottomSheet({id: 'lifePastSheet', className: 'lw-sheet', label: title, html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b)});
+  const sheet = openBottomSheet({id: 'lifePastSheet', className: 'lw-sheet', label: title, html, trigger, dirty: () => look() !== start || F.edit && [...box.querySelectorAll('[data-lt-name]')].some((i, n) => i.value !== F.names[n]), host: document.querySelector('#appView') || document.body, onClick: b => click(b)});
   const q = s => sheet.panel.querySelector(s), box = q('[data-lt-reasons]'), own = q('[data-lt-own]'), say = t => { q('[data-lt-say]').textContent = t; };
   if (F.on && !F.names.includes(F.on)) { own.value = [...F.on].slice(0, REASON_MAX).join(''); F.on = ''; }
+  // 쓴 것 = 고른 사유(이름을 고쳐 저장해도 같은 자리)·직접 쓰기·날짜·판 값·한마디. [이름 바꾸기]를 눌러 칸만 편 것은 쓴 것이 아니다.
+  const look = () => JSON.stringify([F.names.indexOf(F.on), ...['own', 'day', 'price', 'memo'].map(k => q(`[data-lt-${k}]`)?.value)]), start = look();
   const ready = () => { q('[data-lt-save]').disabled = F.busy || F.edit || !(F.on || own.value.trim()); };
   const paint = () => {
     box.classList.toggle('is-edit', F.edit); q('[data-lt-own-row]').hidden = F.edit;
@@ -41,7 +43,7 @@ export function openPastSheet({title, saveLabel, names, now = {}, today, price =
     F.edit = false; say(''); paint(); q('[data-lt-edit]').focus({preventScroll: true});
   }
   function click(b) {
-    if (b.matches('[data-lt-close]')) { void sheet.close(); return; }
+    if (b.matches('[data-lt-close]')) { void sheet.leave(); return; }
     if (F.busy) return;
     if (b.matches('[data-lt-edit]')) { if (F.edit) void saveNames(); else { F.edit = true; paint(); box.querySelector('input')?.focus({preventScroll: true}); } return; }
     if (b.dataset.ltReason) { const name = F.names[+b.dataset.ltReason]; F.on = F.on === name ? '' : name; own.value = ''; say(''); paint(); box.querySelector(`[data-lt-reason="${b.dataset.ltReason}"]`)?.focus({preventScroll: true}); }
