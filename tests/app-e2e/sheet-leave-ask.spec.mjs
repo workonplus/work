@@ -58,6 +58,24 @@ test('새 습관 1280: 창 바깥을 눌러도 쓰던 이름이 있으면 묻는
   await expect(ask(page)).toBeVisible(); await answer(page, '머물기'); await expect(field).toHaveValue('가상 이름');
   await page.mouse.click(1270, 890); await answer(page, '닫기'); await expect(panel).toHaveCount(0);
 });
+test('새 습관 1280: 왼쪽 메뉴·뒤로가기로 떠나려 하면 화면이 바뀌기 전에 묻고, [나가기]면 창도 닫힌다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const plus = await SCREENS['새 습관'].open(page), panel = page.locator('#repeatPanel'), field = panel.locator('[data-repeat-name]');
+  const view = () => page.evaluate(() => window.KPTURouter.current), menu = page.locator('#appView > .app-nav [data-view="calendar"]').first();
+  const leaving = async () => { await expect(ask(page)).toHaveText('쓰던 내용을 저장하지 않고 나갈까요?'); await expect(ask(page)).toHaveCount(1); expect(await view()).toBe('home'); };
+  // 쓴 것이 없으면 묻지 않고 옮기고 창도 닫힌다.
+  await plus.click(); await expect(field).toBeVisible(); await menu.click();
+  await expect.poll(view).toBe('calendar'); await expect(panel).toHaveCount(0); await expect(ask(page)).toHaveCount(0);
+  await expect.poll(() => page.url()).toContain('view=calendar'); // 앞 화면의 기록 칸이 선 뒤 홈으로
+  await page.evaluate(() => window.KPTURouter.go('home', {source: 'delegated'})); await expect.poll(view).toBe('home');
+  await plus.click(); await field.fill('가상 이름');
+  for (const go of [() => menu.click(), () => back(page)]) {
+    await go(); await leaving(); await answer(page, '머물기'); await expect(ask(page)).toHaveCount(0);
+    expect(await view()).toBe('home'); await expect(field).toHaveValue('가상 이름');
+  }
+  await back(page); await leaving(); await answer(page, '나가기');
+  await expect.poll(view).toBe('calendar'); await expect(panel).toHaveCount(0); await expect(ask(page)).toHaveCount(0);
+});
 test('새 식물 412: 저장하면 묻지 않고 닫힌다', async ({page}) => {
   await page.setViewportSize({width: 412, height: 860});
   const S = SCREENS['새 식물'], plus = await S.open(page), sheet = page.locator(S.sheet);

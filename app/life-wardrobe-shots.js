@@ -269,7 +269,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     el.innerHTML = `<span class="lw-pic">${iconSvg('camera')}</span><input type="text" data-lc-name maxlength="200" value="${esc(newName(g, slot))}" aria-label="새 옷 이름" autocomplete="off" enterkeyhint="done"><select data-lc-kind aria-label="종류">${kinds.map((k, i) => `<option value="${i}"${k === kind ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`
       + `<span data-lc-color-at></span><button type="submit" class="row-act">더하기</button><button type="button" class="icon-btn" data-lc-form-close aria-label="새 옷 닫기">✕</button><p class="lw-form-say" role="status"></p>`;
     const color = colorField({names: colorNames, value: g?.color || ''}); el.querySelector('[data-lc-color-at]').replaceWith(color.line); el.querySelector('.lw-form-say').before(color.list); color.input.placeholder = '색';
-    const form = W.form = {slot, el, start: writtenKey(el)}; void cut(note, g).then(got => { if (got) { form.file = got.file; const img = document.createElement('img'); img.alt = '사진 속 그 옷'; img.src = got.url; el.querySelector('.lw-pic').replaceChildren(img); } });
+    const form = W.form = {slot, el, start: writtenKey(el)}; void cut(note, g).then(got => { if (got) { form.file = got.file; const img = document.createElement('img'); img.alt = '사진 속 그 옷'; img.dataset.auto = ''; img.src = got.url; el.querySelector('.lw-pic').replaceChildren(img); } });
     el.addEventListener('submit', async e => {
       e.preventDefault(); const name = el.querySelector('[data-lc-name]').value.replace(/\s+/g, ' ').trim(), ok = el.querySelector('[type="submit"]'), out = el.querySelector('[role="status"]'); if (!name || ok.disabled) return;
       ok.disabled = true; out.textContent = '';

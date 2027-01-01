@@ -821,10 +821,14 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       const panel = document.createElement('dialog');
       panel.id = 'repeatPanel'; panel.className = 'hrp-panel'; panel.setAttribute('aria-label', label); panel.setAttribute('role', 'dialog'); panel.innerHTML = html; // role: 창 안에서 여는 공용 줄 메뉴(휴지통 우클릭 C15)가 이 창 안에 붙게(row-menu.js)
       sheetHost().append(panel); panel.show();
-      const outside = e => { if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) void leave(); };
-      const close = () => { flushInputs(panel); document.removeEventListener('pointerdown', outside, true); clearAnchored(panel); panel.remove(); sheet = null; dropDetail({user: true}); if (trigger?.isConnected) trigger.focus({preventScroll: true}); };
+      const outside = e => { if (newDirty() && e.target.closest?.('.app-nav,.kptu-ask')) return; if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) void leave(); };
+      const close = () => { flushInputs(panel); document.removeEventListener('pointerdown', outside, true); removeEventListener('kptu:before-view-change', going); removeEventListener('kptu:view-changed', gone); clearAnchored(panel); panel.remove(); sheet = null; dropDetail({user: true}); if (trigger?.isConnected) trigger.focus({preventScroll: true}); };
       panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void leave(); } });
-      let asking = false;
+      // 다른 화면으로 가면(왼쪽 메뉴·뒤로가기) 라우터의 떠나기 물음이 먼저 묻고, 떠나면 창도 닫는다.
+      let asking = false, held = false;
+      const going = ({detail: d}) => { held = !!d.hold; if (!held && d.view !== window.KPTURouter?.current && newDirty()) d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?'); };
+      const gone = () => { if (!held && window.KPTURouter?.current !== 'home') close(); };
+      addEventListener('kptu:before-view-change', going); addEventListener('kptu:view-changed', gone);
       const leave = async () => { if (asking) return; if (newDirty()) { asking = true; const yes = await askDrop(panel.querySelector('[data-repeat-form-cancel]')); asking = false; if (!yes) return; } if (panel.isConnected) close(); };
       panel.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && panel.contains(b)) onSheetClick(b); });
       document.addEventListener('pointerdown', outside, true);
