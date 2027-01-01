@@ -178,9 +178,9 @@ test('horizontal swipes never change the tab; the bottom tabs do',async({page})=
     await page.waitForTimeout(300);
   };
   // UI-밀기탭이동삭제: 어느 탭에서 어느 쪽으로 밀어도 하단 탭은 그대로다.
-  // 하위 탭 줄이 있는 칸([파일]·[생활]·[조직·사업])만 그 안에서 옆 하위 탭으로 간다. [파일]은 왼쪽 밀기 = 옆 하위 탭 [업무 자료](결정 장부 P1·V89-SW1), 오른쪽 밀기 = 다시 [파일].
+  // 하위 탭 줄이 있는 칸 가운데 [파일]·[조직·사업]만([생활]은 2027-01-01부터 밀어서 옮기지 않는다) 그 안에서 옆 하위 탭으로 간다. [파일]은 왼쪽 밀기 = 옆 하위 탭 [업무 자료](결정 장부 P1·V89-SW1), 오른쪽 밀기 = 다시 [파일].
   // 옮긴 화면이 열려 보일 때까지 기다린 뒤 다음 손짓을 한다 — 시간만 기다리면 열기가 늦을 때 앞 화면 칸(곧 숨을 칸)을 밀게 된다(#3925).
-  const afterLeft={library:'files',habits:'wardrobe',team:'meetings'}, firstView={files:'library'}; // FILETAB: [파일] 탭은 첫 탭 [업무 자료](library)를 열고, 왼쪽 밀기 = 둘째 탭 [드라이브](files)
+  const afterLeft={library:'files',team:'meetings'}, firstView={files:'library'}; // FILETAB: [파일] 탭은 첫 탭 [업무 자료](library)를 열고, 왼쪽 밀기 = 둘째 탭 [드라이브](files)
   const settled=async view=>{
     await expect.poll(()=>page.evaluate(()=>KPTURouter.current)).toBe(view);
     await expect(page.locator('#'+view+'View')).toBeVisible();
