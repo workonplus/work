@@ -1813,6 +1813,7 @@ function bindTreeSwipe(tree) {
       const id = key === 'delete' ? 'trash' : key, anchor = el.querySelector('[data-fx-tmenu]') || el;
       if (['move', 'rename', 'trash'].includes(id)) void treeAct(id, x.r, x.inKey, anchor);
     },
+    key: el => el.querySelector('[data-fx-tfile]')?.dataset.fxTfile || '', // data-ft-parent는 같은 폴더 안 줄이 모두 같아 줄 열쇠가 되지 못한다
     select: {attr: 'data-ft-parent', open: el => { const k = treePickKey(el.querySelector('[data-fx-tfile]')); if (k) holdPickRow(k); }}});
 }
 // 왼쪽 나무(한 칸·PC 두 칸). 지금 칸의 위치를 칠한다. 폴드 두 칸은 CSS가 숨기고 칸 위 ▾ 나무를 쓴다.
