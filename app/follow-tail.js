@@ -79,6 +79,7 @@ function allPanes(el, list, dock, cells, beside) {
   }
   return true;
 }
+const marked = new Set(); // 여백을 바꿔 둔 화면 묶음 — 칸이 모두 풀리면(unfollowPane) 여기서 찾아 앞의 여백으로 되돌린다
 /** panes: 붙인 칸 Map, covered(칸 정보) → 칸 아래를 가리는 높이, cells(틀) → 나란히 선 후보, beside(a, b) → 옆에 나란히 섰나(모두 follow-pane.js가 넘긴다 — 여기서 그 파일을 부르면 서로 부르기가 되어 배포 빌드가 멈춘다). */
 export function fitTails(panes, covered, cells, beside) {
   const views = new Map(); // 화면 묶음 -> 그 안에 보이는 폰 틀 칸들
@@ -86,7 +87,10 @@ export function fitTails(panes, covered, cells, beside) {
     const panel = el.closest('.view-panel');
     if (panel?.getClientRects().length) { if (!views.has(panel)) views.set(panel, []); if (shownPane(el)) views.get(panel).push(el); }
   }
+  for (const panel of marked) if (!views.has(panel) && panel.getClientRects().length) views.set(panel, []);
+  marked.clear();
   for (const [panel, list] of views) {
+    if (list.length) marked.add(panel);
     let tail = null;
     const dock = Math.max(0, ...list.map(el => covered(panes.get(el)))), narrow = window.innerWidth <= 760;
     if (list.length && narrow && list.every(el => allPanes(el, list, dock, cells, beside))) {

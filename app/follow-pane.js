@@ -269,6 +269,13 @@ function pairUp(el, at) {
   }
 }
 
+/** 붙인 칸을 놓는다(두 칸 → 한 칸: 연 것을 닫음·접음). 옆 칸도 함께 풀리고 화면 끝 여백도 바로 앞 모양으로 돌아간다. */
+export function unfollowPane(el) {
+  const at = panes.get(el); if (!at) return;
+  release(el);
+  for (const m of at.mates || []) if (panes.get(m)?.owner === el) release(m);
+  fitTails();
+}
 // 폰 틀이면 narrow 모양(아래에 떠 있는 줄만큼 짧은 칸), PC 틀이면 그대로.
 function frame(el, at) {
   const narrow = at.auto ? phoneFrame() : at.narrow;
