@@ -4,6 +4,7 @@ import {test,expect} from '@playwright/test';
 import {baseState,mockApp,signIn} from './helpers/filter-chip-fixture.mjs';
 import {fillDateTime} from './helpers/date-time.mjs';
 import {testOrigin} from './helpers/test-origin.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {showAllReportWeeks} from './helpers/report-week.mjs';
 import {mrdMenu,openMeetingResult,closeMeetingResult} from './helpers/meeting-open.mjs';
 import {reportFilterKeys,reportFilterLabels,pickReportKind,pickedReportKind} from './helpers/report-filter.mjs';
@@ -228,7 +229,7 @@ for(const width of [390,1280])test(`${width}: 상세 창 - 정리함 담기·안
   // ⋯ 하나에 [수정][종류 바꾸기][삭제], 제목 줄 오른쪽(×의 왼쪽)에 있다.
   const more=modal.locator('#mrdMore'),close=modal.locator('#mrdClose');
   if(width===390){
-    const mb=await more.boundingBox(),cb=await close.boundingBox(),tb=await modal.locator('#mrdTitle').boundingBox();
+    const mb=await laidOutBox(more),cb=await laidOutBox(close),tb=await laidOutBox(modal.locator('#mrdTitle')); // ⋯는 보고 내용을 받은 뒤에 나온다
     expect(mb.x).toBeGreaterThan(tb.x);expect(mb.x+mb.width).toBeLessThanOrEqual(cb.x+1);expect(Math.abs((mb.y+mb.height/2)-(cb.y+cb.height/2))).toBeLessThan(6);
   }else{
     // PC: 팝업이 아니라 세 번째 칸에 붙은 화면이라 ×가 없고, ⋯만 머리 오른쪽에 있다.
