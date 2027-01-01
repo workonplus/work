@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { checkLeaveAsk } from './helpers/leave-ask.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { screenFind } from './helpers/screen-find.mjs';
 import { holdCell } from './helpers/photo-hold.mjs';
@@ -199,3 +200,17 @@ for (const [label, width, height] of [['폰 390', 390, 844], ['PC 1280', 1280, 8
     });
   });
 }
+
+// 요청 5553번: 설명을 쓰다 닫으면 먼저 묻는다. 있던 설명 그대로면 묻지 않는다.
+for (const [width, mode] of [[412, 'set'], [690, 'set'], [1280, 'set'], [690, 'add']]) test(`설명 창(${mode}) ${width}: 쓰던 글이 있으면 닫기 전에 묻는다`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  const state = await fixture(page), box = sheet(page).locator('[data-pd-text]'), was = mode === 'set' ? '가상 앞설명' : '';
+  await checkLeaveAsk(page, { win: sheet(page), x: '[data-pd-close]', change: () => box.fill('가상 새 설명'), kept: () => expect(box).toHaveValue('가상 새 설명'),
+    open: async () => { await page.evaluate(m => import('./photo-desc.js').then(x => x.openPhotoDesc(null, [{ kind: 'gdrive', gdId: 'G2' }], { mode: m, current: m === 'set' ? '가상 앞설명' : undefined })), mode); await expect(box).toHaveValue(was); } });
+  // 칩으로 넣은 낱말도 쓰던 것이다. 저장하면 묻지 않고 닫힌다.
+  await page.evaluate(() => import('./photo-desc.js').then(x => x.openPhotoDesc(null, [{ kind: 'gdrive', gdId: 'G2' }], { mode: 'set', current: '가상 앞설명' })));
+  await sheet(page).locator('[data-pd-word="가상바다"]').click(); await page.evaluate(() => history.back()); await expect(page.locator('.kptu-ask-text')).toBeVisible();
+  await page.locator('.kptu-ask').getByRole('button', { name: '머물기' }).click(); await sheet(page).locator('[data-pd-save]').click();
+  await expect(sheet(page)).toBeHidden(); await expect(page.locator('.kptu-ask-text')).toHaveCount(0);
+  expect(sets(state)).toHaveLength(1); expect(state.errors).toEqual([]);
+});
