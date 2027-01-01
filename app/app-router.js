@@ -462,6 +462,8 @@
   // Keys of the entries recordPick wrote (not the ones a window or menu stacked above them).
   const pickSteps=new Set();
   const pickStep=()=>{const key=here()?.key;if(key)pickSteps.add(key)};
+  // 새로고침하면 위 목록이 비므로, 처음 선 칸과 뒤로·앞으로 닿은 칸은 그 칸의 state로 다시 안다: 고른 항목 표시가 있고 창·겹의 칸이 아닌 것.
+  const pickSeen=()=>{const state=history.state;if(pickOf(state)&&!state.kptuOverlay&&!chainOf(state).length)pickStep()};
   // The pick in effect on the screen now. Entries pushed above a pick by a menu or a small window copy its record, so coming back
   // from them lands on the same pick: nothing to show again. A screen change forgets it (the screen may have opened another item).
   let pickNow=null;
@@ -523,10 +525,10 @@
   }
   // 요청 5553번: 펼친 폴드에서 고른 항목들의 칸은 접으면(상세 칸이 없는 폭) 모두 같은 목록이라, 창을 닫은 뒤의 뒤로가기가 고른 수만큼 헛돌았다.
   // 고른 항목의 칸에서 같은 화면의 아래 칸으로 내려온 뒤로가기는 그 칸을 지나가 한 번에 앞 화면으로 간다(위 skipStaleLayer와 같은 뜻).
-  // 창·메뉴를 닫고 내려온 것(떠난 칸이 고른 항목의 칸이 아님)과 다른 화면에서 돌아온 것은 지나가지 않는다. Web2 첫 기록보다 아래로는 가지 않는다.
+  // 창·메뉴를 닫고 내려온 것(떠난 칸이 고른 항목의 칸이 아님)과 다른 화면·누르던 줄(returns)로 돌아온 것은 지나가지 않는다. Web2 첫 기록보다 아래로는 가지 않는다.
   function passPick(){
     const view=api.current,entry=here(),inPane=pickPanes.get(view);
-    if(!(traverseDelta<0)||!entry||!inPane||inPane()||pickOf(history.state)?.view!==view||!pickSteps.has(pickLeft)||entry.index<=firstOwnIndex(entry))return false;
+    if(!(traverseDelta<0)||!entry||!inPane||inPane()||pickOf(history.state)?.view!==view||!pickSteps.has(pickLeft)||returns.has(entry.key)||entry.index<=firstOwnIndex(entry))return false;
     history.back();
     return true;
   }
@@ -1108,7 +1110,9 @@
     const state={...history.state};delete state[SHEET];history.replaceState(state,'',location.href);
   }
   leaveLostSheet();
+  pickSeen();
   window.addEventListener('popstate',event=>{
+    pickSeen();
     if(sheetUnder&&window.navigation?.currentEntry?.key===sheetUnder){event.stopImmediatePropagation();traverseDelta=0;leaveLostSheet();return}
     const leftWindow=window.KPTUMobileModalHistory?.arrived?.(event)||null;
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}

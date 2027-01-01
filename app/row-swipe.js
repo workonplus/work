@@ -146,12 +146,25 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   }
   function pickAll() { const ids = shownIds(); if (!pick || !ids.length) return false; setPicked(ids); return true; }
   function ensureBar() {
-    if (bar?.isConnected) return bar;
-    bar ||= document.createElement('div');
+    if (bar) return bar;
+    bar = document.createElement('div');
     bar.className = 'row-swipe-pickbar kptu-selbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', select.label || '선택한 줄');
     bar.addEventListener('click', onBar);
-    root.before(bar);
     return bar;
+  }
+  // 막대 자리(요청 5553번): 두 칸 화면에서는 왼쪽 목록 칸 안 맨 위 — 따로 굴러가는 칸(공용 follow-pane)이거나 목록 주인이 select.seat()로 준 칸. 아니면 목록 바로 위.
+  // 두 칸 틀(grid)에서 막대를 목록 옆 형제로 넣으면 틀의 한 칸을 차지해 목록·글이 다음 칸으로 밀리거나(저장한 글) 막대가 목록 끝 아래로 갔다(할 일).
+  // 고르는 동안 목록 주인이 그 칸을 통째로 다시 그리면 막대도 함께 빠지므로, 아래 follow가 브라우저가 그리기 전에 같은 자리에 다시 앉힌다.
+  let inPane = false;
+  function seatBar() {
+    const b = ensureBar(), pane = select.seat?.() || (root.matches('.kptu-follow-pane') ? root : null);
+    if (!pane) { inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); return b; }
+    if (pane.firstElementChild === b) return b;
+    // 내려 둔 목록이면 보던 줄이 그 자리에 있게 막대가 더한 높이만큼 더 내린다(다시 앉히는 때는 스크롤 값에 이미 들어 있다).
+    const y = pane.scrollTop, was = pane.scrollHeight, again = inPane;
+    pane.prepend(b); inPane = true;
+    if (y) pane.scrollTop = again ? y : y + pane.scrollHeight - was;
+    return b;
   }
   function paintPick() {
     const on = picking();
@@ -160,8 +173,8 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
     if (!look.isConnected) document.head.append(look);
     const sel = on ? [...pick.items].map(id => `[data-row-swipe="${rootId}"] [${select.attr}="${CSS.escape(id)}"]`).join(',') : '';
     look.textContent = sel ? `${sel}{background:var(--kptu-warning-soft);box-shadow:inset 3px 0 0 var(--kptu-warning)}` : '';
-    if (!on) { if (bar) bar.hidden = true; return; }
-    const b = ensureBar(); b.hidden = false;
+    if (!on) { inPane = false; if (bar) bar.hidden = true; return; }
+    ensureBar().hidden = false; const b = seatBar(); guard();
     const acts = (select.acts?.() || []).filter(a => a && a.key);
     const shown = shownIds(), all = shown.length > 0 && shown.every(id => pick.has(id)), off = !pick.size || running;
     // 지우는 칸(danger)은 맨 끝. 그림: 이름이 같은 일은 같은 그림(줄 밀기 칸과 같은 표).
@@ -310,7 +323,8 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   function remark() { marks = {open:open && mark(open.el), drag:drag && (drag.el === open?.el ? null : mark(drag.el))}; if (drag && !marks.drag) marks.drag = marks.open; }
   function guard() { remark(); watch.observe(root, {childList:true, subtree:true}); }
   function follow() {
-    if (!open && !drag) { watch.disconnect(); return; }
+    if (picking()) seatBar();
+    if (!open && !drag) { if (!picking()) watch.disconnect(); return; }
     const was = open, d = drag, at = marks, x = d?.state?.x || 0, onOpen = !!d && !!was && d.state === was;
     let moved = null; // 옛 열린 칸 → 새 열린 칸
     if (was && !was.el.isConnected) {

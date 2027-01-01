@@ -369,7 +369,7 @@ async function boot(){if(!rt)return false;if(!(await context()))return false;ins
 // PERF-첫로딩 P5: 조직 상세(workplace-detail.js)와 그 할 일 칸(project-catalog.js·google-tasks.js)은 목록이 보인 뒤 받는다(첫 화면 앞에 받던 JS 약 40개).
 // 순서는 옛 view-loader.js organizations()와 같다. 다 받기 전의 열기 길: KPTUWorkplace.open(다른 화면·검색에서 여는 곳)은 받은 뒤 진짜 open으로 넘기고,
 // 목록·프로필의 조직 줄([data-ps-workplace-org]) 클릭은 받은 뒤 같은 줄을 다시 누른다(첫 클릭만 잠깐 늦을 수 있음 — 사용자 결정 11/02).
-let detailFlight=null;
+let detailFlight=null,detailPress=0;
 function loadDetail(){
  // 이미 받은 것(할 일 화면이 먼저 받은 google-tasks.js 등)은 건너뛴다.
  detailFlight||=(async()=>{if(!window.KPTUProjectCatalog)await import('./project-catalog.js');if(!window.KPTUGoogleTasks)await import('./google-tasks.js');if(!detailLoaded()){await import('./workplace-detail.js');import('./workplace-report.js').catch(console.error)}})();
@@ -377,14 +377,17 @@ function loadDetail(){
  return detailFlight;
 }
 const detailLoaded=()=>window.KPTUWorkplace&&window.KPTUWorkplace.open!==openBeforeDetail;
-async function openBeforeDetail(...args){await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');return window.KPTUWorkplace.open(...args)}
+// 받는 사이 다른 화면으로 갔으면 열지 않는다(늦게 뜬 조직 창이 앞 화면을 덮던 고장).
+async function openBeforeDetail(...args){const view=window.KPTURouter?.current;await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');if(window.KPTURouter?.current===view)return window.KPTUWorkplace.open(...args)}
 if(!window.KPTUWorkplace)window.KPTUWorkplace={open:openBeforeDetail,load:loadDetail}; // workplace-detail.js가 {open:wdOpen}으로 바꾼다
 document.addEventListener('click',e=>{
  if(detailLoaded())return;
  const row=e.target.closest?.('[data-ps-workplace-org]');if(!row)return;
  e.preventDefault();e.stopImmediatePropagation();
  row.setAttribute('aria-busy','true');
- loadDetail().then(()=>{row.removeAttribute('aria-busy');if(row.isConnected&&detailLoaded())row.click()}).catch(err=>{row.removeAttribute('aria-busy');console.error('organization detail load',err);notify(word('조직 상세를 불러오지 못했어요. 다시 눌러 주세요.'),{error:true})});
+ // 마지막에 누른 줄만, 누른 자리(화면·기록 칸)에 그대로 있을 때만 이어서 연다. 뒤로 가서 숨은 목록의 줄도 문서에는 남아 있다.
+ const press=++detailPress,at=()=>[window.KPTURouter?.current,window.navigation?.currentEntry?.key].join(),was=at();
+ loadDetail().then(()=>{row.removeAttribute('aria-busy');if(press===detailPress&&at()===was&&row.isConnected&&detailLoaded())row.click()}).catch(err=>{row.removeAttribute('aria-busy');console.error('organization detail load',err);notify(word('조직 상세를 불러오지 못했어요. 다시 눌러 주세요.'),{error:true})});
 },true);
 function afterReveal(){return new Promise(resolve=>{const next=()=>requestAnimationFrame(()=>setTimeout(resolve,0));if(document.querySelector('#appView')?.classList.contains('kptu-ui-ready'))return next();window.addEventListener('kptu:app-ui-ready',next,{once:true})})}
 // 담당조직 화면에 들어왔을 때만 미리 받는다(달력 일정 칸 등 목록 모듈만 쓰는 화면에서는 받지 않음). 앱 화면 안에서만(KPTUViewLoader가 있을 때)

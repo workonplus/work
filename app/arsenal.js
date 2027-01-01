@@ -240,7 +240,7 @@ window.KPTURouter?.pick?.on?.('arsenal', ({match = null} = {}) => {
   if (match && matches?.some(m => m.id === match)) openMatch(match);
   else { selected = null; window.KPTURouter?.setPlace?.('arsenal', {match:null}); paint(); }
   return true;
-});
+}, {inPane: () => pc.matches});
 window.KPTURouter?.on?.('arsenal', enter);
 window.KPTUArsenal = {refresh: () => loadData().then(paint, paint)};
 if (window.KPTURouter?.current === 'arsenal') enter();
