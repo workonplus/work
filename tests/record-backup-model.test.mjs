@@ -12,6 +12,12 @@ test('자동 백업 차례(7일)는 화면과 서버 모델이 같다', () => {
   for (const [auto, last] of [[false, null], [true, null], [true, 'x'], [true, '2026-11-12T00:00:00Z'], [true, '2026-11-11T00:00:00Z'], [true, '2026-11-17T23:00:00Z']])
     assert.equal(C.autoDue(auto, last, now), M.autoDue(auto, last, now), JSON.stringify([auto, last]));
 });
+test('요청 4954: 실패 뒤 쉬는 날수도 화면과 서버 모델이 같다', () => {
+  const now = Date.parse('2026-11-18T00:00:00Z');
+  assert.equal(C.AUTO_RETRY_DAYS, M.AUTO_RETRY_DAYS);
+  for (const [tried, last] of [[null, null], ['x', null], ['2026-11-17T00:00:00Z', null], ['2026-11-15T00:00:00Z', null], ['2026-11-15T00:00:01Z', '2026-11-01T00:00:00Z'], ['2026-11-17T00:00:00Z', '2026-11-17T00:00:00Z'], ['2026-11-17T00:00:00Z', '2026-11-17T00:00:01Z']])
+    assert.equal(C.autoResting(tried, last, now), M.autoResting(tried, last, now), JSON.stringify([tried, last]));
+});
 test('스위치·안내 기억은 참·거짓만, 기본은 꺼짐·안내 아직', () => {
   assert.deepEqual(C.backupPrefs(undefined), {auto: false, intro: false});
   assert.deepEqual(C.backupPrefs({auto: 'yes', intro: 1}), {auto: false, intro: false});
