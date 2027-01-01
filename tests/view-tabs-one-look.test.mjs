@@ -104,7 +104,7 @@ test('재발 방지: 화면 CSS는 보기 탭 모양(테두리·바탕·글자·
   assert.deepEqual(bad, [], '보기 탭 모양은 app/ui-standard.css "UI-버튼6가지" ⑤ 한 곳. 화면 CSS는 자리(여백·순서·위치)만.');
 });
 
-// SEG-칸채움(2026-12-25 사용자 지적, 이슈 #5215): 이름에 '보기'가 없는 칸 묶음(준비 › 점검 [안 함|하는 중|됨])은 위 검사에 잡히지 않아,
+// SEG-칸채움(2026-12-25 사용자 지적, 이슈 #5215): 이름에 '보기'가 없는 칸 묶음(옛 점검 [안 함|하는 중|됨] 줄)은 위 검사에 잡히지 않아,
 // 화면 CSS가 높이·테두리를 따로 정해 고른 바탕이 테두리 상자를 못 채웠다. 그래서 ⑤ 부품을 쓰는 모든 묶음·칸의 다른 클래스를 함께 본다.
 test('재발 방지: ⑤ 부품(.ds-seg)을 쓰는 모든 묶음은 화면 CSS가 높이·테두리·바탕·안쪽 여백을 다시 정하지 않는다', () => {
   const names = new Set();
@@ -126,5 +126,5 @@ test('재발 방지: ⑤ 부품(.ds-seg)을 쓰는 모든 묶음은 화면 CSS�
       for (const d of body.split(';')) { const p = d.split(':')[0].trim(); if (LOOK.test(p)) bad.push(`${f}: ${sel.slice(0, 90)} { ${p} }`); }
     }
   }
-  assert.deepEqual(bad, [], '칸 묶음 모양은 app/ui-standard.css ⑤ 한 곳(작은 판 .ds-seg-sm · 작은 글자 .ds-seg-meta · 뜻 색 data-seg-tone). 화면 CSS는 자리만.');
+  assert.deepEqual(bad, [], '칸 묶음 모양은 app/ui-standard.css ⑤ 한 곳(작은 판 .ds-seg-sm · 작은 글자 .ds-seg-meta). 화면 CSS는 자리만.');
 });
