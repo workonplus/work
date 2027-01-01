@@ -72,7 +72,7 @@ for (const width of [412, 1280]) {
     const s = await server(page);
     await goReading(page, width);
     // 목록을 노트 끼워 읽기와 함께 한 번에 읽는다(따로 두 번 읽지 않음).
-    expect(s.selects.some(x => x.includes('note:app_notes(title,raw_text)'))).toBe(true);
+    expect(s.selects.some(x => x.includes('note:app_notes(title,raw_text,folder_id:metadata->folder_id,folder:metadata->folder)'))).toBe(true);
     // ＋: 메뉴 두 줄만, 열자마자 그 모양(나중에 줄이 늘거나 바뀌지 않음).
     await addBtn(page).click();
     const menu = page.locator('#rdAddMenu');

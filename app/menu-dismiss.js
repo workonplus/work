@@ -30,7 +30,7 @@ let scrollInputAt = -Infinity;
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar']);
 const EDITABLE = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
 const MORE = new Set(['\u22EF', '\u22EE']); // ⋯ ⋮ 글자 단추(그리는 파일이 아니라 알아보기만 — context-menu-sites 검사 대상 아님)
-const NOT_OUTSIDE = '.kptu-ask'; // 메뉴 항목이 띄운 작은 확인창 안은 바깥이 아니다
+const NOT_OUTSIDE = '.kptu-ask,.lk-here'; // 메뉴 항목이 띄운 작은 확인창 안·그 자리 PIN 창(lock-pad.js) 안은 바깥이 아니다
 
 // 열렸지만 아직 붙지 않은 메뉴 붙이기(S72-REPORT-PHOTO-ESC): <details> ⋯ 메뉴는 열림 알림(toggle)이 따로 늦게 오는 일이라(브라우저가 나중 차례로 보냄),
 // 여는 누름 바로 뒤의 Esc·누름이 그 알림보다 먼저 오면 메뉴가 열려 보이는데 지킴이는 모른다 — Esc가 메뉴 대신 그 아래 창(사진 크게 보기 등)을 닫았다.
