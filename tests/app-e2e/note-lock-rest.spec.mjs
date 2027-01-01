@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { noteViewOpen } from './helpers/note-view.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 import { noteTrash } from './helpers/note-trash.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
 import { repeatServer, repeatTrack, gotoRepeatDetail } from './helpers/repeat-server.mjs';
@@ -43,6 +44,29 @@ for (const width of [412, 1280]) test(`노트 휴지통 ${width}: 잠긴 동안 
   await expect(locked).toHaveCount(1);
   await expect(box).not.toContainText('감춘');
   expect(s.trash.purged).toEqual([]);
+  expect(s.errors).toEqual([]);
+});
+
+for (const width of [412, 1280]) test(`노트 휴지통 ${width}, 서버가 폴더를 줄 때: 잠근 폴더의 지운 노트만 '잠김', 비우기는 보이는 줄만`, async ({ page }) => {
+  const s = await trashBoot(page, width);
+  s.trash.folders = true;
+  s.trash.trash.find(n => n.id === U('d', 1)).metadata = { folder_id: LOCK_FOLDER, folder: 'x' };
+  s.trash.take({ id: U('d', 3), kind: 'note', title: '가상 열린 폴더의 지운 노트', raw_text: '', metadata: { folder_id: OPEN_FOLDER, folder: 'y' } });
+  s.trash.take({ id: U('d', 4), kind: 'note', title: '가상 폴더 없는 지운 노트', raw_text: '', metadata: {} });
+  await page.evaluate(() => window.KPTURouter.go('basket'));
+  await chooseBasketKind(page, 'note');
+  await page.locator(width < 761 ? '#noteRows [data-nx-trash-item]' : '[data-nx-tree] [data-nx-trash-item]').click();
+  const box = page.locator('[data-nx-trash]');
+  await expect(box.locator('[data-tr-locked]')).toHaveCount(1);
+  await expect(box.locator('[data-tr-row]')).toHaveCount(2);
+  await expect(box).toContainText('가상 열린 폴더의 지운 노트');
+  expect(await drawnSecret(page)).toEqual([]);
+  await box.locator('[data-nxt-empty-all]').click();
+  await expect(page.locator('.kptu-ask')).toContainText('노트 2개를');
+  await answerAsk(page, true);
+  await expect(box.locator('[data-tr-row]')).toHaveCount(0);
+  await expect(box.locator('[data-tr-locked]')).toHaveCount(1);
+  expect(s.trash.purged.sort()).toEqual([U('d', 3), U('d', 4)]);
   expect(s.errors).toEqual([]);
 });
 

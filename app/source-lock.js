@@ -9,8 +9,8 @@ export const featureLocked = feature => !!feature && !!lock()?.hides?.(feature) 
 export const noteShut = note => { const l = lock(); return !!l && (!l.settings?.() || !!l.noteHidden?.(note)); };
 // 어느 폴더였는지 모르는 노트: 노트 잠금이 걸려 있는 동안 가린다.
 export const unknownNoteShut = () => { const l = lock(); return !!l && (!l.settings?.() || !!l.notesHidden?.()); };
-// 휴지통 줄(노트 휴지통 · 사업 관리 휴지통)의 지운 노트. 서버 휴지통 목록에는 그 노트의 폴더가 없어 잠근 폴더의 노트인지 모른다.
-export const trashNoteShut = row => row?.kind === 'note' && row.note_kind === 'note' && unknownNoteShut();
+// 휴지통 줄(노트 휴지통 · 사업 관리 휴지통)의 지운 노트. place = 서버 목록이 준 폴더(project-trash-model.mjs), 없으면 모름.
+export const trashNoteShut = row => row?.kind === 'note' && row.note_kind === 'note' && (row.place ? noteShut(row.place) : unknownNoteShut());
 export const lockReady = () => lock()?.ready?.() || Promise.resolve(null);
 export const askNoteLock = (from = null) => lock()?.askHere?.({title: '노트 잠김', from});
 // 잠긴 노트가 그 칸의 글 전부일 때의 한 줄(홈 '오늘 사진' 칸과 같은 모양). 누르면 그 자리 PIN 창(feature-lock.js data-lock-here).
