@@ -204,7 +204,6 @@
 "forget-two-groups.spec.mjs": {"realTime":1,"serverPollThenAct":2},
 "forget-work-note.spec.mjs": {"fixedWait":3},
 "global-search.spec.mjs": {"boxDeref":2},
-"goal-tab.spec.mjs": {"fixedWait":1,"longTimeout":6,"nowBranch":1,"serverPollThenAct":3},
 "google-connect-return.spec.mjs": {"longTimeout":5},
 "google-tasks-delete.spec.mjs": {"fixedWait":3,"toastOnce":1},
 "google-tasks-files.spec.mjs": {"fixedWait":1,"serverPollThenAct":2},

@@ -50,10 +50,8 @@ const routeStyles={
   mind:['./life.css','./mind.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./trash-row.css','./ui-standard.css'],
   plants:['./life.css','./life-plants-map.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
-  // GOALS-TAB: 생활 › 준비(생활 두 칸 틀 life.css + 이 칸의 줄 모양 goals.css)
   // STUDY-TAB: 생활 › 공부(한국사·영어 말하기)
   study:['./life.css','./study.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
-  goals:['./life.css','./goals.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   recs:['./recs.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   // OUTSIDE-글상세·관심환류 ③: Now 한 메뉴(사회운동·뉴스·보관·문장 찾기 탭 + 글 상세). 옛 news 화면은 Now [뉴스] 탭.
   outside:['./od-link.css','./outside-statements.css','./news-clipping.css','./row-swipe.css','./library-upload.css','./now.css','./ed-doc.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./folder-dest-sheet.css','./memo-thread.css','./ui-standard.css'],
@@ -237,8 +235,6 @@ async function mind(){
 }
 // OCCASIONS: 경조사도 첫 그림 약속(__KPTU_OCCASIONS_READY__)을 기다린 뒤에 보인다 — 목록은 받은 자료로 한 번에 그린다.
 async function occasions(){ await module('./life.js'); await screen('./occasion-view.js','__KPTU_OCCASIONS_READY__'); return {ok:true} }
-// GOALS-TAB: 생활 › 준비도 첫 그림 약속(__KPTU_GOALS_READY__)을 기다린 뒤에 보인다(목록·공식 날짜·이어 둔 할 일 상태를 다 받아 한 번에 그림).
-async function goals(){ await module('./life.js'); await screen('./goal-view.js','__KPTU_GOALS_READY__'); return {ok:true} }
 // STUDY-TAB: 생활 › 공부도 첫 그림 약속(__KPTU_STUDY_READY__)을 기다린 뒤에 보인다(진도를 받아 한 번에 그림).
 async function study(){ await module('./life.js'); await screen('./study-view.js','__KPTU_STUDY_READY__'); return {ok:true} }
 async function files(){ await screen('./files.js','__KPTU_FILES_READY__'); return {ok:true} }
@@ -262,11 +258,12 @@ async function reading(){ await screen('./reading.js','__KPTU_READING_READY__');
 async function lock(){ await module('./lock-ui.js'); return {ok:true} }
 // UIU3(요청 3638 ① B, 2026-12-10 사용자 결정): [⚙ 설정](?view=settings, 오른쪽 위·폰 [메뉴] 창). 열 때만 불러온다(모듈이 #settingsView를 만들고, 기능 목록·운영자 줄 판정을 받은 뒤 한 번에 그린다 — 첫 그림 약속 __KPTU_SETTINGS_READY__).
 async function settings(){ await screen('./settings-view.js','__KPTU_SETTINGS_READY__'); return {ok:true} }
-const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,mind,occasions,goals,study,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
+const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,mind,occasions,study,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
 // Retired addresses that open another view (옛 시험판 ?view=hwp-lab → hwp, 새 주소 ?view=reports → meetings 화면, 옛 ?view=media(성명·보도자료) → 자료실). The router uses the same map.
 // NOTE-게시 ③: 옛 [공유 페이지] 화면(?view=pages)은 없앴다 — 노트(정리함 노트 쪽, 라우터 ALIAS_SUB)를 연다.
 // UPDATE-기록숨김(2026-11-28 사용자 결정): 업데이트 기록 화면은 입구를 뺐다 — ?view=updates는 홈(라우터 VIEW_ALIAS와 같은 값, 처음 여는 주소도 화면 모듈을 받지 않음).
-const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',media:'library',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
+// 생활 [준비] 칸은 없앴다(2027-01-01 사용자 결정) — 옛 ?view=goals는 [생활]의 첫 칸(습관)을 연다(라우터 VIEW_ALIAS와 같은 값).
+const VIEW_ALIAS={updates:'home',goals:'habits',help:'home','hwp-lab':'hwp',reports:'meetings',media:'library',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
 // 운영자 화면 막기(NEWS-운영자만 S63-03을 넓힘, DEBT-RENDER ① — docs/qa/render-debt-20261217.md 5절): 운영자 전용 화면은 서버 허용 표
 // (app_operator_features → app_my_features)의 기능 키가 있는 작업공간만 연다. 키가 없다는 답이면 화면 모양·프로그램을 받기 전에 멈추고 홈으로 보낸다
 // (메뉴·주소 ?view=…·뒤로가기 모두 load()를 지난다). 답을 못 읽었으면(null) 막지 않는다 — 운영자 화면이 잠깐 못 읽었다고 닫히지 않게
@@ -275,7 +272,7 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
 // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [휴식]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
 // OCCASIONS: [경조사]는 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs OCCASION_FEATURE와 같은 글자).
-const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app',study:'full_app'};
+const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',study:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
@@ -345,7 +342,7 @@ const warmModules={
   calls:/*static-chain*/['./call-feed.js'],
   telegram:/*static-chain*/['./telegram-feed.js'],
   photos:/*static-chain*/['./photos.js'],
-  habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'], mind:/*static-chain*/['./life.js','./mind.js'], occasions:/*static-chain*/['./life.js','./occasion-view.js'], goals:/*static-chain*/['./life.js','./goal-view.js'], study:/*static-chain*/['./life.js','./study-view.js'],
+  habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'], mind:/*static-chain*/['./life.js','./mind.js'], occasions:/*static-chain*/['./life.js','./occasion-view.js'], study:/*static-chain*/['./life.js','./study-view.js'],
   outside:/*static-chain*/['./outside-statements.js','./news-clipping.js','./recs.js'], // recs.js: [읽을 거리]를 누르면 추천부터 열린다(P10, 같은 기능 키)
   files:/*static-chain*/['./files.js'],
   reading:/*static-chain*/['./reading.js']

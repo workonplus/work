@@ -940,7 +940,7 @@
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
   /* 일기·[생활] 칸들: 전환 줄 + [+] 몫 + 16px. */
-  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
+  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#studyView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
 
   /* UI-작은알림자리: 작은 알림은 화면 위쪽(base-ui.css --kptu-notice-top)이라 화면별 bottom 올리기는 없앴다. */
 }
@@ -1322,7 +1322,7 @@ button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
   button.ds-new:not(#_ #_ #_)::after{ content:none; }
   /* 펼친 폴드(두 칸)는 노트를 수정하는 동안에도 목록이 보인다. 아래 [취소][저장] 줄이 떠 있는 자리와 겹치므로 수정이 끝날 때까지 [+]를 두지 않는다. */
   #appView #basketView:has([data-note-edit-actions]:not([hidden])) button.ds-new:not(#_ #_ #_){ display:none; }
-  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
+  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#studyView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
 }
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
 .task-inline-menu{ position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:4px; border:1px solid var(--kptu-border); border-radius:var(--kptu-radius-md); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); z-index:1600; overflow:auto; }
@@ -2325,9 +2325,6 @@ button.ds-chip:is([aria-pressed="true"],[aria-checked="true"])::before,button.ds
 .ds-seg-group{ display:flex; align-items:center; flex:none; }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]),.ds-seg-group:has(> button.ds-seg-btn:is([aria-pressed="true"],[aria-checked="true"])) > button.ds-seg-btn{ z-index:1; background:var(--ds-pick-bg); color:var(--ds-pick-ink); }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]){ font-weight:var(--ds-weight-strong); }
-/* 뜻 색(data-seg-tone): 고른 칸이 '상태'를 뜻할 때(준비 › 점검 [안 함|하는 중|됨]) 고른 칸의 바탕·글자색만 바꾼다. 높이·선·모서리는 기본 그대로라 바탕이 늘 칸을 꽉 채운다. */
-.ds-seg button.ds-seg-btn[data-seg-tone="mid"][aria-pressed="true"]{ background:var(--ds-goal-over-bg); color:var(--ds-goal-over-ink); }
-.ds-seg button.ds-seg-btn[data-seg-tone="ok"][aria-pressed="true"]{ background:var(--ds-goal-ok-bg); color:var(--ds-goal-ok-ink); }
 /* ▾ 거르기 상자(VIEW-탭거르기통일 2026-11-28 사용자 확정 '가번 연한 바탕 상자'): 사용자가 만들어 늘어나는 분류(폴더·태그·매체·종류 등)로 거르기.
    선 없는 상자, 모서리 --ds-pick-radius, 바탕·글자는 탭의 고른 칸과 같은 --ds-pick-bg·--ds-pick-ink, 높이·글자는 ⑤ 탭과 같은 --ds-compact-height·--ds-compact-text.
    글자는 '이름: 지금 고른 것'(이름 .ds-pick-k는 조금 흐리게), 끝에 가는 꺾쇠(--ds-pick-chev, [LIST-정렬꺾쇠]와 같은 선 모양). 값을 고른 상자(전체 아님)는 .is-set = 굵게 + 안쪽 얇은 선.

@@ -59,11 +59,11 @@ const NEW_BUTTONS = [
   ['index.html', /id="newEventBtn" class="secondary ds-new"/], ['index.html', /id="newProjectBtn" class="secondary ds-new"/], ['index.html', /id="newDocumentBtn" class="secondary ds-new"/], ['index.html', /id="newMeetingBtn" class="secondary ds-new"/],
   ['diary.js', /id="newDiaryBtn" class="secondary ds-new"/], ['basket-notes.js', /class="secondary nv-new ds-new" data-note-new aria-label="새 노트"/], ['reading.js', /btn\('secondary rd-add ds-new', '\+ 글 추가'/],
   ['life-wardrobe.js', /class="secondary lw-add ds-new" data-lw-new>\+ 새 옷/], ['life-plants.js', /class="secondary lw-add ds-new" data-lw-new>\+ 새 식물/], ['occasion-view.js', /class="secondary occ-add ds-new" data-occ="add">\+ 새 경조사/],
-  ['goal-view.js', /class="secondary gl-add ds-new" data-gl-new>\+ 새 목표/], ['release-notes-ui.js', /class="secondary un-add ds-new" data-un-write/],
+  ['release-notes-ui.js', /class="secondary un-add ds-new" data-un-write/],
 ];
 test('⑥ 만드는 단추는 공용 .ds-new 한 곳이 모양·자리를 정하고, 화면 CSS가 덮지 않는다', () => {
   for (const [f, mark] of NEW_BUTTONS) assert.match(read(f), mark, f);
-  const own = /#new(?:Event|Diary|Project|Document|Meeting)Btn|\[data-note-new\]|\.(?:nv-new|rd-add|lw-add|occ-add|gl-add|un-add)\b/;
+  const own = /#new(?:Event|Diary|Project|Document|Meeting)Btn|\[data-note-new\]|\.(?:nv-new|rd-add|lw-add|occ-add|un-add)\b/;
   const bad = files.filter(f => f.endsWith('.css')).flatMap(f => selectorsOf(read(f)).filter(s => own.test(s)).map(s => `${f}: ${s}`));
   assert.deepEqual(bad, []);
   const css = noComments(read('ui-standard.css'));

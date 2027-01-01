@@ -3,10 +3,9 @@ import { openHome } from './helpers/home-entry.mjs';
 import { plantsServer, TODAY } from './helpers/plants-server.mjs';
 import { U } from './helpers/wardrobe-server.mjs';
 import { farSession } from './helpers/habit-view-fixture.mjs';
-import { goalServer, GOAL_NOW, GOAL_FEATURES } from './helpers/goal-server.mjs';
 import { fixture as calls, openCalls, ORG, W1 } from './helpers/call-feed-server.mjs';
 
-// 기능 점검 12/28 낮음 묶음과 9번·11번 남은 것: ① 적은 숫자가 말없이 바뀌지 않는다(식물 키 1,5 → 15 · 점수 150 → 100 · 72.6 → 73) ② 저장한 글 [저장] 두 번 = 요청 하나
+// 기능 점검 12/28 낮음 묶음과 9번·11번 남은 것: ① 적은 숫자가 말없이 바뀌지 않는다(식물 키 1,5 → 15) ② 저장한 글 [저장] 두 번 = 요청 하나
 // ③ 조직을 새로 만들면 통화의 조직 선택에 바로 있다 ④ 없는 조직 주소는 다른 조직을 대신 열지 않는다. 가짜 서버·가짜 이름만.
 const SIZES = [['폰 412', 412, 860], ['PC 1280', 1280, 900]];
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', stamp = '2026-09-15T01:00:00Z';
@@ -23,18 +22,6 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     for (const wrong of ['1,5', '-5']) { await cm.fill(wrong); await sheet.locator('[data-lr-save]').click(); await expect(sheet.locator('[data-lr-say]')).toHaveText('키 숫자를 확인해 주세요.'); await expect(cm).toHaveValue(wrong); expect(srv.t.writes).toEqual([]); }
     await cm.fill('64.5'); await sheet.locator('[data-lr-save]').click(); await expect(sheet).toHaveCount(0);
     await expect.poll(() => JSON.stringify(srv.t.writes)).toContain('64.5');
-  });
-
-  test('모의고사 점수: 100이 넘으면 저장하지 않고 알리며, 72.6은 72.6으로 남는다', async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    const srv = goalServer(page); await openHome(page, { menuLayout: null, query: `?view=goals&goal=${U(1)}`, now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: async () => { await srv.install(); await farSession(page); } });
-    await page.locator('#goalsView [data-gl-mock]').click();
-    const sheet = page.locator('#goalMockSheet'), cell = i => sheet.locator(`input[name="s${i}"]`);
-    for (let i = 0; i < 5; i++) await cell(i).fill('60');
-    await cell(0).fill('150'); await sheet.locator('[data-gl-save]').click();
-    await expect(said(page, '점수는 0~100으로')).toBeVisible(); await expect(sheet).toBeVisible(); expect(srv.row(1).body.mocks).toHaveLength(2);
-    await cell(0).fill('72.6'); await sheet.locator('[data-gl-save]').click(); await expect(sheet).toHaveCount(0);
-    await expect.poll(() => srv.row(1).body.mocks.map(m => m.s[0])).toEqual([72.6, 64, 56]);
   });
 
   test('저장한 글 [저장]을 거듭 눌러도 요청은 하나이고 알림은 넣었다는 것 하나', async ({ page }) => {

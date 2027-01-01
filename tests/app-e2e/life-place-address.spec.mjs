@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { plantsServer } from './helpers/plants-server.mjs';
 import { wardrobeServer, U as W } from './helpers/wardrobe-server.mjs';
-import { goalServer, GOAL_NOW, GOAL_FEATURES } from './helpers/goal-server.mjs';
 import { openOccasions, SEED, U as O } from './helpers/occasion-server.mjs';
 import { openMind, pause } from './helpers/mind-server.mjs';
 
@@ -33,7 +32,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await page.locator('#plantsView [data-lw-back]').click(); await expect.poll(() => param(page, 'plant')).toBeNull();
   });
 
-  test('없는 번호 주소: 식물·옷·목표·경조사 모두 노트와 같은 말로 알리고 목록만 보인다', async ({ page }) => {
+  test('없는 번호 주소: 식물·옷·경조사 모두 노트와 같은 말로 알리고 목록만 보인다', async ({ page }) => {
     await page.setViewportSize({ width, height });
     const plants = plantsServer(page); await listen(page);
     await openHome(page, { menuLayout: null, query: `?view=plants&plant=${GONE}`, beforeLoad: plants.install });
@@ -42,10 +41,6 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await more(async p => {
       const srv = wardrobeServer(p); await openHome(p, { menuLayout: null, query: `?view=wardrobe&cloth=${GONE}`, beforeLoad: srv.install });
       await lost(p, '옷을'); await expect(p.locator('#wardrobeView [data-lw-detail]')).toBeHidden(); expect(await param(p, 'cloth')).not.toBe(GONE);
-    });
-    await more(async p => {
-      const srv = goalServer(p); await openHome(p, { menuLayout: null, query: `?view=goals&goal=${GONE}`, now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: srv.install });
-      await lost(p, '목표를'); expect(await param(p, 'goal')).toBeNull();
     });
     await more(async p => {
       await openOccasions(p, { width, height, ...SEED(), query: `?view=occasions&occ=o:${O(999)}` });
@@ -108,13 +103,6 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=all', beforeLoad: srv.install });
     await page.locator('#wardrobeView [data-lw-open]').first().click(); await expect(one).toBeVisible();
     await backBeforeReady(page, one, 'wardrobe'); await expect.poll(() => param(page, 'cloth')).toBe('all');
-  });
-  test('시작 마무리 전 뒤로가기: 되살린 목표가 한 번에 닫힌다', async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    const srv = goalServer(page), one = page.locator('#goalsView [data-lw-detail] .gl-name');
-    await openHome(page, { menuLayout: null, query: '?view=goals', now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: srv.install });
-    await page.locator('#goalsView [data-gl-open]').first().click(); await expect(one).toBeVisible();
-    await backBeforeReady(page, one, 'goals'); await expect.poll(() => param(page, 'goal')).toBeNull();
   });
   test('시작 마무리 전 뒤로가기: 되살린 경조사 한 건이 한 번에 닫힌다', async ({ page }) => {
     await openOccasions(page, { width, height, ...SEED(), calendar: false }); const layer = page.locator('#occasionLayer');

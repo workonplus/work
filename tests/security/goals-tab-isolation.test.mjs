@@ -1,7 +1,7 @@
 // GOALS-TAB: 준비 칸의 표(app_goals)는 허용된 파일 밖에서 이름이 나오면 안 된다(설계 docs/design/goals-tab.md 5절 '지킬 것' 2·3).
 // 공유(app_collab_*)·함께 쓰기·주간 보고·하루 타임라인·사업 보고·결산·원장 자동 기록·서버 AI·전체 찾기·공용 휴지통·AI 연결이
 // 읽는 길에 이 표가 들어가지 않게 하는 고정 장치다. 화면 스위치가 아니라 '읽는 곳이 없음'으로 지킨다.
-// 화면 쪽은 app/goal-*.js·mjs와 그 시험만 부른다(아래 규칙). 다른 파일이 부르게 되면 여기에 까닭과 함께 한 줄을 더한다.
+// [준비] 화면은 1/1 사용자 결정으로 없앴다 — 표와 적어 둔 자료는 남고, 이제 화면 쪽에서 이 표를 부르는 곳은 없다. 다시 부르게 되면 여기에 까닭과 함께 한 줄을 더한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync,lstatSync} from 'node:fs';
@@ -16,8 +16,6 @@ const ALLOWED=new Set([
  // 내 기록 백업: '담지 않는 표' 목록에 까닭과 함께 이름만 적는다(읽지 않음).
  BACKUP,
 ]);
-// 화면 쪽: 준비 칸 자료 모듈과 그 시험만(가짜 서버 흉내 포함).
-const ALLOWED_RE=[/^app\/goal-[a-z0-9-]+\.(js|mjs)$/,/^tests\/goal-[a-z0-9-]+\.test\.mjs$/,/^tests\/app-e2e\/goal-[a-z0-9-]+\.spec\.mjs$/,/^tests\/app-e2e\/helpers\/goal-[a-z0-9-]+\.mjs$/];
 const SKIP=new Set(['.git','node_modules','.claude']);
 function walk(dir,out=[]){
  for(const n of readdirSync(dir)){
@@ -32,7 +30,7 @@ const files=walk(root).map(p=>relative(root,p));
 const text=f=>readFileSync(join(root,f),'utf8');
 const NAME=/\bapp_goals\b|app_goal_guard/;
 test('the app_goals table is named only in the allowed files',()=>{
- const hits=files.filter(f=>!ALLOWED.has(f)&&!ALLOWED_RE.some(re=>re.test(f))&&NAME.test(text(f)));
+ const hits=files.filter(f=>!ALLOWED.has(f)&&NAME.test(text(f)));
  assert.deepEqual(hits,[],`준비 칸 표를 부르는 허용되지 않은 파일: ${hits.join(', ')}`);
 });
 test('no Edge function and no other migration (sharing, trash, search, ledger, weekly report, AI) names the table',()=>{
