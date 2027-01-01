@@ -23,12 +23,26 @@ export const basketPaneButton = (page, pane) => page.locator('#basketView [data-
 // STAB-노트핀시험: 누른 뒤 앱이 그 쪽(노트/잊지 말기)을 화면 주인으로 정한 것(#basketView data-kind)을 기다린다. 폰 [메뉴] 창 줄은
 // 창을 닫는 뒤로가기가 끝난 뒤에 다시 눌리므로(topbar-actions.js) 누르기가 끝나도 아직 바뀌지 않았을 수 있다. 바뀌지 않으면 여기서
 // 깨져, '목록 줄이 0개'와 '화면이 노트로 가지 않음'이 구별된다.
+// STAB-노트첫열기: 노트 쪽을 처음 열 때는 프로그램(basket.js·basket-notes.js 사슬)을 받는 동안 data-kind가 아직 'memo'이고, 앱은 '여는 중'이라고
+// 적어 둔다(불러오기 진행 중 · data-opening · aria-busy). 그것은 '잊지 말기로 남은 것'이 아니므로, 여는 중이 끝난 뒤에 어느 쪽인지 본다.
+// 누름이 먹히지 않았으면 여는 중이 되지 않아 첫 줄이나 끝 줄에서 깨진다.
+const kindState = (page, kind) => page.evaluate(kindStateIn, kind);
+function kindStateIn(kind) {
+  const view = document.querySelector('#basketView');
+  if (window.KPTUViewLoader?.loading?.('basket') || view?.dataset.opening || view?.getAttribute('aria-busy') === 'true') return 'opening';
+  return view?.dataset.kind === kind ? 'there' : 'not-there';
+}
+async function kindSettled(page, kind) {
+  await expect.poll(() => kindState(page, kind), { message: `[${kind}]를 눌렀는데 앱이 그 쪽을 열기 시작하지 않음` }).not.toBe('not-there');
+  await page.waitForFunction(() => !window.KPTUViewLoader?.loading?.('basket') && !document.querySelector('#basketView')?.matches('[data-opening],[aria-busy="true"]'));
+  await expect(page.locator('#basketView')).toHaveAttribute('data-kind', kind);
+}
 export async function chooseBasketKind(page, kind) {
   // NAV-잊지말기메뉴뺌: 잊지 말기 쪽은 메뉴 칸이 없다 — 홈 줄을 누른 것과 같은 한 걸음 길(openForget). 옛 판 화면(메뉴 칸이 있는 기준 페이지)은 그 칸.
   if (kind !== 'note' && !await page.locator(`#appView > .app-nav ${kindSel(kind)}, #appView .mobile-tabs ${kindSel(kind)}, #mobileMenu ${kindSel(kind)}`).count()) return openForget(page);
   await openKindMenu(page, kind);
   await basketKindButton(page, kind).click();
-  await expect(page.locator('#basketView')).toHaveAttribute('data-kind', kind === 'note' ? 'note' : 'memo');
+  await kindSettled(page, kind === 'note' ? 'note' : 'memo');
 }
 
 // NAV-잊지말기메뉴뺌(2026-11-30 사용자 결정): [잊지 말기]는 메뉴 칸이 아니다(PC 왼쪽 메뉴·폰 하단바·[메뉴] 창 어디에도 없음). 들어가는 길은 홈의
