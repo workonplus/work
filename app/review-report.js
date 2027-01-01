@@ -978,7 +978,7 @@ const closeViewer = () => { if (document.querySelector('#reviewView > .diary-vie
 window.addEventListener('kptu:feature-lock-changed', () => {
   if (st.phase === 'list') paint();
   else if (st.phase === 'shown' && noteShut(st.book.note)) { commitOpen(); closeViewer(); paint(); }
-  else if (st.phase === 'locked' && !noteShut(st.shut)) void show(st.kind, st.from);
+  else if (st.phase === 'locked' && !noteShut(st.shut) && window.KPTURouter?.current === 'review') void show(st.kind, st.from);
 });
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
