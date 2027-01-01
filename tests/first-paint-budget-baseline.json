@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 119,
-  "kb": 1369,
+  "files": 116,
+  "kb": 1357,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -103,10 +103,7 @@
    "session-resilience.js",
    "share-intake-model.mjs",
    "share-start.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
-   "tab-swipe.js",
    "task-due.mjs",
    "team.js",
    "time-input.js",
@@ -125,8 +122,8 @@
   ]
  },
  "home": {
-  "files": 263,
-  "kb": 3103,
+  "files": 260,
+  "kb": 3089,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -355,12 +352,9 @@
    "settings-list.mjs",
    "share-intake-model.mjs",
    "share-start.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
    "source-flags.mjs",
    "summary-note-model.mjs",
-   "tab-swipe.js",
    "task-due.mjs",
    "task-inline.js",
    "task-new.mjs",
@@ -394,8 +388,8 @@
   ]
  },
  "basket": {
-  "files": 249,
-  "kb": 2938,
+  "files": 246,
+  "kb": 2929,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -615,11 +609,8 @@
    "share-intake-model.mjs",
    "share-menu.js",
    "share-start.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
    "summary-note-model.mjs",
-   "tab-swipe.js",
    "task-due.mjs",
    "task-week-pick.js",
    "team.js",
@@ -649,8 +640,8 @@
   ]
  },
  "calendar": {
-  "files": 203,
-  "kb": 2281,
+  "files": 200,
+  "kb": 2271,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -826,10 +817,7 @@
    "session-resilience.js",
    "share-intake-model.mjs",
    "share-start.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
-   "tab-swipe.js",
    "task-due.mjs",
    "task-files-ready.js",
    "task-files.js",
@@ -858,8 +846,8 @@
   ]
  },
  "tasks": {
-  "files": 197,
-  "kb": 2268,
+  "files": 194,
+  "kb": 2262,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1030,11 +1018,8 @@
    "session-resilience.js",
    "share-intake-model.mjs",
    "share-start.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
    "split-resize.js",
-   "tab-swipe.js",
    "task-due.mjs",
    "task-files-ready.js",
    "task-files.js",
@@ -1061,8 +1046,8 @@
   ]
  },
  "library": {
-  "files": 240,
-  "kb": 2749,
+  "files": 237,
+  "kb": 2741,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1278,11 +1263,8 @@
    "share-intake-model.mjs",
    "share-start.mjs",
    "short-date.mjs",
-   "side-swipe-model.mjs",
-   "side-swipe.js",
    "small-notice.js",
    "split-resize.js",
-   "tab-swipe.js",
    "task-due.mjs",
    "team.js",
    "time-input.js",
