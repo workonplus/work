@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {checkLeaveAsk} from './helpers/leave-ask.mjs';
 
 // APP-공유노트할일(요청함 11/02 00:22): 폰 공유 창 '웹2 노트'·'웹2 할 일'(앱이 목록에 target을 적음)로 오면 바로 넣지 않고 작은 창
 // (제목·폴더/기한·한 줄 더하기 → [저장])을 띄워 노트·할 일 화면과 같은 서버 길로 넣는다. 앱 다리·파일·서버는 시험용 흉내.
@@ -221,4 +222,20 @@ for (const width of [412, 1280]) test(`복둥닷컴 할 일: 글 속 날짜가 �
   await expect.poll(() => state.tasks.length).toBe(1);
   expect(state.tasks[0]).toMatchObject({title:'가상 자료 제출', due:'2026-10-13'});
   expect(errors).toEqual([]);
+});
+
+// 요청 5553번: 공유 창에서 고치거나 더한 것이 있으면 닫기 전에 묻는다. 받은 그대로면 묻지 않는다.
+for (const [kind, width, part] of [['note', 412, 'extra'], ['note', 690, 'title'], ['note', 412, 'folder'], ['task', 690, 'due'], ['task', 1280, 'extra']]) test(`공유 창(${kind}) ${width}: ${part} 바꾸고 닫으면 묻고, 그대로면 안 묻는다`, async ({page}) => {
+  await page.setViewportSize({width, height:800});
+  const {state, errors} = await fixture(page, null), d = dialog(page);
+  const title = d.getByRole('textbox', {name:'제목'}), extra = d.getByRole('textbox', {name:'한 줄 더하기'}), folder = d.getByRole('combobox', {name:'폴더'});
+  const P = {
+    title:[() => title.fill('가상 새 제목'), () => expect(title).toHaveValue('가상 새 제목')],
+    extra:[() => extra.fill('가상 한 줄'), () => expect(extra).toHaveValue('가상 한 줄')],
+    folder:[() => folder.selectOption('fb'), () => expect(folder).toHaveValue('fb')],
+    due:[() => d.getByRole('button', {name:'모레'}).click(), () => expect(d.getByRole('button', {name:'모레'})).toHaveAttribute('aria-pressed', 'true')],
+  }[part];
+  await checkLeaveAsk(page, {win:d, x:'[data-st-close]', change:P[0], kept:P[1], outside:{x:width / 2, y:795},
+    open:() => page.evaluate(k => import('./share-target.js').then(m => m.openShareTarget({target:k, subject:'가상 제목', text:''})), kind)});
+  expect(state.posts).toEqual([]); expect(state.tasks).toEqual([]); expect(errors).toEqual([]);
 });

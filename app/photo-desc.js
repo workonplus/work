@@ -7,8 +7,9 @@ import {gdDescGet, gdDescSet, gdDescWords} from './gdrive-photos.js';
 import {DESC_MAX, tidyDesc, descLength as len, addWord, canSave} from './photo-desc-model.mjs';
 import {notify} from './small-notice.js';
 import {waitInlineHtml} from './wait-state.js';
+import {dialogLeave} from './sheet-written.js';
 
-let dialog = null, state = null, layer = null, words = null, wordsFor = '';
+let dialog = null, leaving = null, state = null, layer = null, words = null, wordsFor = '';
 const $ = sel => dialog.querySelector(sel);
 const FAIL_TEXT = {too_long: `설명이 ${DESC_MAX}자를 넘어 붙이지 못했어요`, missing: '사진을 찾지 못했어요', forbidden: '이 사진은 수정할 권한이 없어요', unavailable: '드라이브가 답하지 않았어요'};
 function errorText(error) {
@@ -28,9 +29,12 @@ function ensureDialog() {
 <div class="pd-words" data-pd-words role="group" aria-label="자주 쓴 낱말" hidden></div></div>
 <footer class="pd-foot"><p class="status" data-pd-status role="status" aria-live="polite"></p><span class="pd-count" data-pd-count aria-hidden="true"></span><button type="button" class="primary" data-pd-save disabled>저장</button></footer>`;
   document.body.append(dialog);
-  dialog.addEventListener('cancel', e => { e.preventDefault(); if (!state?.saving) close(); });
+  // 쓰던 글이 있으면 뒤로가기·✕·바깥·Esc 모두 먼저 묻는다(요청 5553번).
+  leaving = dialogLeave(dialog, {dirty: () => !!state && tidyDesc($('[data-pd-text]').value) !== state.before, busy: () => !!state?.saving, close});
+  dialog.addEventListener('cancel', e => { e.preventDefault(); leaving.leave(); });
   dialog.addEventListener('click', e => {
-    if (e.target === dialog || e.target.closest('[data-pd-close]')) { if (!state?.saving) close(); return; }
+    if (e.target === dialog) return leaving.onBackdrop();
+    if (e.target.closest('[data-pd-close]')) return leaving.leave();
     if (e.target.closest('[data-pd-save]')) return void save();
     const chip = e.target.closest('[data-pd-word]');
     if (chip && state && !state.saving) {
@@ -117,7 +121,7 @@ export async function openPhotoDesc(trigger, items, {rt = window.KPTURuntime, mo
   }
   paintWords();
   if (!dialog.open) dialog.showModal();
-  if (!layer) layer = window.KPTURouter?.layer?.open('photo-desc', {close: () => { if (state?.saving) return false; layer = null; close(); return true; }}) || null;
+  if (!layer) layer = window.KPTURouter?.layer?.open('photo-desc', {close: o => leaving.byLayer(o, () => { layer = null; })}) || null;
   box.focus({preventScroll: true});
   void loadWords(rt, owner);
   return true;
