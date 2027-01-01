@@ -319,14 +319,14 @@ export const WARM = Object.freeze({statusMs: 30 * 60 * 1000, monthMs: 10 * 60 * 
 const warm = {owner: '', status: null, statusAt: 0, months: new Map(), stars: new Map()};
 function warmFor(rt) {
   const scope = ownerScope(rt), owner = scope && scope !== ':' && !scope.startsWith(':') && !scope.endsWith(':') ? scope : '';
-  if (warm.owner !== owner) { warm.owner = owner; warm.status = null; warm.statusAt = 0; warm.months.clear(); warm.stars.clear(); }
+  if (warm.owner !== owner) { warm.owner = owner; warm.status = null; warm.statusAt = 0; warm.months.clear(); warm.stars.clear(); walked.clear(); }
   return owner;
 }
-export function odWarmReset() { warm.status = null; warm.statusAt = 0; warm.months.clear(); warm.stars.clear(); }
+export function odWarmReset() { walked.clear(); warm.status = null; warm.statusAt = 0; warm.months.clear(); warm.stars.clear(); }
 // 연결 상태(30분 안에 받아 둔 '연결됨' 또는 받는 중인 것). force: 서버에 다시 묻고 받아 둔 달 목록도 버린다(연결·폴더가 바뀐 뒤).
 export function odStatusCached(rt, {force = false, now = Date.now()} = {}) {
   const owner = warmFor(rt);
-  if (force) warm.months.clear();
+  if (force) { warm.months.clear(); walked.clear(); }
   if (!force && owner && warm.status && now - warm.statusAt < WARM.statusMs) return warm.status;
   const flight = odStatus(rt);
   if (!owner) return flight;
@@ -572,7 +572,7 @@ export async function odShownBlob(rt, id, size, url, fetcher = globalThis.fetch)
 }
 export const odKeepCount = (rt = window.KPTURuntime) => keepStore()?.count(ownerScope(rt)) ?? Promise.resolve(0);
 // [비우기]: 그림 사본만 지운다. 지금 돌던 미리 받기도 멈춘다(다음에 앱을 열면 다시 받는다).
-export async function odKeepClear() { odStopPrefetch(); return (await keepStore()?.clear()) || false; }
+export async function odKeepClear() { odStopPrefetch(); walked.clear(); return (await keepStore()?.clear()) || false; }
 // 로그인한 사람이 바뀌었거나 연결을 끊었을 때: 다른 사람의 사본을 지운다 / 모두 지운다.
 export function odKeepForOwner(rt = window.KPTURuntime) { const owner = ownerScope(rt); return owner && owner !== ':' ? keepStore()?.prune(owner) : keepStore()?.clear(); }
 
@@ -587,6 +587,9 @@ const pf = {run: 0, active: false, ahead: [], wake: null, owner: '', listening: 
 export const prefetchState = () => ({active: pf.active, ahead: pf.ahead.length, big: heldLarge.size});
 // 미리 받은 큰 그림(Blob, 메모리만). 크게 보기 칸(odPhotoElement 'large')이 대기열보다 먼저 쓴다.
 const heldLarge = new Map();
+// 이 탭에서 미리 받기가 끝까지 본 달: 달 → {n: 그때 서버 장수, big: 큰 그림 몫(최근 100장 중)}. 앱을 다시 볼 때마다 다시 시작해도 장수가 같은 달은 목록을 다시 묻지 않는다.
+// 탭 메모리뿐(기기 저장 없음). 사람·폴더·연결이 바뀌거나 보관분을 비우면 버린다.
+const walked = new Map();
 let heldOwner = '';
 export const odHeldLarge = id => heldLarge.get(id) || null;
 function holdLarge(owner, id, blob) {
@@ -647,6 +650,7 @@ export function odStartPrefetch(year, month, first = null, {rt = window.KPTURunt
   if (!store?.available() || !owner || owner === ':') return false;
   if (pf.active && pf.owner === owner) return false;
   odStopPrefetch();
+  if (pf.owner !== owner) walked.clear();
   const my = pf.run;
   pf.active = true; pf.owner = owner;
   listen();
@@ -682,11 +686,15 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
     const keptByMonth = await store.monthCounts(owner, KEEP_SIZE);
     for (const ym of Object.keys(counts.months).filter(k => k < start || (k === start && !first)).sort().reverse()) {
       if (!live()) return;
+      const seen = walked.get(ym);
+      if (seen && seen.n === counts.months[ym]) { big += seen.big; continue; }
       if (big >= PREFETCH.recentBig) {
         if (keptByMonth.get(ym) === counts.months[ym]) continue;
         if (kept >= store.limits.maxEntries) return; // 상한까지 찼다: 받아도 넣지 않을 목록을 묻지 않는다.
       }
+      const before = big;
       if (await askMonth(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1) === 'stop') return;
+      walked.set(ym, {n: counts.months[ym], big: big - before});
     }
     return;
   }

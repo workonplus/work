@@ -14,8 +14,11 @@ const ICON = /((?:\.\.?\/)*)(?:icons\/)?(app-icon(?:-maskable)?(?:-\d{1,3})?\.(?
 export const workonText = text => text.replace(NAME, (_, josa) => WORKON_NAME + (josa ? PARTICLE[josa] : ''));
 const workonIcons = text => text.replace(ICON, (_, up, file) => `${up}icons/workon/${file}`);
 
+// 소개·처리방침·약관·삭제 안내의 머리 그림과 탭 아이콘(about/logo-120.png, ./ 또는 ../로 부름) → WORK ON+의 기존 아이콘.
+const aboutLogo = text => text.replace(/(href|src)="(\.\/|\.\.\/)logo-120\.png"/g, (_, attr, up) => `${attr}="../${up === './' ? '' : up}app/icons/app-icon-192.png"`); // 이어지는 workonIcons가 icons/workon/으로 바꾼다
+
 export function workonHtml(html) {
-  return workonIcons(workonText(html
+  return workonIcons(workonText(aboutLogo(html)
     // 옮김 안내처럼 이 주소에는 맞지 않는 줄(HTML에 data-operator-only로 표시).
     .replace(/[ \t]*<p data-operator-only>[\s\S]*?<\/p>\r?\n?/g, '')
     // 소개·처리방침·약관·계정 삭제 안내와 앱 링크는 이 주소의 같은 화면으로.

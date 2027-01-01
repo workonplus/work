@@ -31,3 +31,16 @@ export async function drawNoteText(box, note, {rt = window.KPTURuntime, from = n
   const opts = await prepareNoteText(note, {rt, from});
   if (isCurrent()) paintNoteBody(box, note, {...opts, isCurrent});
 }
+
+// source: 글이 온 곳 — {kind:'note'|'basket',id} = 그 노트(열 때 한 번 읽는다), {doc} = 이미 읽은 서식 본문(조직 기록). 기록 창(record-sheet.js)과 편 기록 줄(text-clamp.js)이 함께 쓴다.
+export async function drawNoteSource(box, source, raw, {from = null, isCurrent = () => true} = {}) {
+  const data = source.id ? await import('./basket-data.js') : null;
+  const note = !source.id ? {id: '', raw_text: raw, doc: source.doc, attachments: []} : await (source.kind === 'note' ? data.readNoteDoc : data.readBasketNote)(source.id);
+  if (!note) throw new Error('gone');
+  if (!isCurrent()) return;
+  if (source.kind === 'note') {
+    const {recordLocked, LOCKED_RECORD_TEXT} = await import('./basket-link-records.js');
+    if (recordLocked({note_kind: 'note', note_folder: note.metadata})) { box.textContent = LOCKED_RECORD_TEXT; return; }
+  }
+  await drawNoteText(box, note, {from, isCurrent});
+}

@@ -310,6 +310,8 @@
   --ds-shade-gray1:#f0f0ee;--ds-shade-gray2:#dededb;--ds-shade-gray3:#c6c6c2;--ds-shade-gray4:#aaaaa5;--ds-shade-gray5:#585853;
   --ds-shade-ink-strong:#ffffff;--ds-shade-orange:#b05c10;--ds-shade-keep:65%;--ds-shade-keep-mid:40%;--ds-shade-keep-deep:20%;
   --ds-project-red:#c8372b;--ds-project-red-soft:#eba39c;
+  /* 글자색으로 쓰는 주황·초록(ed-doc.css .ed-c-*): 칸·점 색(--ds-project-*)은 밝은 바탕의 글자로는 4.5:1에 못 미쳐 한 단계 진하게. */
+  --ds-text-ink-orange:#a4560b;--ds-text-ink-green:#247542;
   --ds-project-gray:#8a8679;--ds-project-gray-soft:#c9c5b8;
   /* MEET-결과정리 ②: 회의 종류 색 칸 16개. 종류마다 다른 칸을 나눠 준다(meeting-columns.js). 점·목록 줄 앞 점에 쓴다.
      빨강 계열(지우기·경고 색)은 쓰지 않고, 밝은 화면 바탕·옅은 바탕 모두와 대비 3:1 이상(그림 요소 기준), 16칸 서로 색차(ΔE) 25 이상.
@@ -347,6 +349,8 @@
 .hl-c-yellow{--hl-ul:var(--kptu-hl-ul-yellow);--hl-c:var(--kptu-hl-mark-yellow);--hl-line:var(--kptu-hl-yellow)}.hl-c-green{--hl-ul:var(--kptu-hl-ul-green);--hl-c:var(--kptu-hl-mark-green);--hl-line:var(--kptu-hl-green)}.hl-c-blue{--hl-ul:var(--kptu-hl-ul-blue);--hl-c:var(--kptu-hl-mark-blue);--hl-line:var(--kptu-hl-blue)}.hl-c-pink{--hl-ul:var(--kptu-hl-ul-pink);--hl-c:var(--kptu-hl-mark-pink);--hl-line:var(--kptu-hl-pink)}.hl-c-orange{--hl-ul:var(--kptu-hl-ul-orange);--hl-c:var(--kptu-hl-mark-orange);--hl-line:var(--kptu-hl-yellow)}
 :root{--kptu-hl-ul-yellow:color-mix(in srgb,var(--kptu-hl-yellow) 74%,var(--kptu-ink));--kptu-hl-ul-green:color-mix(in srgb,var(--kptu-hl-green) 84%,var(--kptu-ink));--kptu-hl-ul-blue:color-mix(in srgb,var(--kptu-hl-blue) 88%,var(--kptu-ink));--kptu-hl-ul-pink:color-mix(in srgb,var(--kptu-hl-pink) 88%,var(--kptu-ink));--kptu-hl-ul-orange:color-mix(in srgb,var(--kptu-hl-yellow) 48%,var(--kptu-ink));--kptu-hl-ul-deep-green:color-mix(in srgb,var(--kptu-hl-green) 50%,var(--kptu-ink));--kptu-hl-ul-deep-blue:color-mix(in srgb,var(--kptu-hl-blue) 50%,var(--kptu-ink));--kptu-hl-ul-deep-pink:color-mix(in srgb,var(--kptu-hl-pink) 55%,var(--kptu-ink))}
 .hl-c-deep-green{--hl-ul:var(--kptu-hl-ul-deep-green);--hl-c:var(--kptu-hl-mark-deep-green);--hl-line:var(--kptu-hl-green)}.hl-c-deep-blue{--hl-ul:var(--kptu-hl-ul-deep-blue);--hl-c:var(--kptu-hl-mark-deep-blue);--hl-line:var(--kptu-hl-blue)}.hl-c-deep-pink{--hl-ul:var(--kptu-hl-ul-deep-pink);--hl-c:var(--kptu-hl-mark-deep-pink);--hl-line:var(--kptu-hl-pink)}
+/* 어두운 화면의 밑줄: 글자색(밝은 색)을 섞는 몫이 옅은 색은 크고 진한 색은 없다 — 밝은 화면처럼 '진한' 색이 더 진해 보인다. */
+@media (prefers-color-scheme:dark){:root{--kptu-hl-ul-yellow:color-mix(in srgb,var(--kptu-hl-yellow) 50%,var(--kptu-ink));--kptu-hl-ul-green:color-mix(in srgb,var(--kptu-hl-green) 50%,var(--kptu-ink));--kptu-hl-ul-blue:color-mix(in srgb,var(--kptu-hl-blue) 50%,var(--kptu-ink));--kptu-hl-ul-pink:color-mix(in srgb,var(--kptu-hl-pink) 50%,var(--kptu-ink));--kptu-hl-ul-orange:var(--kptu-hl-yellow);--kptu-hl-ul-deep-green:var(--kptu-hl-green);--kptu-hl-ul-deep-blue:var(--kptu-hl-blue);--kptu-hl-ul-deep-pink:var(--kptu-hl-pink)}}
 /* 다크 모드(3/3 8-9e-3에서 켬): 기기 설정이 어두우면 Web2 전체(창 포함)가 어두운 값으로 바뀐다.
    값만 바꾸고 규칙은 그대로 토큰을 읽는다. 테마별로는 계정 색(--kptu-primary 계열)만 다시 정한다.
    HWP 편집기 칸막이(iframe) 안과 사용자가 붙여 넣은 HTML 칸막이 안은 밝게 둔다(--ds-frame-paper). */
@@ -451,13 +455,14 @@
     --ds-project-orange:#eda05a;--ds-project-orange-soft:#7a5530;
     --ds-project-purple:#b39ae8;--ds-project-purple-soft:#5b4a80;
     --ds-project-pink:#ec8fb9;--ds-project-pink-soft:#7d4560;
-    --ds-project-yellow:#e8c650;--ds-project-yellow-soft:#7a6a2c;
+    --ds-project-yellow:#e8c650;--ds-project-yellow-soft:#77672a;
     /* 표 칸 음영(ed-schema.mjs CELL_SHADES): 파스텔 한 줄·회색 한 줄. keep = 그 위 글자색·링크를 원래 색으로 남기는 몫(나머지는 그 칸 글자색), orange = 음영 위의 주황(밝은 화면 주황은 옅어 한 단계 진하게) — 읽히는 대비는 tests/ed-table-shade.test.mjs. */
     --ds-shade-yellow:#4a4326;--ds-shade-apricot:#4d3a2b;--ds-shade-pink:#4c333a;--ds-shade-purple:#3f3751;--ds-shade-blue:#313e56;--ds-shade-sky:#2a444d;--ds-shade-mint:#2b463b;--ds-shade-green:#3b4729;
     --ds-shade-gray1:#2e2e2a;--ds-shade-gray2:#3b3b37;--ds-shade-gray3:#4a4a45;--ds-shade-gray4:#575751;--ds-shade-gray5:#6c6c66;
     /* 형광펜 진한 넷의 어두운 값(이슈 5549번): 밝은 글자와 대비 4.5:1 이상, 옅은 색과 구분. keep = 음영 칸에서 칠한 글자색·링크를 원래 색으로 남기는 몫. */
     --kptu-hl-keep:0%;--kptu-hl-mark-orange:#856200;--kptu-hl-mark-deep-green:color-mix(in srgb,var(--kptu-hl-green) 54%,var(--kptu-surface));--kptu-hl-mark-deep-pink:color-mix(in srgb,var(--kptu-hl-pink) 56%,var(--kptu-surface));
     --ds-shade-orange:#eda05a;--ds-shade-keep:80%;--ds-shade-keep-mid:60%;--ds-shade-keep-deep:15%;
+    --ds-text-ink-orange:#eda05a;--ds-text-ink-green:#6cc28a;
     --ds-project-red:#ef867c;--ds-project-red-soft:#7f413b;
     --ds-project-gray:#a8a497;--ds-project-gray-soft:#5c5a52;
     /* MEET-결과정리 ② 어두운 값: 같은 칸의 같은 색 계열, 어두운 바탕과 대비 3:1 이상, 16칸 서로 색차 25 이상. */

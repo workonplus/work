@@ -31,6 +31,22 @@ test('HTML: 운영자 이름·주소가 한 글자도 남지 않고, 스크립�
   assert.match(workonHtml(read('about/index.html')), /href="https:\/\/workonplus\.com\/work\/app\/">WORK ON\+ 열기/);
   assert.doesNotMatch(workonHtml(read('about/index.html')), /새 주소/);
 });
+test('소개·처리방침 쪽 머리 그림·탭 아이콘과 공유 주소의 탭 아이콘도 WORK ON+의 기존 그림', async () => {
+  for (const file of PAGES.filter(f => f.startsWith('about/'))) {
+    const out = workonHtml(read(file)), paths = [...out.matchAll(/(?:href|src)="([^"]*app-icon[^"]*)"/g)].map(m => m[1]);
+    assert.doesNotMatch(out, /logo-120/, file);
+    assert.equal(paths.length, 2, file);
+    for (const path of paths) assert.ok(existsSync(new URL(path, new URL(file, root))), `${file} ${path}`);
+  }
+  const seen = [], real = globalThis.fetch;
+  globalThis.fetch = async request => { seen.push(new URL(request.url).pathname); return new Response('<svg/>', {headers: {'Content-Type': 'image/svg+xml'}}); };
+  try {
+    const router = (await import('../cloudflare/bokdoong-router.mjs')).default;
+    for (const host of ['share.workonplus.com', 'share.bokdoong.com']) await router.fetch(new Request(`https://${host}/work/favicon.svg`));
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(seen, ['/work/app/icons/workon/app-icon.svg', '/work/favicon.svg']);
+});
+
 test('배포 빌드(번호 붙은 파일)도 같다: 아이콘은 이 주소의 것, 그 밖의 번호는 그대로', () => {
   const input = Object.fromEntries(['app/index.html', 'app/windows-manifest.json', 'app/app-icon.svg'].map(f => [f, read(f)]));
   const built = input['app/index.html'].replace('./app-icon.svg"', './app-icon.svg?v=0123456789"').replace('./styles.css"', './styles.css?v=abcdef0123"');

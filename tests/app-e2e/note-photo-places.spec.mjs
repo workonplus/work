@@ -3,8 +3,10 @@
 import {test, expect} from '@playwright/test';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
+import {clickView} from './helpers/shell-navigation.mjs';
+import {expectProjectDetail} from './helpers/project-detail.mjs';
 import {asUser} from './helpers/session-login.mjs';
-import {linkFixture, openNotes, openNote, N2, O, UP, U, SB} from './helpers/record-links-fixture.mjs';
+import {linkFixture, openNotes, openNote, N2, O, UP, U, SB, P1} from './helpers/record-links-fixture.mjs';
 import {bootLibrary, libFolder, libDoc} from './helpers/library-folder-server.mjs';
 
 test.use({hasTouch: true});
@@ -187,4 +189,49 @@ test('업무 자료의 노트 읽기: 기능 키가 없는 계정은 노트 화�
   await expect(box).toContainText('끝 글');
   await expect(box.locator('.ed-embed')).toHaveCount(0);
   expect(asks).toEqual([]);
+});
+
+for (const width of [412, 1280]) {
+  test(`조직 기록 목록 ${width}: 줄을 펴면 '[사진]' 글자 대신 그 자리에 사진, 누르면 크게, 접으면 전처럼`, async ({page}) => {
+    const f = await linkFixture(page, width, {home: HOME, notes: [photoNote(NA, {title: null}), photoNote(NB, {kind: 'basket', title: null})], links: [{note_id: NA, organization_id: O}, {note_id: NB, organization_id: O}]});
+    await photoServer(page);
+    await page.evaluate(async id => { await window.KPTUViewLoader.load('team'); await window.KPTURouter.go('team'); await window.KPTUWorkplace.load?.(); await window.KPTUWorkplace.open(id); }, O);
+    for (const id of [NA, NB]) {
+      const row = page.locator(`#wdUpdates [data-basket-link-note="${id}"]`), line = row.locator('[data-link-summary-text]');
+      await expect(line).toContainText('[사진]');
+      await row.locator('[data-rec-fold]').click();
+      await photoSeen(page, line);
+      await line.locator('.ed-photo[data-ed-zoom]').click();
+      await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('[data-basket-photo-view]')).toHaveCount(0);
+      await expect(line.locator('.ed-photo-img')).toHaveCount(1);
+      await row.locator('[data-rec-fold]').click();
+      await expect(line).toContainText('[사진]');
+      await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+    }
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('사업 기록 목록 412: 줄을 펴면 그 자리에 사진, 접으면 전처럼', async ({page}) => {
+  const f = await linkFixture(page, 412, {home: HOME, notes: [photoNote(NA, {title: null})], links: [{note_id: NA, project_id: P1}]});
+  await photoServer(page);
+  await clickView(page, 'projects');
+  await page.locator(`#projectGrid .ps3-plist [data-ps3-project="${P1}"]`).click();
+  await expectProjectDetail(page, P1);
+  const row = page.locator('#ps3Body [data-ps3-records]>[data-basket-link]'), line = row.locator('.ps3-rec-text');
+  await expect(line).toContainText('[사진]');
+  await row.locator('[data-rec-fold]').click();
+  await photoSeen(page, line);
+  await line.locator('.ed-photo[data-ed-zoom]').click();
+  await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('[data-basket-photo-view]')).toHaveCount(0);
+  await expectProjectDetail(page, P1);
+  await expect(line.locator('.ed-photo-img')).toHaveCount(1);
+  await row.locator('[data-rec-fold]').click();
+  await expect(line).toContainText('[사진]');
+  await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+  expect(f.errors).toEqual([]);
 });

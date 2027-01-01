@@ -57,6 +57,8 @@ async function readPage(after){
 }
 
 const same=(a,b)=>a.length===b.length&&a.every((item,i)=>item.id===b[i].id&&item.edited_at===b[i].edited_at);
+// 보일 소식이 하나도 없을 때의 한 줄(받은 것이 모두 이 주소에서 안 보이는 옛 이름 글이어도 같다).
+const none=()=>emptyHtml(S.text.trim()||S.area!==ALL?'맞는 소식이 없어요':'소식이 없어요');
 /** 처음부터 다시 그린다. 답이 올 때까지 보던 목록은 그대로 두고 한 번에 바꾼다. 늦게 온 옛 답은 버린다. */
 function draw({keepTop=false}={}){
   const body=$('[data-un-body]');
@@ -69,7 +71,7 @@ function draw({keepTop=false}={}){
     const unchanged=S.drawn&&S.more===got.more&&same(S.items,got.items)&&body.querySelector('.un-list');
     S.items=got.items;S.more=got.more;S.busy=false;S.drawn=true;
     if(unchanged){paintFind();watch();return true}
-    if(!got.items.length)body.innerHTML=emptyHtml(S.text.trim()||S.area!==ALL?'맞는 소식이 없어요':'소식이 없어요');
+    if(!got.items.filter(forHere).length&&!got.more)body.innerHTML=none();
     else{
       const box=el('div','un-list'),tail=el('div','un-tail');tail.dataset.unTail='';
       for(const item of got.items.filter(forHere))box.append(newsRow(item));
@@ -97,6 +99,7 @@ async function more(){
     const had=new Set(S.items.map(item=>item.id)),fresh=got.items.filter(item=>!had.has(item.id));
     S.items.push(...fresh);S.more=got.more&&fresh.length>0;S.busy=false;
     tail.replaceChildren();box.append(...fresh.filter(forHere).map(item=>newsRow(item)));
+    if(!S.more&&!box.childElementCount){$('[data-un-body]').innerHTML=none();return}
     paintFind();watch();
   }catch{
     if(turn!==S.turn)return;

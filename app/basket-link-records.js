@@ -3,7 +3,7 @@ import {formatSeoulTime,seoulDateKey} from './meeting-time.js';
 import {disconnectWithUndo} from './basket-record-delete.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {aiSummaryAllowed,aiSummaryMarkup,newAiState,placeAiSummary,requestLinkSummary} from './basket-ai-summary.js';
-import {previewText,markdownSource,writtenText} from './note-preview.mjs';
+import {previewText,markdownSource,writtenText,NOTE_PLACES} from './note-preview.mjs';
 import {attachmentsLabel} from './record-file-line.mjs';
 import {attachmentName} from './attachment-name.mjs';
 import {dayCell} from './org-record-rows.mjs'; // UI-기록카드하나로: 글 기록 줄과 같은 날짜 칸 글
@@ -137,6 +137,8 @@ export const recordShownText=row=>recordText(row)||attachmentsLabel(row?.attachm
 const ownText=row=>row.summary==null&&!(isNoteRecord(row)&&String(row.title||'').trim()); // 요약·제목이 아니라 노트의 글 그대로 보이는 기록
 const recordSourceText=row=>recordLocked(row)?LOCKED_RECORD_TEXT:ownText(row)?row.raw_text:row.summary??row.title;
 export const recordMarkdownSource=row=>markdownSource(recordSourceText(row));
+// 노트 글을 그대로 보이는 줄의 글에 사진·넣은 기록 자리가 있으면, 편 줄은 노트 읽기와 같은 그리기로 그 자리에 보인다(text-clamp.js).
+export const recordNoteSrcAttr=row=>!recordLocked(row)&&row.note_id&&ownText(row)&&NOTE_PLACES.test(String(row.raw_text??''))?` data-note-src="${isNoteRecord(row)?'note':'basket'}:${escape(row.note_id)}"`:'';
 // EDIT-번호모양보존: a text with no markdown marks that was written over several lines opens as written ("1)" "(1)" indentation and blank lines stay).
 export const recordWrittenSource=row=>{const text=recordSourceText(row);return !markdownSource(text)&&/\n/.test(String(text??'').trim())?writtenText(text):'';};
 // extra: html put inside the record under its line (ORG-기록첨부: the picture/file strip, record-files.js).
@@ -145,7 +147,7 @@ export const recordWrittenSource=row=>{const text=recordSourceText(row);return !
 export function linkRecordHtml(row,{extra=''}={}){
   const ok=Number.isFinite(Date.parse(row.occurred_at)),date=ok?formatSeoulTime(row.occurred_at,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}):'',day=ok?dayCell(row):'';
   const kind=row.organization_id?'organization':'project',note=isNoteRecord(row);
-  return `<div class="basket-link-record" data-basket-link="${escape(row.id)}" data-basket-link-note="${escape(row.note_id)}" data-basket-link-kind="${kind}" data-basket-link-note-kind="${note?'note':'basket'}"><div class="basket-link-line"><span class="basket-link-day"><time${ok?` datetime="${escape(new Date(row.occurred_at).toISOString())}" title="${escape(date)}"`:''}>${escape(day)}</time></span><div class="basket-link-main"><div class="basket-link-open"><p data-link-summary-text${recordMarkdownSource(row)?` data-md-raw="${escape(recordMarkdownSource(row))}"`:''}${recordWrittenSource(row)?` data-written-raw="${escape(recordWrittenSource(row))}"`:''}>${escape(recordShownText(row))}</p></div>${extra}</div><button type="button" class="basket-link-more" data-basket-link-menu="${escape(row.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="basketLinkMenu"><span class="more-dots" aria-hidden="true">⋯</span></button></div><p data-link-action-status role="status" aria-live="polite" hidden></p></div>`;
+  return `<div class="basket-link-record" data-basket-link="${escape(row.id)}" data-basket-link-note="${escape(row.note_id)}" data-basket-link-kind="${kind}" data-basket-link-note-kind="${note?'note':'basket'}"><div class="basket-link-line"><span class="basket-link-day"><time${ok?` datetime="${escape(new Date(row.occurred_at).toISOString())}" title="${escape(date)}"`:''}>${escape(day)}</time></span><div class="basket-link-main"><div class="basket-link-open"><p data-link-summary-text${recordNoteSrcAttr(row)}${recordMarkdownSource(row)?` data-md-raw="${escape(recordMarkdownSource(row))}"`:''}${recordWrittenSource(row)?` data-written-raw="${escape(recordWrittenSource(row))}"`:''}>${escape(recordShownText(row))}</p></div>${extra}</div><button type="button" class="basket-link-more" data-basket-link-menu="${escape(row.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="basketLinkMenu"><span class="more-dots" aria-hidden="true">⋯</span></button></div><p data-link-action-status role="status" aria-live="polite" hidden></p></div>`;
 }
 
 // RECORD-기록하나로(S71-71): 기록 줄 ⋯ 한 벌 = [수정][메모][삭제] — 조직 관리 직접 쓴 기록(workplace-detail.js)·연결 기록(아래 메뉴)·

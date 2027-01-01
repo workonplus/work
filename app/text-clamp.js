@@ -14,8 +14,21 @@ export const clampCut=el=>!!el&&!el.classList.contains('is-open')&&el.scrollHeig
 const plainKids=new WeakMap();
 let mdView=null;
 const restorePlain=el=>{const kids=plainKids.get(el);if(!kids)return;plainKids.delete(el);if(el.dataset.writtenRaw)el.textContent='';else mdView?.showPlainText(el,'');el.replaceChildren(...kids);};
+// data-note-src="note|basket:id": 글에 사진·넣은 기록 자리가 있는 노트 글 — 펴면 노트 읽기와 같은 그리기(note-read-body.js)로 그 자리에 보인다. 다 그린 뒤 한 번에 바꾸고, 못 읽으면 글자 그대로.
+async function showNote(el){
+  if(!el.classList.contains('is-open')){restorePlain(el);autoLink(el);return;}
+  if(plainKids.has(el))return;
+  const [kind,id]=el.dataset.noteSrc.split(':'),box=document.createElement('div');box.className='kptu-rec-note';
+  const isCurrent=()=>el.isConnected&&el.classList.contains('is-open');
+  try{
+    await (await import('./note-read-body.js')).drawNoteSource(box,{kind,id},'',{isCurrent});
+    if(!isCurrent()||plainKids.has(el)||!box.hasChildNodes())return;
+    plainKids.set(el,[...el.childNodes]);el.replaceChildren(box);
+  }catch{/* 글자 그대로 */}
+}
 async function showMarkdown(el){
   if(!el.isConnected)return;
+  if(el.dataset.noteSrc)return showNote(el);
   // EDIT-번호모양보존: a text with no markdown marks opens as written (the line's own text box keeps its line breaks), never read as markdown.
   if(el.dataset.writtenRaw&&!el.dataset.mdRaw){
     if(!el.classList.contains('is-open')){restorePlain(el);autoLink(el);return;}
@@ -52,7 +65,7 @@ function syncRows(rows,opts){
   for(const {row,el} of list)if(el){el.classList.add('kptu-clamp');row.classList.add('kptu-rec-fold');}else{btnOf(row)?.remove();row.removeAttribute('data-rec-foldable');}
   const live=list.filter(x=>x.el);
   // RECORD-한줄: data-oneline = 한 줄만 보이는 기록(원문은 data-md-raw·data-written-raw) — 잘리지 않아도 펼치면 원문을 연다.
-  for(const x of live){x.open=x.el.classList.contains('is-open');x.needs=x.open||clampCut(x.el)||x.el.dataset.oneline==='1'||hiddenFiles(x.row)||!!opts.extra?.(x.row);}
+  for(const x of live){x.open=x.el.classList.contains('is-open');x.needs=x.open||clampCut(x.el)||x.el.dataset.oneline==='1'||!!x.el.dataset.noteSrc||hiddenFiles(x.row)||!!opts.extra?.(x.row);}
   for(const {row,el,open,needs} of live){
     let btn=btnOf(row);
     row.toggleAttribute('data-rec-foldable',needs);row.toggleAttribute('data-rec-open',open);
@@ -77,7 +90,7 @@ export function foldClick(e,host,opts){
   const el=e.target.closest?.(opts.text);if(!el||!host.contains(el))return false;
   const row=el.closest(opts.row);if(!row||!btnOf(row)||e.button>0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return false;
   // 펼친 글 안의 진짜 링크(마크다운)는 그대로 열리고, 글자를 끌어 고른 뒤의 누름은 접지 않는다.
-  const a=e.target.closest('a[href]');if(a&&el.contains(a))return false;
+  const inner=e.target.closest('a[href],button,[role="button"]');if(inner&&inner!==el&&el.contains(inner))return false;
   if(String(globalThis.getSelection?.()||'').trim()&&el.classList.contains('is-open'))return false;
   e.preventDefault();e.stopImmediatePropagation();toggle(host,row,opts);return true;
 }

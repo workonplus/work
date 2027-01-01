@@ -8,7 +8,7 @@ import {emptyHtml,waitInlineHtml} from './wait-state.js';
 // It only shows what the detail already read (readLinkRecords: summary, original text, date); it reads and writes nothing.
 import {formatSeoulTime} from './meeting-time.js';
 import {noteMark,recordText,recordLocked,isNoteRecord,shownRecord,LOCKED_RECORD_TEXT} from './basket-link-records.js';
-import {markdownSource} from './note-preview.mjs';
+import {markdownSource,NOTE_PLACES} from './note-preview.mjs';
 import {partStyles} from './part-styles.js';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
 import {mountLinkLine,detachLinkLine} from './link-line.js';
@@ -48,15 +48,6 @@ function install(){
 // source: 글이 온 곳 — {kind:'note'|'basket',id} = 그 노트(글자에 사진·넣은 기록 자리가 있을 때만 열면서 한 번 읽는다), {doc} = 이미 읽은 서식 본문(조직 기록).
 // 노트 읽기와 같은 부품(note-read-body.js drawNoteText)으로 그 자리에 사진·넣은 기록을 보인다. 못 읽으면 글자 그대로.
 let memoThread=null;
-const PLACES=/\[사진(?::[^\]\n]*)?\]|\[넣은 기록\]|!\[[^\]\n]*\]\(drive:/;
-async function drawSource(box,source,raw,{from,isCurrent}){
-  const [read,data]=await Promise.all([import('./note-read-body.js'),source.id?import('./basket-data.js'):null]);
-  const note=!source.id?{id:'',raw_text:raw,doc:source.doc,attachments:[]}:await (source.kind==='note'?data.readNoteDoc:data.readBasketNote)(source.id);
-  if(!note)throw new Error('gone');
-  if(!isCurrent())return;
-  if(source.kind==='note'&&recordLocked({note_kind:'note',note_folder:note.metadata})){box.textContent=LOCKED_RECORD_TEXT;return}
-  await read.drawNoteText(box,note,{from,isCurrent});
-}
 export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,tie=null,gather=null,memoLine=false,source=null,history:back=false,reuse=false}={}){
   if(!row)return false;
   row=shownRecord(row); // S69 보드잠금가림 전수: 잠긴 폴더 노트면 제목·요약·원문 대신 '잠김'만
@@ -77,7 +68,7 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
     autoLink(textBox); // 요청 4944
     if(raw.trim()&&markdownSource(raw))import('./markdown-view.js').then(view=>view.renderMarkdownInto(textBox,raw,{isCurrent:()=>state?.row===row})).catch(()=>{});
   };
-  const drawn=!!textBox&&!!source&&(source.id?PLACES.test(raw):!!source.doc); // 글자를 먼저 보였다가 바꾸지 않는다: 그릴 것이 있으면 기다림 표시부터
+  const drawn=!!textBox&&!!source&&(source.id?NOTE_PLACES.test(raw):!!source.doc); // 글자를 먼저 보였다가 바꾸지 않는다: 그릴 것이 있으면 기다림 표시부터
   if(drawn)textBox.innerHTML=waitInlineHtml();else if(textBox)letters();
   const full=sheet.querySelector('[data-record-sheet-full]');full.textContent=fullLabel||(note?'노트 열기':'열기');full.hidden=typeof onOpenFull!=='function';full.closest('.record-sheet-foot').hidden=full.hidden; // 여는 곳이 없으면(RECORD-한줄 [원문 보기]) 아래 줄째 감춘다(record-sheet.css [hidden])
   state={row,trigger,onOpenFull,drag:null};
@@ -88,7 +79,7 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   // 머리 줄은 창이 뜨는 그때 최종 모양이고 줄만 읽은 뒤 그 칸 안에 채운다.
   const again={row,place,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,tie,gather,memoLine,source,history:back};
   sheet.kptuReopen=()=>openRecordSheet({...again,reuse:true}); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
-  if(drawn){const mine=state,isCurrent=()=>state===mine;void drawSource(textBox,source,raw,{from:{kind:'sheet',back:sheet.kptuReopen},isCurrent}).catch(()=>{if(isCurrent()){textBox.textContent=raw;letters()}})}
+  if(drawn){const mine=state,isCurrent=()=>state===mine;void import('./note-read-body.js').then(m=>m.drawNoteSource(textBox,source,raw,{from:{kind:'sheet',back:sheet.kptuReopen},isCurrent})).catch(()=>{if(isCurrent()){textBox.textContent=raw;letters()}})}
   if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:ties.type,ref:ties.ref},title:ties.title,from:{kind:'sheet',back:sheet.kptuReopen},reuse});
   // LINK 연결 모아 보기(설계 5-1): 글 대신 종류별 묶음(link-gather.js가 그 칸의 유일한 renderer).
   if(gather){const host=sheet.querySelector('[data-record-sheet-gather]'),mine=state;const map=gather.view==='map';void (map?import('./link-map.js'):import('./link-gather.js')).then(m=>{if(state!==mine||!host.isConnected)return;(map?m.mountMap:m.mountGather)(host,{me:{type:gather.type,ref:gather.ref,title:gather.title},from:{kind:'sheet',back:sheet.kptuReopen}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
