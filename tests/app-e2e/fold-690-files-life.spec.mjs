@@ -3,7 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
 import { start as startFiles, openFiles, setFilesView } from './helpers/files-server.mjs';
-import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
+import { leftoverDeviceKeys, installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { bootLibrary, libFolder, libDoc } from './helpers/library-folder-server.mjs';
 import { plantsServer, garden, PL, HOME } from './helpers/plants-server.mjs';
 import { note, U, wardrobeServer, closet } from './helpers/wardrobe-server.mjs';
@@ -231,7 +231,7 @@ test('드라이브 두 칸 690: 두 목록 사이를 끌어 폭을 바꾸고, �
   await expect.poll(() => Math.floor(Math.round((prefs.value?.split_ratio?.files || 0) * 1e6) / 1000)).toBe(300);
   await expect.poll(() => Math.round(prefs.value.split_ratio.files * 1e6) % 1000).toBeGreaterThan(600);
   const mine = await wide(pane(0));
-  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /split/.test(k)))).toEqual([]);
+  expect(await leftoverDeviceKeys(page)).toEqual([]);
   await page.reload(); await openFiles(page, 690, { two: true });
   await expect(pane(1)).toBeVisible(); await expect.poll(async () => Math.abs(await wide(pane(0)) - mine), '다시 열어도 그 폭').toBeLessThanOrEqual(1);
   const p = await at(); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y);
