@@ -434,6 +434,9 @@ on:
       - 'tests/fixtures/egress-budget.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
+      - 'tests/list-sync-tabs.test.mjs'
+      - 'tests/tab-share.test.mjs'
+      - 'tests/note-links-kept.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
       - 'tests/list-notes.test.mjs'
       - 'tests/list-updates.test.mjs'
@@ -964,6 +967,9 @@ on:
       - 'tests/fixtures/egress-budget.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
+      - 'tests/list-sync-tabs.test.mjs'
+      - 'tests/tab-share.test.mjs'
+      - 'tests/note-links-kept.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
       - 'tests/list-notes.test.mjs'
       - 'tests/list-updates.test.mjs'
@@ -1412,7 +1418,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node tests/egress-budget-ratchet.mjs "$BASE_SHA"
       - name: Check list stamps and changed-row reads (목록 판 견주기)
-        run: node --test tests/list-sync.test.mjs tests/list-docs-meetings.test.mjs tests/list-notes.test.mjs tests/list-updates.test.mjs tests/report-group-stamp.test.mjs
+        run: node --test tests/list-sync.test.mjs tests/list-sync-tabs.test.mjs tests/tab-share.test.mjs tests/note-links-kept.test.mjs tests/list-docs-meetings.test.mjs tests/list-notes.test.mjs tests/list-updates.test.mjs tests/report-group-stamp.test.mjs
       - name: Check signed-in start helper and login-boundary specs (OPS-CI속도 ③)
         run: node --test tests/ci-e2e-signed-in.test.mjs
       - name: Check PR plan and main push queue (CI-PR관련만·CI-main연속merge)

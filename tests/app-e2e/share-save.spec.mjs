@@ -101,6 +101,19 @@ test.describe('앱이 뒤에 켜져 있었음', () => {
     await expect(page.locator('[data-opening-view]')).toHaveCount(0);
   });
 
+  test('화면이 막 떠서 물은 것의 답(없음)이 공유 뒤에 와도 저장한 글로 옮긴다', async ({page}) => {
+    const {s} = await openShareApp(page, {holdAnswers: true});
+    await ready(page);
+    await expect.poll(() => page.evaluate(() => window.__sent.includes('share:get:'))).toBe(true);
+    expect(await shareIn(page, listOf('reading'))).toBe(true);
+    await expect.poll(() => page.evaluate(id => window.__sent.includes('share:get:' + id), ID)).toBe(true);
+    expect(await page.evaluate(() => new Promise(r => setTimeout(() => r(window.__letAnswers()))))).toEqual(['share:none', 'share:list']);
+    await expect.poll(() => viewNow(page)).toBe('reading');
+    await expect(row(page, NEW)).toBeVisible();
+    await expect(page.locator('[data-opening-view]')).toHaveCount(0);
+    expect(s.adds).toHaveLength(1);
+  });
+
   test('알림 [열기]는 그 글, 뒤로 = 목록, 한 번 더 = 공유하던 앱', async ({page}) => {
     const {errors} = await openShareApp(page);
     await ready(page);

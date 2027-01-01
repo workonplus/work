@@ -123,6 +123,7 @@ export const SCREEN_SPECS = [
   [/^app\/google-tasks[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 할 일
   // 나가는 데이터(요청 #4954): 목록을 통째로 읽는 파일을 고치면 받는 양을 다시 잰다(docs/design/egress-budget.md).
   [/^app\/(report-list-read|basket-data|note-folders-data|library-folder-data|view-first-reads|list-sync|diary-onedrive)\.m?js$/, ['egress-budget.spec.mjs']],
+  [/^app\/(tab-share|list-sync|call-feed|open-ahead)\.m?js$/, ['egress-tabs.spec.mjs']],
   [/^app\/(report-list-read|list-sync|team|library-upload|project-catalog)\.m?js$/, ['list-docs-meetings.spec.mjs', 'list-meetings-back.spec.mjs']],
   [/^app\/(basket-data|list-sync|inbox-count|journal-data)\.m?js$/, ['home-request-count.spec.mjs']],
   [/^app\/(basket-data|basket-notes|list-sync|note-pick|note-links|note-title-text|note-bodies|view-first-reads)\.m?js$/, ['list-notes.spec.mjs', 'list-notes-late.spec.mjs', 'list-notes-pick.spec.mjs']],
