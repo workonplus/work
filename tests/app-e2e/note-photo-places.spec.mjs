@@ -5,6 +5,7 @@ import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
 import {expectProjectDetail} from './helpers/project-detail.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {asUser} from './helpers/session-login.mjs';
 import {linkFixture, openNotes, openNote, N2, O, UP, U, SB, P1} from './helpers/record-links-fixture.mjs';
 import {bootLibrary, libFolder, libDoc} from './helpers/library-folder-server.mjs';
@@ -259,3 +260,24 @@ test('조직 기록 목록 412: 사진만 든 기록은 그림만, 요약에 남
   await expect(row(NB).locator('[data-record-photos]')).toBeVisible();
   expect(f.errors).toEqual([]);
 });
+
+for (const width of [412, 1280]) {
+  test(`사업 기록 목록 ${width}: 편 줄의 파일 이름 칩과 작은 그림이 모두 글 왼쪽에 맞는다`, async ({page}) => {
+    const pdf = {drive_file_id: 'fileBBBB0001', file_name: '가상 자료.pdf', mime_type: 'application/pdf', size_bytes: 100};
+    const f = await linkFixture(page, width, {home: HOME, notes: [note(NA, {title: null, raw_text: '가상 기록 글', attachments: [pdf, file(PHOTO)]})], links: [{note_id: NA, project_id: P1}]});
+    await photoServer(page);
+    await clickView(page, 'projects');
+    await page.locator(`#projectGrid .ps3-plist [data-ps3-project="${P1}"]`).click();
+    await expectProjectDetail(page, P1);
+    const row = page.locator('#ps3Body [data-ps3-records]>[data-basket-link]');
+    await row.locator('[data-rec-fold]').click();
+    const chip = row.locator('[data-record-file]'), thumb = row.locator('[data-photo-tile]');
+    await expect(chip).toBeVisible(); await expect(thumb).toBeVisible();
+    const left = async el => (await laidOutBox(el)).x, text = await left(row.locator('.ps3-rec-text'));
+    expect(Math.abs(await left(chip) - text)).toBeLessThanOrEqual(1);
+    expect(Math.abs(await left(thumb) - text)).toBeLessThanOrEqual(1);
+    const box = await laidOutBox(chip), line = await laidOutBox(row);
+    expect(box.x + box.width).toBeLessThanOrEqual(line.x + line.width); // 칩이 줄 밖으로 넘치지 않는다
+    expect(f.errors).toEqual([]);
+  });
+}

@@ -215,11 +215,12 @@ export function writeFiles(r) {
   const size = fileSize(r.file_bytes ?? r.files.reduce((sum, f) => sum + Number(f?.size_bytes || 0), 0));
   return `${isLifeRow(r) ? `사진 ${r.files.length}장` : `${r.files.length.toLocaleString('ko-KR')}개`}${size ? ` · ${size}` : ''}`;
 }
+const CHARS_CAP = 1000000;
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);
-  if (r?.kind === 'marks') return ''; // 형광펜·댓글 줄에는 글자 수가 없다(기록 함수가 빈 값을 상한 숫자로 적는다)
-  // 글자 수가 없는 줄(통화·가족 줄 — 사람 칸·상태만 고침)은 빈칸(null을 0자로 보이지 않게).
-  const num = v => v == null ? NaN : Number(v);
+  // 글자 수가 없는 줄(식사·형광펜·통화·가족 줄 — 글이 아닌 것을 고침)은 빈칸. 빈 값은 0자로 보이지 않게, CHARS_CAP은
+  // 기록 함수(DB app_mcp_write_note의 least)가 빈 값 대신 적은 상한 숫자라 글자 수로 읽지 않는다.
+  const num = v => v == null || Number(v) >= CHARS_CAP ? NaN : Number(v);
   const b = num(r?.chars_before), a = num(r?.chars_after);
   if (!Number.isFinite(a)) return '';
   if (r?.action === 'create' || !Number.isFinite(b)) return `${a.toLocaleString('ko-KR')}자`;

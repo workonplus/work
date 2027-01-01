@@ -202,3 +202,37 @@ test('412: 하단바가 보이면 그 위에서, 큰 창이 하단바를 덮고 
   sheet = await openFake(page, 20); box = await sheet.boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(bar.y + .5);
 });
+
+// 판을 연 채 새로고침하면 판은 사라지는데 판의 기록 칸이 남아, 그 뒤 뒤로가기 한 번이 아무 일 없이 지나갔다.
+// 판 위에 메뉴까지 펴 두었던 때(칸 둘)도 같다. 판에서 다른 주소로 옮긴 칸은 그 화면 그대로 두고 판 표시만 뺀다.
+const place = page => page.evaluate(() => ({ view: window.KPTURouter?.current, at: navigation.currentEntry.index, sheet: !!history.state?.kptuBottomSheet }));
+for (const width of WIDTHS) for (const menu of [false, true]) {
+  test(`${width}: 판${menu ? '과 그 위 메뉴를' : '을'} 연 채 새로고침해도 뒤로가기 한 번 = 앞 화면`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await openHome(page);
+    await page.evaluate(() => window.KPTURouter.go('calendar', { source: 'delegated' }));
+    await expect.poll(async () => (await place(page)).view).toBe('calendar');
+    await expect.poll(() => page.url()).toContain('view=calendar');
+    const was = await place(page);
+    await openFake(page, 20);
+    if (menu) await page.evaluate(() => history.pushState({ ...history.state, kptuTestMenu: 1 }, '', location.href));
+    expect((await place(page)).at).toBe(was.at + (menu ? 2 : 1));
+    await page.reload();
+    await expect.poll(() => place(page)).toEqual({ ...was, sheet: false });
+    await expect(page.locator('#calendarView')).toBeVisible();
+    await page.goBack();
+    await expect.poll(async () => (await place(page)).view).toBe('home');
+    expect((await place(page)).at).toBe(was.at - 1);
+  });
+}
+test('412: 판에서 옮겨 간 다른 화면의 칸은 새로고침해도 그 화면 그대로(판 표시만 뺌)', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 600 });
+  await openHome(page);
+  await openFake(page, 20);
+  await page.evaluate(() => window.KPTURouter.go('calendar', { source: 'delegated' }));
+  await expect.poll(() => page.url()).toContain('view=calendar');
+  const was = await place(page);
+  await page.reload();
+  await expect.poll(() => place(page)).toEqual({ view: 'calendar', at: was.at, sheet: false });
+  await expect(page.locator('#calendarView')).toBeVisible();
+});

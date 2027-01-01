@@ -1080,7 +1080,19 @@
     rememberRoute();
     movedSoon();
   });
+  // 판(bottom-sheet.js)을 연 채 새로고침하면 판의 기록 칸만 남아 뒤로가기가 한 번 헛돈다: 그 칸을 떠난다(아래가 다른 주소면 표시만 뺀다).
+  const SHEET='kptuBottomSheet';
+  let sheetUnder=null;
+  function leaveLostSheet(){
+    sheetUnder=null;
+    if(!history.state?.[SHEET])return;
+    const entry=here(),below=entry?entryAt(entry.index-1):null;
+    if(below?.sameDocument&&below.url===location.href){sheetUnder=below.key;history.back();return}
+    const state={...history.state};delete state[SHEET];history.replaceState(state,'',location.href);
+  }
+  leaveLostSheet();
   window.addEventListener('popstate',event=>{
+    if(sheetUnder&&window.navigation?.currentEntry?.key===sheetUnder){event.stopImmediatePropagation();traverseDelta=0;leaveLostSheet();return}
     const leftWindow=window.KPTUMobileModalHistory?.arrived?.(event)||null;
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}
     if(stayOnAsk(event)){traverseDelta=0;return}
