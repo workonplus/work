@@ -3,7 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T } from './helpers/repeat-server.mjs';
 
 // LIFE-L1(요청 #4634, 2026-12-17 사용자 "생활 추천대로", docs/design/approved/life-tab.md · docs/design/life-tab.md 6절):
-// 하단바 [생활] 칸(일정 뒤, 9칸) + 생활 화면 틀([습관|옷장|식물], 좌우 밀기, 뒤로가기 = 이전 화면) + 생활 › 습관(홈 습관 시트와 같은 카드·칠하기).
+// 하단바 [생활] 칸(일정 뒤, 9칸) + 생활 화면 틀([습관|옷장|식물], 눌러서만 옮김, 뒤로가기 = 이전 화면) + 생활 › 습관(홈 습관 시트와 같은 카드·칠하기).
 // 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
 const TRACKS = [T('b', '물 마시기', { fields: { number_unit: '잔' }, sort: 1 }), T('c', '책 읽기', { sort: 2 })];
@@ -37,7 +37,7 @@ test('폰 412: 하단바 9칸([생활]은 일정 뒤), 글자 안 잘림·가로
   expect(errors).toEqual([]);
 });
 
-test('폰 412: 생활 칸 열기 → [습관|옷장|식물] 하위 탭이 하단바 위, 습관 카드·칠하기(서버 저장), 탭 누르기·좌우 밀기·뒤로가기', async ({ page }) => {
+test('폰 412: 생활 칸 열기 → [습관|옷장|식물] 하위 탭이 하단바 위, 습관 카드·칠하기(서버 저장), 탭 누르기·좌우로 밀어도 그대로·뒤로가기', async ({ page }) => {
   const { srv, errors } = await open(page, 412, 860, '?view=home');
   await page.locator('#appView .mobile-tabs button[data-menu-id="life"]').click();
   await expect.poll(() => view(page)).toBe('habits');
@@ -58,14 +58,24 @@ test('폰 412: 생활 칸 열기 → [습관|옷장|식물] 하위 탭이 하단
   await expect.poll(() => writes(srv).length).toBeGreaterThan(before);
   await page.locator('#habitsView [data-repeat-detail-back]').click();
   await expect(cards).toHaveCount(2);
-  // 탭 누르기: 옷장 → 식물 → (밀기) 옷장
+  // 탭 누르기: 옷장 → 식물
   await tabs.getByRole('button', { name: '옷장' }).click();
   await expect.poll(() => view(page)).toBe('wardrobe');
   await page.locator('#wardrobeView > [data-menu-sub-tabs]').getByRole('button', { name: '식물' }).click();
   await expect.poll(() => view(page)).toBe('plants');
-  await swipe(page, 140); // 오른쪽으로 밀면 앞 탭
+  // 좌우로 밀어도 옆 칸으로 가지 않는다(2027-01-01 사용자 결정: 의도하지 않은 이동이 잦음). 칸은 눌러서만 옮긴다.
+  // 화면이 바뀐 차례를 모두 적어 두고, 누른 것만 있는지 끝에 한 번에 본다(밀기 때문에 옮겨 갔다면 그 사이에 더 적힌다).
+  await page.evaluate(() => { window.__views = []; window.addEventListener('kptu:view-changed', e => window.__views.push(e.detail.view)); });
+  const pressed = [['옷장', 'wardrobe'], ['일기', 'diary'], ['휴식', 'mind'], ['경조사', 'occasions'], ['공부', 'study'], ['습관', 'habits'], ['식물', 'plants']];
+  for (const [name, id] of pressed) {
+    await page.locator('[data-menu-sub-tabs="life"]:visible').getByRole('button', { name, exact: true }).click();
+    await expect.poll(() => view(page)).toBe(id);
+    for (const dx of [-140, 140]) { await swipe(page, dx); await page.evaluate(() => import('./gesture-claim.js').then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))); expect(await view(page), `${name} ${dx}`).toBe(id); }
+  }
+  expect(await page.evaluate(() => window.__views)).toEqual(pressed.map(x => x[1]));
+  await page.locator('#plantsView > [data-menu-sub-tabs]').getByRole('button', { name: '옷장' }).click();
   await expect.poll(() => view(page)).toBe('wardrobe');
-  await swipe(page, 140);
+  await page.locator('#wardrobeView > [data-menu-sub-tabs]').getByRole('button', { name: '습관' }).click();
   await expect.poll(() => view(page)).toBe('habits');
   await expect(cards).toHaveCount(2);
   // 뒤로가기 = 이전 화면(옷장 ← 식물 ← 옷장 ← …): 한 번 → 옷장 앞 화면

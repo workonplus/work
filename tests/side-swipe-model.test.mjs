@@ -95,6 +95,7 @@ test('같은 종류 전수: 탭·보기를 넘기는 곳(하위 탭 줄·노트 
   assert.doesNotMatch(read('app/gesture-claim.js'), /useSwipe|swipeUsed/, '읽기 화면 보기 줄 밀기 표시(쓰는 곳 없음)');
   // 하위 탭 밀기를 켜고 끄는 판정은 메뉴 표 한 곳(tabSwipe) — 화면마다 묶음 이름 목록을 두지 않는다.
   assert.match(read('app/menu-model.mjs'), /\{id: 'note',[^\n]*tabSwipe: false/);
+  assert.match(read('app/menu-model.mjs'), /\{id: 'life',[^\n]*tabSwipe: false/);
   const tabs = read('app/menu-sub-tabs.js');
   assert.match(tabs, /swipe: item\.tabSwipe !== false/);
   assert.match(tabs, /if \(group\.swipe\) bindTabSwipe\(/);

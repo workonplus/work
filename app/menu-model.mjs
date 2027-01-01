@@ -24,6 +24,7 @@
 //   목록에 남는다(subsOf — 화면 숨김이 아니라 목록에서 빼기, 데이터는 서버가 같은 표로 거절한다). firstSub: 칸을 누르면 보이는 첫 하위 화면을 연다.
 // tabSwipe: false — 폰 하위 탭 줄을 좌우 밀기로 넘기지 않는 칸(탭은 눌러서만 옮김). 켜고 끄는 판정은 이 표 한 곳이고 menu-sub-tabs.js가 읽는다.
 //   RSW1(2026-12-10 사용자 결정, 요청 3976번 "읽기에서 좌우 스와이프로 탭 이동 아예 빼자"): [읽기]는 끈다.
+//   [생활]도 끈다(2027-01-01 사용자 결정: 의도하지 않은 이동이 잦음).
 // bottomBar: true — 폰 맨 위 하위 탭 줄(menu-sub-tabs.js)을 두지 않고 그 칸 화면들이 아래 떠 있는 막대를 쓴다.
 //   RTB2(2026-12-10 사용자 결정, 요청 3992): [읽기]는 아래 막대 [읽을 거리 · 저장한 글 · 밑줄 · 메모] + 머리 제목 고르기(read-bar-model.mjs).
 // rows: 보이는 줄 목록이 하위 화면 목록(sub)과 다른 칸. 줄 하나가 하위 화면 여럿을 맡거나(views) 한 화면 안 보기(tab)를 연다.
@@ -131,7 +132,7 @@ export const ITEMS = Object.freeze([
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
-  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'study'], subDock: 'bottom', icon: ICON.life,
+  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'study'], subDock: 'bottom', tabSwipe: false, icon: ICON.life,
     // [휴식]·[경조사]·[공부](사용자 결정, docs/design/approved/mind-tab.md·occasions.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
     sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('study', '공부', FULL_FEATURE)])}

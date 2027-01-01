@@ -67,11 +67,10 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
 test.describe('폰 412 움직임', () => {
   test.use({viewport:{width:412, height:915}, hasTouch:true});
 
-  test('좌우로 밀면 식물 ↔ 일기 ↔ 휴식(돌아보기를 거치지 않음), 뒤로가기는 지나온 화면', async ({page}) => {
+  test('좌우로 밀어도 그대로(생활은 밀어서 옮기지 않는다), 아래 줄로 식물 → 일기 → 휴식 → 일기 → 식물, 뒤로가기는 지나온 화면', async ({page}) => {
     const {seen} = await openReviewHome(page, {query:'?view=plants'}); await on(page, 'plants');
-    // 다 그린 뒤에 민다(그리는 도중 손끝 아래 칸이 바뀌면 그 손짓은 끊긴다 — 전부터 같은 규칙).
-    const ready = {diary:'#diaryRoot [data-diary-title]'};
-    for (const [dx, want] of [[-150, 'diary'], [-150, 'mind'], [150, 'diary'], [150, 'plants']]) { await swipe(page, dx); await on(page, want); if (ready[want]) await expect(page.locator(ready[want])).toBeVisible({timeout:20000}); await page.waitForTimeout(300); }
+    for (const dx of [-150, 150]) { await swipe(page, dx); await page.waitForTimeout(400); expect(await current(page)).toBe('plants'); }
+    for (const want of ['diary', 'mind', 'diary', 'plants']) { await bar(page).locator(`[data-view="${want}"]`).click(); await on(page, want); }
     await page.goBack(); await on(page, 'diary'); await page.goBack(); await on(page, 'mind');
     expect(seen.errors).toEqual([]);
   });

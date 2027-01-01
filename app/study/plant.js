@@ -16,7 +16,7 @@ const tips = rows => el('dl', {class: 'st-kv is-year is-tips'}, rows.map(([k, li
 export function mountPlant(host, {box, today, askStudy, onRun, notify}) {
   const quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'plant'}), {show, begin, stop, quit, head, drill, day, read} = quiz;
   // 노트 폴더에 써 둔 학습 노트(notes.js): 퀴즈·카드 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
-  const lib = makeNotes(host, {topic: 'plant', box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '식물보호'});
+  const lib = makeNotes(host, {topic: 'plant', box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '식물'});
   const wait = () => due(box.value, day()).filter(id => Q.has(id));
   /** 오늘 복습할 것 먼저, 모자라면 덜 푼 것으로 채운다. */
   const pick = () => shuffle([...new Set([...wait(), ...least(box.value, ITEMS.map(x => x[0])).map(n => `q${n}`)])].slice(0, COUNT));

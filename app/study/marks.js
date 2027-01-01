@@ -5,7 +5,7 @@
 import {el} from './dom.js';
 import {studyId, studyTopicOf, whyName} from '../study-model.mjs';
 
-const TOPIC_NAMES = Object.freeze({history: '한국사', ncs: 'NCS', plant: '식물보호'});
+const TOPIC_NAMES = Object.freeze({history: '한국사', ncs: 'NCS', plant: '식물'});
 let lib = null, mods = null, reading = null, failed = false;
 const memoSubs = new Set();
 /** 공용 부품과 내 밑줄·댓글을 받는다(공부 칸을 그리기 전에 — 글이 그려진 뒤에 표시가 늦게 붙어 줄이 밀리지 않게). 못 받아도 공부는 그대로 된다.
