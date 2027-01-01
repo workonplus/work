@@ -81,3 +81,16 @@ test('공부 글 번호: 이름마다 다르고 늘 같으며 과목을 되읽�
   assert.equal(M.studyId('speaking', 'x'), ''); assert.equal(M.studyId('plant', ''), '');
   for (const id of ['', 'x', '57d00000-3799-490c-8e04-a35e39835284', '57d00009-3799-490c-8e04-a35e39835284', 'e5000000-0000-4000-8000-000000000001']) assert.equal(M.studyTopicOf(id), '', id);
 });
+
+test('노트 폴더로 읽는 과목: 권·과는 숫자 차례(10과가 2과 앞에 오지 않는다), 목차가 먼저, 번호 없는 노트는 그 밖', () => {
+  const titles = ['가상과목 1권 10과 · 열', '가상과목 1권 2과 · 둘', '가상과목 1권 목차 · 차례', '가상과목 0권 1과 · 처음', '용어 모음', '가상과목 2권 · 머리말', '가상과목 1권 2과: 둘 다시', '가상과목 12권 1과 - 끝'];
+  const shelf = M.noteShelf(titles.map((title, i) => ({id: `n${i}`, title})));
+  assert.deepEqual(shelf.map(g => [g.name, g.rows.map(r => `${M.notePlace(r)}|${r.name}`)]), [['0권', ['0권 1과|처음']], ['1권', ['1권 목차|차례', '1권 2과|둘', '1권 2과|둘 다시', '1권 10과|열']], ['2권', ['2권|머리말']], ['12권', ['12권 1과|끝']], ['그 밖', ['|용어 모음']]]);
+  assert.deepEqual(M.noteLine(''), {vol: 1e9, ch: 1e9, no: '', name: '제목 없음'}); assert.deepEqual(M.noteShelf(null), []);
+});
+test('진도 줄의 노트 폴더 칸: 폴더 번호·마지막 과·읽은 날만 두고, 모양이 틀린 값은 버린다', () => {
+  const F = 'f5740000-0000-4000-8000-000000000001', N = 'e5740000-0000-4000-8000-000000000001';
+  assert.deepEqual(M.cleanState(null).lib, {folder: '', last: '', read: {}});
+  assert.deepEqual(M.cleanState({lib: {folder: F, last: N, read: {[N]: 20457, x: 1, [F]: '어제'}, name: '가상 폴더'}}).lib, {folder: F, last: N, read: {[N]: 20457}});
+  assert.deepEqual(M.cleanLib({folder: '가상 폴더', last: 3, read: []}), {folder: '', last: '', read: {}});
+});

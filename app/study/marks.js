@@ -13,18 +13,23 @@ export function marksReady() {
     try {
       const [h, b, m] = await Promise.all([import('../text-highlights.js'), import('../text-select-bar.js'), import('../memo-store.js')]);
       await Promise.all([h.loadHighlights().catch(() => {}), m.loadMemos().catch(() => {})]);
-      lib = {h, b};
+      lib = {h, b, m};
     } catch { loading = null; }
   })();
 }
 const parse = zone => { const key = zone.dataset.stRead || '', at = key.indexOf('/'); return {topic: key.slice(0, at), name: key.slice(at + 1)}; };
 const idOf = zone => { const {topic, name} = parse(zone); return studyId(topic, name); };
-const sourceOf = zone => { const {topic} = parse(zone), id = idOf(zone); return id ? {type: 'study', id, title: `${TOPIC_NAMES[topic]} · ${zone.dataset.stTitle || ''}`.slice(0, 200), media: '공부'} : null; };
+// 공부 칸에서 읽는 노트(notes.js): 글 칸 = [data-st-note="<노트 번호>"]. 출처는 노트 그대로라(종류 note) 노트 화면에서 남긴 밑줄·댓글이 그대로 보이고, 여기서 남긴 것도 노트 화면에 보인다.
+const ZONES = '[data-st-read],[data-st-note]';
+const sourceOf = zone => {
+  if (zone.dataset.stNote) return {type: 'note', id: zone.dataset.stNote, title: zone.dataset.stTitle || '노트', media: '노트', date: null, url: ''};
+  const {topic} = parse(zone), id = idOf(zone); return id ? {type: 'study', id, title: `${TOPIC_NAMES[topic]} · ${zone.dataset.stTitle || ''}`.slice(0, 200), media: '공부'} : null;
+};
 
 /** 글 칸 하나를 다시 칠한다(꺼진 칸은 표시를 걷는다). */
-function paintOne(zone) { if (lib) lib.h.paintMarks(zone, zone.hasAttribute('data-st-read') ? lib.h.sourceMarks('study', idOf(zone)) : []); }
+function paintOne(zone) { if (lib) lib.h.paintMarks(zone, zone.dataset.stNote ? lib.h.sourceMarks('note', zone.dataset.stNote) : zone.hasAttribute('data-st-read') ? lib.h.sourceMarks('study', idOf(zone)) : []); }
 /** root 안의 글 칸을 모두 칠한다. 글을 그린 쪽이 그린 바로 뒤에 부른다. */
-export function paintRead(root) { if (lib && root) for (const z of root.querySelectorAll('[data-st-read],[data-st-read-off]')) paintOne(z); }
+export function paintRead(root) { if (lib && root) for (const z of root.querySelectorAll(`${ZONES},[data-st-read-off]`)) paintOne(z); }
 
 /** 과목 하나의 글 칸 만들기. box(이름, 제목, 내용, {on}) → 칸. on=false면 꺼 둔 칸. */
 export function reader(topic) {
@@ -47,7 +52,7 @@ export function bindRead(root) {
   if (!lib || root.dataset.stMarks) return; root.dataset.stMarks = '1';
   const {h, b} = lib;
   h.bindMarks(root);
-  b.bindSelectZone(root, {zone: '[data-st-read]', source: sourceOf, onNote: h.noteFromSelection, marks: h.markActions});
+  b.bindSelectZone(root, {zone: ZONES, source: sourceOf, onNote: h.noteFromSelection, marks: h.markActions});
   h.onHighlights(() => { if (root.isConnected) paintRead(root); });
 }
 
@@ -60,3 +65,12 @@ export function revealRead(root, id, mark) {
   if (zone && mark && lib) void lib.h.revealMark(zone, mark, {final: true});
   return !!zone;
 }
+
+/** 노트마다 댓글 수(Map 노트 번호 → 수). 댓글 목록은 공용 메모 목록 하나다(memo-store.js). */
+export function noteMemoCounts() { const out = new Map(); for (const m of lib?.m.memosNow?.() || []) if (m.target_type === 'note') out.set(m.target_id, (out.get(m.target_id) || 0) + 1); return out; }
+/** 밑줄·댓글을 서버에서 다시 받는다(AI 연결이나 다른 기기가 방금 남긴 것이 보이게). 못 받으면 가진 것 그대로. */
+export const freshMarks = () => (lib ? Promise.all([lib.h.loadHighlights({force: true}).catch(() => {}), lib.m.loadMemos({force: true}).catch(() => {})]) : Promise.resolve());
+/** 댓글 목록이 바뀌면 부른다(줄의 댓글 수). 돌려주는 함수로 끊는다. */
+export const onMemoChange = fn => lib?.m.onMemos?.(fn) || (() => {});
+/** 그 글 칸의 그 밑줄 자리로. */
+export const revealIn = (zone, mark) => { if (zone && mark && lib) void lib.h.revealMark(zone, mark, {final: true}); };

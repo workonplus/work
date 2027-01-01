@@ -5,6 +5,7 @@ import {makeQuiz} from './quiz.js';
 import {ITEMS, KINDS, TIPS, TWINS} from './plant-items.mjs';
 import {mark, due, least, shuffle} from '../study-model.mjs';
 import {nameOfId} from './marks.js';
+import {makeNotes} from './notes.js';
 
 const Q = new Map(ITEMS.map(x => [`q${x[0]}`, x])), COUNT = 10, TRAPS = ITEMS.filter(x => x[4]).map(x => `q${x[0]}`);
 const ASK = '이 병의 병원체는?', name = id => Q.get(id)[1];
@@ -12,8 +13,10 @@ const spec = id => { const [, t, kind, why] = Q.get(id); return {body: [el('p', 
 
 const tips = rows => el('dl', {class: 'st-kv is-year is-tips'}, rows.map(([k, line, list]) => el('div', {}, el('dt', {textContent: k}), el('dd', {}, el('b', {textContent: line}), el('span', {class: 'st-dim is-block', textContent: list})))));
 
-export function mountPlant(host, {box, today, askStudy, onRun}) {
+export function mountPlant(host, {box, today, askStudy, onRun, notify}) {
   const quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'plant'}), {show, begin, stop, quit, head, drill, day, read} = quiz;
+  // 노트 폴더에 써 둔 학습 노트(notes.js): 퀴즈·카드 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
+  const lib = makeNotes(host, {box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '식물보호'});
   const wait = () => due(box.value, day()).filter(id => Q.has(id));
   /** 오늘 복습할 것 먼저, 모자라면 덜 푼 것으로 채운다. */
   const pick = () => shuffle([...new Set([...wait(), ...least(box.value, ITEMS.map(x => x[0])).map(n => `q${n}`)])].slice(0, COUNT));
@@ -37,12 +40,15 @@ export function mountPlant(host, {box, today, askStudy, onRun}) {
 
   // ---------- 처음 화면 ----------
   function home() {
+    if (lib.query) { show(lib.section()); return; } // 찾는 중에는 찾은 노트만
     const v = box.value, back = wait().length, know = ITEMS.filter(([n]) => v.box[`q${n}`]?.b > 0).length;
     show(el('div', {class: 'st-card'}, el('p', {}, el('b', {textContent: '병 이름 보고 병원체 맞히기'}), el('span', {class: 'st-dim is-block', textContent: back ? `오늘 복습할 것 ${back}개부터 나와요.` : '틀린 것은 내일, 맞힌 것은 며칠 뒤에 다시 나와요.'})),
       el('div', {class: 'st-row'}, button(`퀴즈 ${COUNT}문제`, 'primary', () => drill('퀴즈', pick()), {'data-st-go': ''}), button(`카드 ${COUNT}장`, 'secondary', () => cards(pick()), {'data-st-cards': ''}), button(`함정만 ${TRAPS.length}문제`, 'secondary', () => drill('함정', shuffle(TRAPS)), {'data-st-traps': ''})),
       bar(know / ITEMS.length), el('span', {class: 'st-dim', textContent: `${ITEMS.length}개 가운데 ${know}개를 알아요.`})),
+      lib.section(),
       el('h4', {textContent: '외울 문장'}), read.box('tips', '외울 문장', tips(TIPS)), el('h4', {textContent: '이름은 같은데 병원체가 다른 것'}), read.box('twins', '이름은 같은데 병원체가 다른 것', tips(TWINS)),
       el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요. 교재와 다르면 교재를 따르세요.'}));
+    lib.settle();
   }
   // 댓글·밑줄 모아 보기에서 그 글 열기: 외울 문장은 처음 화면에 있고, 문항은 답·까닭과 함께 다시 본다.
   function peek(id) {
@@ -50,5 +56,5 @@ export function mountPlant(host, {box, today, askStudy, onRun}) {
     if (name === 'tips' || name === 'twins') home(); else quiz.look(name.replace(/\.why$/, ''));
     return true;
   }
-  return {home, stop, peek, leaveText: quiz.leaveText};
+  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, notes: lib, leaveText: quiz.leaveText};
 }

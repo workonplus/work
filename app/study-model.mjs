@@ -26,7 +26,10 @@ export const setOf = id => SET_AT.get(id);
 export const areaOfKey = k => (k[0] === 's' ? setOf(k)?.area || '' : areaOf(Number(k)));
 export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, uuid = v => (typeof v === 'string' && UUID.test(v) ? v : '');
+/** 과목의 노트 폴더 연결(2-5절): {folder 노트 폴더 번호, last 마지막으로 읽던 노트, read {노트: 읽은 날}}. 폴더 이름·노트 글은 두지 않는다. */
+export const cleanLib = v => { const s = plain(v), read = {}; for (const k in plain(s.read)) if (uuid(k) && Number.isFinite(s.read[k])) read[k] = s.read[k]; return {folder: uuid(s.folder), last: uuid(s.last), read}; };
+export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : '', lib: cleanLib(s.lib)}; };
 
 /** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. */
 export function mark(s, id, ok, today) {
@@ -111,3 +114,20 @@ export function studyId(topic, name) {
 export const studyTopicOf = id => { const m = /^57d0000([1-9a-f])-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.exec(String(id || '')); return (m && MARK_TOPICS[parseInt(m[1], 16) - 1]) || ''; };
 /** 문항 글의 이름: 문제 칸은 문항 이름 그대로, 해설 칸은 '.why'. */
 export const whyName = id => `${id}.why`;
+
+// ---------- 노트 폴더로 읽는 과목(2-5절) ----------
+// 노트 제목 '<과목> N권 M과 · 제목' · '<과목> N권 목차 · 제목'에서 권·과를 읽는다. 차례는 글자가 아니라 숫자다(10과가 2과 앞에 오지 않게). 번호가 없는 노트는 '그 밖'.
+const LAST = 1e9;
+export function noteLine(title) {
+  const t = String(title ?? '').replace(/\s+/g, ' ').trim(), m = /(\d+)\s*권(?:\s*(\d+)\s*과|\s*(목차))?\s*[·:\-–—]?\s*(.*)$/.exec(t);
+  if (!m) return {vol: LAST, ch: LAST, no: '', name: t || '제목 없음'};
+  return {vol: Number(m[1]), ch: m[3] ? -1 : m[2] ? Number(m[2]) : LAST, no: m[3] ? '목차' : m[2] ? String(Number(m[2])) : '', name: m[4] || t};
+}
+/** 노트 줄들([{id, title}]) → 권마다의 묶음 [{key, name, rows: [{id, title, vol, ch, no, name}]}]. 권 → 목차 → 과 숫자 차례, 같으면 제목. */
+export function noteShelf(notes) {
+  const rows = (notes || []).map(n => ({id: n.id, title: n.title || '', ...noteLine(n.title)})).sort((a, b) => a.vol - b.vol || a.ch - b.ch || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  const out = []; for (const r of rows) { const key = r.vol === LAST ? 'etc' : String(r.vol); if (out.at(-1)?.key !== key) out.push({key, name: r.vol === LAST ? '그 밖' : `${r.vol}권`, rows: []}); out.at(-1).rows.push(r); }
+  return out;
+}
+/** 줄 앞에 보일 자리: '1권 3과' · '2권 목차' · ''(번호 없음). */
+export const notePlace = r => (r.vol === LAST ? '' : `${r.vol}권${r.no ? ` ${r.no}${r.no === '목차' ? '' : '과'}` : ''}`);

@@ -8,6 +8,7 @@ import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, due, nextLesson, lea
 import {askDate} from '../ask-pick.js';
 import {slotImg} from '../img-slot.js';
 import {nameOfId} from './marks.js';
+import {makeNotes} from './notes.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), year = n => YEARS[n - 1];
 const STEPS = [['rev', '복습'], ['read', '이야기'], ['card', '확인'], ['q', '문제'], ['ord', '순서']];
@@ -29,8 +30,11 @@ const photo = (r, asked, onShown) => el('figure', {class: 'st-relic'}, relicPic(
 const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([h, ps, pics = []]) => [el('h4', {textContent: h}), ps.map(t => el('p', {textContent: t})), pics.map(n => photo(RELICS[n]))]) : LESSONS[i].s.map(t => el('p', {textContent: t})));
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
-export function mountHistory(host, {box, today, askStudy, onRun}) {
+export function mountHistory(host, {box, today, askStudy, onRun, notify}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'history'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
+
+  // 노트 폴더에 써 둔 학습 노트(notes.js): 처음 화면 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
+  const lib = makeNotes(host, {box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '한국사'});
 
   // ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
   function spec(id) {
@@ -114,6 +118,7 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
 
   // ---------- 처음 화면 ----------
   function home() {
+    if (lib.query) { show(lib.section()); return; } // 찾는 중에는 찾은 노트만
     const v = s(), now = day(), n = nextLesson(v, LESSONS.length), left = LESSONS.filter((_, i) => !v.done[i]).length, wait = due(v, now).filter(known), cur = v.cur && LESSONS[v.cur.i] ? v.cur : null;
     const todayDone = Object.values(v.done).some(x => x.d === now), ready = learned(v, LESSONS);
     const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
@@ -129,7 +134,8 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
           rows.map(([c, i]) => el('button', {type: 'button', class: 'st-lesson', onclick: () => (cur?.i === i ? go() : start(i))}, el('span', {class: `st-num${v.done[i] ? ' is-done' : ''}`, textContent: String(i + 1)}), el('span', {class: 'st-grow', textContent: c.t}), el('span', {class: 'st-dim', textContent: v.done[i] ? `${v.done[i].ok}/${v.done[i].all}` : ''}))));
       }),
       el('details', {class: 'st-fold'}, el('summary', {textContent: '요약 노트'}), el('div', {class: 'st-row'}, NOTES.map((x, i) => button(x[0].replace(/ \(.*/, ''), 'secondary', () => note(x, i))))),
-      el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
+      lib.section(), el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
+    lib.settle();
   }
   // 댓글·밑줄 모아 보기에서 그 글 열기: 번호 → 이 과목이 아는 글 이름. 하루치 글·요약 노트는 그 글을, 문항은 답·해설과 함께 다시 본다(진도는 그대로).
   const items = () => [...QUESTIONS.map(q => `q${q[0]}`), ...LESSONS.flatMap((c, i) => c.k.map((_, j) => `k${i}-${j}`)), ...Object.keys(RELICS).map(x => `p${x}`)];
@@ -140,5 +146,5 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
     else if (name.startsWith('note-')) note(NOTES[n], n, true); else quiz.look(name.replace(/\.why$/, ''));
     return true;
   }
-  return {home, stop, peek, leaveText: quiz.leaveText};
+  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, notes: lib, leaveText: quiz.leaveText};
 }

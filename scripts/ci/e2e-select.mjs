@@ -162,6 +162,7 @@ export const SCREEN_VIEWS = new Map([
   ['study-plant.spec.mjs', ['study']], // 공부 › 식물보호
   ['study-ncs-sets.spec.mjs', ['study']], // 공부 › NCS 실전 묶음
   ['study-marks.spec.mjs', ['study']], // 공부 글의 형광펜·밑줄·댓글
+  ['study-notes.spec.mjs', ['study']], // 공부 › 노트 폴더로 읽는 과목
   ['goal-tab.spec.mjs', ['goals']], // GOALS-TAB: 생활 › 준비(모양 파일 goals.css·life.css를 고쳐도 돈다)
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.

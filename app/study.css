@@ -105,3 +105,16 @@
 .st-facts{ display:flex; flex-wrap:wrap; gap:2px 14px; margin:6px 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .st-facts b{ color:var(--kptu-ink); font-weight:var(--ds-weight-strong); }
 .st-facts b.is-warn{ color:var(--st-no); }
+
+/* 노트 폴더로 읽는 과목(설계 2-5절): 권마다 접히는 목록은 시대별 목록과 같은 줄(.st-fold·.st-lesson). 읽기는 노트 읽기 부품 그대로이고 여기는 자리만 잡는다. */
+.st-lib-head{ align-items:flex-end; }
+.st-lib-head h4{ margin:18px 0 6px; }
+.st-lib-acts{ display:flex; align-items:center; gap:10px; }
+.st-note-row .st-num{ width:auto; min-width:2.6em; }
+#appView .st .st-lesson[aria-current="true"]{ background:var(--kptu-surface-subtle); font-weight:var(--ds-weight-medium); }
+.st-note-text{ margin:0 0 12px; font-size:var(--ds-text-read); line-height:1.7; color:var(--kptu-ink); overflow-wrap:anywhere; }
+.st-note-text:not(.md-body):not(:has(> .ed-doc)){ white-space:pre-wrap; }
+.st-note-memos{ margin-top:16px; }
+@media (min-width:600px){
+  .st-set.st-lib{ grid-template-columns:minmax(0,15em) minmax(0,1fr); }
+}
