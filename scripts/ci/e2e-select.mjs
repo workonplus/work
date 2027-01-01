@@ -162,6 +162,9 @@ export const SCREEN_VIEWS = new Map([
   ['study-ncs.spec.mjs', ['study']], // 공부 › 직업기초능력(NCS)
   ['study-plant.spec.mjs', ['study']], // 공부 › 식물보호
   ['study-ncs-sets.spec.mjs', ['study']], // 공부 › NCS 실전 묶음
+  ['study-marks.spec.mjs', ['study']], // 공부 글의 형광펜·밑줄·댓글
+  ['study-notes.spec.mjs', ['study']], // 공부 › 노트 폴더로 읽는 과목
+  ['study-notes-look.spec.mjs', ['study', 'basket']], // 공부 칸의 노트 글 모양 = 노트 읽기 화면
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.
 export function routeStylesOf(text = '') {

@@ -26,7 +26,10 @@ export const setOf = id => SET_AT.get(id);
 export const areaOfKey = k => (k[0] === 's' ? setOf(k)?.area || '' : areaOf(Number(k)));
 export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, uuid = v => (typeof v === 'string' && UUID.test(v) ? v : '');
+/** 과목의 노트 폴더 연결(2-5절): {folder 노트 폴더 번호, last 마지막으로 읽던 노트, read {노트: 읽은 날}, split 두 칸일 때 목록 칸 몫(0이면 기본)}. 폴더 이름·노트 글은 두지 않는다. */
+export const cleanLib = v => { const s = plain(v), read = {}; for (const k in plain(s.read)) if (uuid(k) && Number.isFinite(s.read[k])) read[k] = s.read[k]; return {folder: uuid(s.folder), last: uuid(s.last), read, split: s.split > 0 && s.split < 1 ? s.split : 0}; };
+export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : '', lib: cleanLib(s.lib)}; };
 
 /** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. */
 export function mark(s, id, ok, today) {
@@ -89,3 +92,56 @@ export function speechTimes(levels, total) {
 }
 export const wordCount = t => (String(t).match(/[A-Za-z0-9'’]+/g) || []).length;
 export const sec = n => (n == null ? '-' : `${(+n).toFixed(1).replace(/\.0$/, '')}초`);
+
+// ---------- 공부 글의 형광펜·밑줄·댓글(설계 2-4절) ----------
+// 글마다 안정된 이름(과목 + 갈래·번호·부분: 'lesson-3' 이야기 · 'note-2' 요약 노트 · 'q12' 문제 · 'q12.why' 그 해설 · 'set-s01' 묶음 지문 · 'tips' 외울 문장)을 밑줄·메모 표의 번호 칸(uuid)에 맞는 모양으로 바꾼다.
+// 글이 조금 바뀌어도 이름은 그대로라 칠한 자리는 고른 글과 앞뒤 글로 다시 찾는다(text-highlights-model locate). 앞 여덟 글자는 과목, 나머지는 이름에서 셈한 값이다.
+export const MARK_TOPICS = Object.freeze(['history', 'ncs', 'plant']);
+const HEAD = '57d00000'.slice(0, 7);
+function mix(text, seed) { // 32비트 섞기(cyrb 꼴). 글자 코드만 쓴다.
+  let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return [a >>> 0, b >>> 0].map(n => n.toString(16).padStart(8, '0')).join('');
+}
+/** 과목과 글 이름 → 번호(uuid 모양). 모르는 과목이나 빈 이름은 ''. */
+export function studyId(topic, name) {
+  const t = MARK_TOPICS.indexOf(topic) + 1, text = String(name || ''); if (!t || !text) return '';
+  const h = mix(text, 1) + mix(text, 2);
+  return `${HEAD}${t.toString(16)}-${h.slice(0, 4)}-4${h.slice(4, 7)}-8${h.slice(7, 10)}-${h.slice(10, 22)}`;
+}
+/** 번호 → 과목(공부 글 번호가 아니면 ''). */
+export const studyTopicOf = id => { const m = /^57d0000([1-9a-f])-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.exec(String(id || '')); return (m && MARK_TOPICS[parseInt(m[1], 16) - 1]) || ''; };
+/** 문항 글의 이름: 문제 칸은 문항 이름 그대로, 해설 칸은 '.why'. */
+export const whyName = id => `${id}.why`;
+
+// ---------- 노트 폴더로 읽는 과목(2-5절) ----------
+// 노트 제목 '<과목> N권 M과 · 제목' · '<과목> N권 목차 · 제목'에서 권·과를 읽는다. 차례는 글자가 아니라 숫자다(10과가 2과 앞에 오지 않게). 번호가 없는 노트는 '그 밖'.
+const LAST = 1e9;
+export function noteLine(title) {
+  const t = String(title ?? '').replace(/\s+/g, ' ').trim(), m = /(\d+)\s*권(?:\s*(\d+)\s*과|\s*(목차))?\s*[·:\-–—]?\s*(.*)$/.exec(t);
+  if (!m) return {vol: LAST, ch: LAST, no: '', name: t || '제목 없음'};
+  return {vol: Number(m[1]), ch: m[3] ? -1 : m[2] ? Number(m[2]) : LAST, no: m[3] ? '목차' : m[2] ? String(Number(m[2])) : '', name: m[4] || t};
+}
+/** 노트 줄들([{id, title}]) → 권마다의 묶음 [{key, name, rows: [{id, title, vol, ch, no, name}]}]. 권 → 목차 → 과 숫자 차례, 같으면 제목. */
+export function noteShelf(notes) {
+  const rows = (notes || []).map(n => ({id: n.id, title: n.title || '', ...noteLine(n.title)})).sort((a, b) => a.vol - b.vol || a.ch - b.ch || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  const out = []; for (const r of rows) { const key = r.vol === LAST ? 'etc' : String(r.vol); if (out.at(-1)?.key !== key) out.push({key, name: r.vol === LAST ? '그 밖' : `${r.vol}권`, rows: []}); out.at(-1).rows.push(r); }
+  return out;
+}
+/** 줄 앞에 보일 자리: '1권 3과' · '2권 목차' · ''(번호 없음). */
+export const notePlace = r => (r.vol === LAST ? '' : `${r.vol}권${r.no ? ` ${r.no}${r.no === '목차' ? '' : '과'}` : ''}`);
+
+// 과목 폴더를 저절로 잇기: 노트 폴더 가운데 이름이 과목 이름(공부 칸의 보기 이름과 그 줄임말)으로 시작하는 폴더를 찾는다. 사용자의 폴더 이름은 여기 적지 않는다.
+// 잘못 잇지 않게 좁게 본다: 과목 폴더가 둘 넘게 모여 있는 상위 폴더 하나(가장 많이 모인 곳이 하나뿐일 때) 아래에서, 이 과목으로 시작하는 폴더가 꼭 하나일 때만. 애매하면 ''(사용자가 고른다).
+export const LIB_NAMES = Object.freeze({history: ['한국사'], plant: ['식물보호', '식물'], tele: ['텔레마케팅', '텔레', '텔마', 'TM']});
+const flatName = v => String(v ?? '').replace(/\s+/g, '').toLowerCase();
+const isFor = (folder, topic) => (LIB_NAMES[topic] || []).some(n => flatName(folder?.name).startsWith(flatName(n)));
+export function guessLibFolder(folders, topic) {
+  const list = Array.isArray(folders) ? folders : [], mine = list.filter(f => isFor(f, topic)); if (!mine.length) return '';
+  const kinds = new Map(); // 상위 폴더 → 그 아래에 폴더가 있는 과목들
+  for (const f of list) for (const t in LIB_NAMES) if (isFor(f, t)) { const k = f.parent_id || ''; if (!kinds.has(k)) kinds.set(k, new Set()); kinds.get(k).add(t); }
+  const best = Math.max(...[...kinds.values()].map(x => x.size)), homes = [...kinds].filter(([, x]) => x.size === best).map(([k]) => k);
+  if (best < 2 || homes.length !== 1) return '';
+  const here = mine.filter(f => (f.parent_id || '') === homes[0]); return here.length === 1 ? here[0].id : '';
+}

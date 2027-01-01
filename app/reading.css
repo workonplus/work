@@ -35,8 +35,6 @@
 /* 본문 아래 첨부 칸도 본문과 같은 폭 규칙([↔]·[−][+]) — 폭의 em이 본문 글자 크기와 같게. 파일 줄·단추의 글자는 제 크기 그대로. */
 #readingView .rd-note-extras{margin-top:var(--kptu-space-3,12px);font-size:calc(var(--ds-text-read) * var(--txs,1));max-width:var(--rd-w,44em)}
 #readingView .rd-note-extras>:empty{display:none}
-#readingView .note-files summary{list-style:none}
-#readingView .note-files summary::-webkit-details-marker{display:none}
 #readingView .rd-faint{color:var(--kptu-muted);font-size:var(--ds-text-meta)}
 #readingView [hidden]{display:none}
 /* S70-58 READ-두칸보기: 칸 나누기 폭(600px~ — 폴드 펼침·PC, screen-width.mjs)은 왼쪽 목록 | 오른쪽 글. 칸 비율은 공용 split-resize.js가

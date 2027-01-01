@@ -216,6 +216,8 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
       void openTelegramItem(h.source_id, {highlight: h.id}).then(ok => { if (!ok) lost(); }, lost);
       return;
     }
+    // 공부 글 밑줄(STUDY-TAB): 공부 칸이 그 과목의 그 글을 열고 밑줄 자리로 간다.
+    if (h.source_type === 'study') { window.KPTUStudyOpen = {id: h.source_id, highlight: h.id}; void openOnScreen('study'); return; }
     if (requestNewsOpen({type: h.source_type, id: h.source_id, highlight: h.id})) void goNews();
   };
   box?.addEventListener('click', e => {

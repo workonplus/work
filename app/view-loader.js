@@ -51,7 +51,7 @@ const routeStyles={
   occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./trash-row.css','./ui-standard.css'],
   plants:['./life.css','./life-plants-map.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   // STUDY-TAB: 생활 › 공부(한국사·영어 말하기)
-  study:['./life.css','./study.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  study:['./life.css','./study.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./markdown-view.css','./ed-doc.css','./memo-thread.css','./ui-standard.css'],
   recs:['./recs.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   // OUTSIDE-글상세·관심환류 ③: Now 한 메뉴(사회운동·뉴스·보관·문장 찾기 탭 + 글 상세). 옛 news 화면은 Now [뉴스] 탭.
   outside:['./od-link.css','./outside-statements.css','./news-clipping.css','./row-swipe.css','./library-upload.css','./now.css','./ed-doc.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./folder-dest-sheet.css','./memo-thread.css','./ui-standard.css'],

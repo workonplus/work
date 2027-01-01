@@ -8,7 +8,7 @@ export const QUOTE_MAX = 4000, EDGE = 60, MEMO_MAX = 2000;
 // note: 노트 본문에서 고른 밑줄(S62-17 NOTE-노트에서도밑줄, DB 20261115194000 — source_id = app_notes.id, 노트 원문은 서버 app_notes 그대로).
 // reading: 읽을 거리 원문 사본에서 고른 밑줄(S68-09 READ-읽을거리함, DB 20261122100000 — source_id = app_reading_items.id).
 // brief: 브리핑 룸 자료 보기에서 고른 밑줄(S69-86 BRIEF-밑줄노트, DB 20261125010000 — source_id = app_documents.id, 출처 사본은 자료 이름·브리핑 날짜).
-export const HL_TYPES = Object.freeze(['news', 'outside', 'telegram', 'note', 'reading', 'brief']);
+export const HL_TYPES = Object.freeze(['news', 'outside', 'telegram', 'note', 'reading', 'brief', 'study']); // study = 생활 › 공부에서 읽는 글(DB 20270210000000)
 // S70-16 UI-고른글메뉴·형광펜(시안 docs/design/mockups/highlight-underline-options.html): 같은 표의 한 줄에 모양(mark_kind)과 색(mark_color) 칸
 // (DB 20261125090000). mark_kind 비움 = 지금까지의 '밑줄 저장', 'highlight' = 형광펜. V91-HL4(사용자 2026-12-08 '형광펜 칠하는게 곧 밑줄 저장'):
 // 칠하기 = 저장 — 형광 줄도 옛 밑줄 줄과 함께 모아 보기([밑줄] 목록·개수·찾기)에 나온다(isCollected).
@@ -147,7 +147,7 @@ export function highlightBody(workspaceId, src, quote, {prefix = '', suffix = ''
   return body;
 }
 // 출처 꼬리표(노트 › 밑줄 목록 줄 앞): 노트 · 텔레그램 · News(뉴스 기사·사회운동 글).
-export const sourceTag = h => (h?.source_type === 'note' ? '노트' : h?.source_type === 'telegram' ? '텔레그램' : h?.source_type === 'reading' ? '저장한 글' : h?.source_type === 'brief' ? '자료 요약' : '읽을 거리');
+export const sourceTag = h => (h?.source_type === 'note' ? '노트' : h?.source_type === 'telegram' ? '텔레그램' : h?.source_type === 'reading' ? '저장한 글' : h?.source_type === 'brief' ? '자료 요약' : h?.source_type === 'study' ? '공부' : '읽을 거리');
 // 노트 밑줄의 원문 글이 바뀌어 고른 글이 노트에 없는가(노트 › 밑줄 줄의 '원문이 바뀌었어요' 작은 표시). text = 노트 글자(raw_text),
 // 노트가 없으면(null) 바뀐 것으로 본다. 빈칸·줄바꿈과 마크다운 기호(* _ # > ` ~ | [ ] ( ) \ -)는 빼고 비교한다(읽기 화면은 기호 없이 그려지므로).
 const loose = v => String(v ?? '').replace(/[\s*_#>`~|[\]()\\-]+/g, '');
