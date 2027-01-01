@@ -38,8 +38,7 @@ export function renderList(options,{start,days,tasks,busy,error,more}){
   if(armedStart!==null&&armedStart!==startKey)armedStart=null;
   const box=document.querySelector('#calendarList');if(!box)return;
   focusKey=captureDayFocus(box,focusKey);
-  // V91-ST1: 목록은 늦게 온 자료(할 일·일정 다시 읽기)마다 통째로 다시 그린다. 사용자가 밀어 연 칸·밀던 줄은 새 줄에 그대로 다시 단다(row-swipe.js hold·restore).
-  const rows=bindSwipe(box),held=rows.hold();
+  bindSwipe(box);
   box.replaceChildren();
   let unread=false;
   for(let i=0;i<days;i++){
@@ -64,7 +63,6 @@ export function renderList(options,{start,days,tasks,busy,error,more}){
   box.append(button);
   // 줄 밀기 [선택]이 고를 열쇠(캘린더 + 일정 id). 줄 그리기(calendar-day-items.js)는 주간 보기와 같이 쓰므로 목록에서만 붙인다.
   for(const row of box.querySelectorAll('.clv-event[data-google-event]'))row.dataset.clvPick=pickKey(row);
-  rows.restore(held);
   restoreDayFocus(box,focusKey);
   // 아래로 내려 끝에 닿으면 다음 14일. UI-전수디자인점검 F05로 빈 날이 한 줄이 되어 14일이 한 화면에 들어오므로,
   // 열자마자 저절로 더 받지 않게 사용자가 한 번 내린 뒤부터 지켜본다(다 들어오면 [다음 14일 불러오기]를 누르면 된다).
