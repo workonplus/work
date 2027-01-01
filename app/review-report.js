@@ -26,8 +26,9 @@ import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTit
 import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
 import {bindSideSwipe} from './side-swipe.js';
 import {claimGesture} from './gesture-claim.js';
-import {coverOf, keptBeside, keptItems, keptLabel, keptOf} from './review-keep-model.mjs';
+import {coverOf, keptBeside, keptItems, keptLabel, keptOf, maskItems} from './review-keep-model.mjs';
 import {heldKeeps, readKeeps} from './review-keep-data.js';
+import {noteShut, lockReady, NOTE_LOCKED_HTML} from './source-lock.js';
 import {coverHtml, editNavHtml, keepPlace, listHtml, morph, mountTiles, openingHtml, readNavHtml, readStoryHtml, readThemeHtml, tilePhotos, unitSeg} from './review-keep-view.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
 import {ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, heroLabel, humanNodes, sortPick, refParts, textMax, themeKey, withDayPhotos} from './review-report-model.mjs';
@@ -748,11 +749,12 @@ function pageMenu(button) {
     run:id => { if (!shows(book)) return; if (id === 'note') void showReviewNote(book.id, rt); else void setKept(book, ''); }}));
 }
 // ---- 모음 ----
-const keptList = () => keptItems(st.items || heldKeeps(rt) || [], st.filter);
+const seenItems = items => maskItems(items, noteShut); // 잠근 노트 폴더의 돌아보기는 표지의 글·사진을 가린다(그릴 때마다 묻는다)
+const keptList = () => keptItems(seenItems(st.items || heldKeeps(rt) || []), st.filter);
 const besides = () => ({list:st.via === 'read', beside:st.via === 'read' ? [-1, 1].map(dir => !!keptBeside(keptList(), st.kind, st.from, dir)) : [true, shiftReviewPeriod(st.kind, st.from, 1).from <= today()]});
 function paintList() {
   const had = tilePhotos(root), on = root.contains(document.activeElement) ? document.activeElement.dataset : {};
-  root.innerHTML = listHtml({items:st.items, filter:st.filter, today:today(), failed:st.failed});
+  root.innerHTML = listHtml({items:seenItems(st.items), filter:st.filter, today:today(), failed:st.failed});
   mountTiles(root, ref => element(ref, 'small', {retry:false, keep:true}), had);
   const again = on.rkOpen ? `[data-rk-open="${on.rkOpen}"]` : on.rkFilter ? `[data-rk-filter="${on.rkFilter}"]` : on.rrUnit ? `[data-rr-unit="${on.rrUnit}"]` : '';
   if (again) root.querySelector(again)?.focus({preventScroll:true});
@@ -760,6 +762,7 @@ function paintList() {
 // 받아 둔 목록으로 먼저 그리고 뒤에서 맞춘다. 달라졌을 때만 다시 그린다.
 async function refreshList() {
   try {
+    await lockReady();
     const items = await readKeeps(rt), changed = JSON.stringify(items) !== JSON.stringify(st.items);
     Object.assign(st, {items, failed:false});
     if (st.phase === 'list') { if (changed) paint(); }
@@ -792,7 +795,7 @@ function closeToList() {
 }
 // 표지나 '확정 안 한 것'을 눌렀다. 확정한 것은 이미 가진 표지를 바로 보이고 글을 받는다.
 function openFromList(key, tile = null) {
-  const at = reviewPlace(key), x = keptItems(st.items || []).find(i => i.key === key); if (!at) return;
+  const at = reviewPlace(key), x = keptItems(seenItems(st.items || [])).find(i => i.key === key); if (!at) return;
   st.listY = window.scrollY; readLayer = layRead(false);
   if (tile && x) {
     const run = st.run; Object.assign(st, {...at, via:'read', phase:'open', cover:x.kept});
@@ -826,7 +829,9 @@ function paint() {
   adjusting?.cancel();
   lift(root);
   if (st.phase === 'list') { paintList(); return; }
+  if (st.phase === 'shown' && noteShut(st.book.note)) Object.assign(st, {phase:'locked', shut:st.book.note, look:''});
   const p = period();
+  if (st.phase === 'locked') { root.innerHTML = navHtml(p) + NOTE_LOCKED_HTML; return; }
   if (st.phase === 'open') { const had = keptPhotos(root); root.innerHTML = openingHtml(p, st.cover, besides()); mountPhotos(had); return; }
   if (st.phase === 'wait') { root.innerHTML = waitHtml(p); return; }
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
@@ -865,8 +870,10 @@ async function show(kind, from) {
     if (!busy) {
       const got = await openReport(kind, from, rt, async report => { if (live(run) && usesPhone(report)) st.phone = await phoneOn(); });
       if (got.report) await pics; // 달력 사진과 함께 한 번에 그린다(늦으면 먼저 그리고 온 뒤 맞춘다)
+      await lockReady();
       if (!live(run)) return;
       if (got.report) { turn(got); return; }
+      if (got.note && noteShut(got.note)) { commitOpen(); Object.assign(st, {book:null, report:null, phase:'locked', shut:got.note}); paint(); return; } // 잠긴 노트에는 새로 쓰지 않는다
       if (st.via === 'read') { closeToList(); notify('돌아보기를 찾지 못했어요.', {error:true}); return; } // 그사이 없어진 것을 새로 만들지 않는다
     }
     commitOpen(); Object.assign(st, {book:null, report:null, phase:'wait'}); paint();
@@ -881,6 +888,7 @@ function turn({note, report}) {
   const book = edits.open(period0(), note, report);
   if (book !== lastBook) Object.assign(st, {open:'', day:null});
   lastBook = book; Object.assign(st, {book, phase:'shown'});
+  if (noteShut(note)) { paint(); return; } // '잠김 [풀기]' — 풀리면 아래 kptu:feature-lock-changed가 다시 연다
   const kept = !!keptAt(book);
   st.edit = kept && !!editLayer && inLayer('review-edit');
   if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
@@ -965,6 +973,13 @@ root.addEventListener('click', event => {
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-open]'); if (el && !String(getSelection?.() || '')) void openLine(el.dataset.rrOpen); });
 // 잠금이 걸리면 펼친 그날(일기 글·마음 줄)을 접고 읽어 둔 것도 버린다.
 window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTUFeatureLock?.anyHidden?.('diary') && st.open) { toggleDay(st.open); st.day = null; } });
+// 노트 폴더 잠금(SEC-기능PIN잠금): 보던 돌아보기가 잠기면 쓰던 글을 저장하고 가리고, 풀리면 다시 읽어 연다. 모음은 표지만 다시 그린다.
+const closeViewer = () => { if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); };
+window.addEventListener('kptu:feature-lock-changed', () => {
+  if (st.phase === 'list') paint();
+  else if (st.phase === 'shown' && noteShut(st.book.note)) { commitOpen(); closeViewer(); paint(); }
+  else if (st.phase === 'locked' && !noteShut(st.shut)) void show(st.kind, st.from);
+});
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-edit]')) { event.preventDefault(); editText(event.target); } });
@@ -987,7 +1002,7 @@ window.KPTURouter?.on?.('review', () => {
 // 이 화면 안에서 제목 고르기 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
 window.addEventListener('resize', foldDay);
 // 다른 화면으로 간다: 쓰던 글은 저장하고 위치 맞추기는 그만둔다(숨은 화면에 남지 않게).
-window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); adjusting?.cancel(); commitOpen(); edits.leave(); st.edit = false; editLayer = readLayer = null; });
+window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; closeViewer(); adjusting?.cancel(); commitOpen(); edits.leave(); st.edit = false; editLayer = readLayer = null; });
 window.addEventListener('popstate', () => setTimeout(() => {
   if (window.KPTURouter?.current !== 'review') return;
   const at = window.KPTURouter.place?.('review') || {}, place = reviewPlace(at.rp), via = at.rv === 'read' ? 'read' : '';

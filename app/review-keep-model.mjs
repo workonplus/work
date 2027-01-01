@@ -45,11 +45,13 @@ export function keepItems(rows) {
     if (!['week', 'month'].includes(row?.kind) || !DAY.test(row.start || '')) continue;
     let period; try { period = reviewPeriod(row.kind, row.start); } catch { continue; }
     const key = `${row.kind}.${row.start}`;
-    if (period.from === row.start && !by.has(key)) by.set(key, {key, id:row.id, kind:row.kind, from:row.start, period, kept:cleanKept(row.kept)});
+    if (period.from === row.start && !by.has(key)) by.set(key, {key, id:row.id, kind:row.kind, from:row.start, period, kept:cleanKept(row.kept), place:{metadata:{folder_id:row.folder_id ?? null, folder:row.folder ?? null}}});
   }
   const rank = ({period:p}) => p.year * 10000 + p.month * 100 + (p.kind === 'month' ? 99 : p.nth); // 새것부터, 달은 그 달 주들보다 먼저
   return [...by.values()].sort((a, b) => rank(b) - rank(a));
 }
+// 잠긴 노트(SEC-기능PIN잠금)의 것: 표지의 글·사진 대신 '잠김'. 자리·기간은 그대로. shut(place) = 지금 가려야 하나(그릴 때마다 묻는다).
+export const maskItems = (items, shut) => items && items.map(x => (shut(x.place) ? {...x, locked:true, kept:x.kept && {at:x.kept.at, head:'잠김', sub:'', hero:null, themes:[]}} : x));
 export const keptItems = (items, filter = 'all') => items.filter(x => x.kept && (filter === 'all' || filter === x.kind));
 export const waitingItems = (items, today) => items.filter(x => !x.kept && today > x.period.to);
 // 해 → 달 묶음. [월]만 볼 때는 한 해가 한 묶음(month 0).

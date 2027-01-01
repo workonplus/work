@@ -30,16 +30,17 @@ export const sample = () => [
   reviewNote('month', '2025-12-01', '2025-12-31', {title:'한 해를 접는 방법', kept:'2026-01-04T01:00:00.000Z', themes:['협약서에 이름을 적기까지', '집에 있는 저녁']}),
 ];
 // 돌려줌: {seen, state, lists(모음이 물은 칸들), of(kind, from) = 서버의 노트}. state.refuse = 'text'면 저장을 모두 거절한다.
-export async function openKeep(page, {query = '?view=review&rv=list', notes = sample(), ...rest} = {}) {
+export async function openKeep(page, {query = '?view=review&rv=list', notes = sample(), install = null, ...rest} = {}) {
   const lists = [], opts = {refuse:false};
   const got = await openReviewHome(page, {query, notes, ...rest, beforeLoad:async state => {
+    await install?.();
     await page.route(`${SB}/rest/v1/app_notes**`, async r => {
       const req = r.request(), q = new URL(req.url()).searchParams;
       if (req.method() === 'PATCH' && opts.refuse) return r.fulfill({status:500, json:{message:'x'}});
       if (req.method() !== 'GET' || !q.has('metadata->review->report')) return r.fallback();
       const ids = q.get('id')?.slice(4, -1).split(','), select = q.get('select'); lists.push(select);
       const rows = state.notes.filter(n => n.metadata?.review?.report && (!ids || ids.includes(n.id)));
-      return r.fulfill({json:rows.map(n => ({id:n.id, updated_at:n.updated_at, ...(select === 'id,updated_at' ? {} : {kind:n.metadata.review.kind, start:n.metadata.review.from, kept:n.metadata.review_kept ?? null})}))});
+      return r.fulfill({json:rows.map(n => ({id:n.id, updated_at:n.updated_at, ...(select === 'id,updated_at' ? {} : {kind:n.metadata.review.kind, start:n.metadata.review.from, folder_id:n.metadata.folder_id ?? null, folder:n.metadata.folder ?? null, kept:n.metadata.review_kept ?? null})}))});
     });
   }});
   return {...got, lists, opts, of:(kind, from) => got.state.notes.find(n => n.metadata.review.kind === kind && n.metadata.review.from === from)};

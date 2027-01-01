@@ -155,7 +155,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       if (!alive()) return;
       try {
         const [m, n] = await Promise.all([import('./habit-day-box.js'), notesOf()]);
-        if (alive() && !await n.open(id, day, '', null, {alive, open: opts => (at.handle = m.openDayBox(el, leave, opts))})) leave();
+        if (alive() && !await n.open(id, day, '', null, {alive, leave, open: opts => (at.handle = m.openDayBox(el, leave, opts))})) leave();
       } catch { if (alive()) { notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); leave(); } }
     });
   }

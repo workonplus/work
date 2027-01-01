@@ -26,6 +26,7 @@ import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소�
 import {weeklyAreaRecords, isOneline, summaryOffIds} from './business-area-model.mjs';
 import {weekDays, workLines, shortDay, reportDay, tasksOn, pendingOn, meetingsOn, meetingLine, orgNewsOn, projectRecordsOn, scheduleDays,
   compareOrgSections, journalMemosOn, documentLine, docDay, sharePageLine, UNSORTED, OTHERS, DONE_TASK_DAYS, doneCoverFrom, pendingCoverTo, PENDING_DAYS, todayKey, WEEK_READ_CAP} from './journal-data.js';
+import {mirrorHidden} from './mirror-lock.js';
 import {requestTagsHtml, requestPrefix} from './update-requests.js';
 import {seoulDateKey, addSeoulDays, seoulClock} from './meeting-time.js';
 import {daySpan} from './business-area-model.mjs';
@@ -434,7 +435,7 @@ export function weeklySummary({start, lines, linesState = 'ok', materials = {}, 
     // WEEKLY-자료날짜: 이 목록은 올린 날(created_at) 기준 그대로다(자료 날짜가 그 주 밖인 자료도 여기엔 남음 — 자료는 지우지 않는다).
     // 자료 날짜가 올린 날과 다르면 줄 끝에 자료 날짜(documentLine).
     docs:part('docs', () => ({items:perDay('documents', (read, day) => read.filter(doc => !files.placed.has(doc?.id) && seoulDay(doc?.created_at) === day).map(documentLine))})),
-    shares:part('shares', () => ({items:perDay('sharePages', (read, day) => read.filter(page => seoulDay(page?.updated_at) === day).map(sharePageLine))})),
+    shares:part('shares', () => ({items:perDay('sharePages', (read, day) => read.filter(page => seoulDay(page?.updated_at) === day).map(page => (mirrorHidden('share_page', page?.id) ? '잠김' : sharePageLine(page))))})),
     memos:part('memos', () => ({items:perDay('basket', (read, day) => journalMemosOn(read, day))})),
   };
   // overlap: checking = 겹침 확인 중(그동안은 아무것도 빼지 않는다), count = 이번 주에 뺀 줄 수.
