@@ -11,7 +11,9 @@ const M = (id, type, target, body, created_at, extra = {}) => ({id, target_type:
 const MID = n => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
 
 test('종류 표: 노트·읽을 거리(news·outside)·저장한 글·요약 + 업무 자료·사업 보고·담당조직 기록·텔레그램(S69-95), DB 검사와 같은 종류', () => {
-  assert.deepEqual(MEMO_TYPES, ['note', 'news', 'outside', 'reading', 'brief', 'document', 'meeting', 'org_record', 'telegram', 'record_link']);
+  assert.deepEqual(MEMO_TYPES, ['note', 'news', 'outside', 'reading', 'brief', 'document', 'meeting', 'org_record', 'telegram', 'record_link', 'study']);
+  assert.equal(memoSource({target_type: 'study'}), '공부'); // STUDY-TAB 공부 글
+  assert.deepEqual({...MEMO_OPEN.study}, {view: 'study', request: 'study', check: null});
   assert.equal(memoSource({target_type: 'record_link'}), '기록'); // S71-71 연결 기록
   assert.deepEqual(['document', 'meeting', 'org_record', 'telegram'].map(t => memoSource({target_type: t})), ['업무 자료', '사업 보고', '담당조직', '텔레그램']);
   assert.equal(MEMO_TARGETS.news.label, '읽을 거리');
@@ -19,7 +21,7 @@ test('종류 표: 노트·읽을 거리(news·outside)·저장한 글·요약 + 
   assert.equal(memoSource({target_type: 'reading'}), '저장한 글');
   assert.equal(memoSource({target_type: 'x'}), '기록');
   // DB 검사(app_memos_target_type_check)와 종류 표가 같다 — 종류를 더하면 둘 다 고친다.
-  const sql = readFileSync(new URL('../supabase/migrations/20261127030000_memos_record_link.sql', import.meta.url), 'utf8'); // 가장 뒤 대상 종류 migration
+  const sql = readFileSync(new URL('../supabase/migrations/20270210000000_study_marks.sql', import.meta.url), 'utf8'); // 가장 뒤 대상 종류 migration
   const check = sql.match(/check \(target_type in \(([^)]*)\)/)[1].match(/'([a-z_]+)'/g).map(v => v.slice(1, -1));
   assert.deepEqual(check, MEMO_TYPES);
   assert.equal(MEMO_LIMITS.body, 4000);

@@ -19,7 +19,7 @@ import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'}[c]));
-const HL_TYPES = new Set(['reading', 'news', 'outside', 'telegram', 'note']); // 원문 그 자리로 갈 수 있는 밑줄 종류(옛 브리핑 밑줄은 뺀다)
+const HL_TYPES = new Set(['reading', 'news', 'outside', 'telegram', 'note', 'study']); // 원문 그 자리로 갈 수 있는 밑줄 종류(옛 브리핑 밑줄은 뺀다)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const enc = encodeURIComponent;
 const locked = featureLocked;
@@ -146,6 +146,7 @@ export function mountHomeResurface({host, rt, today, scope, isOff}) {
       const h = c.hl;
       if (h.source_type === 'reading') { window.KPTUReadingOpen = {id: h.source_id, highlight: h.id}; await openOnScreen('reading'); return; }
       if (h.source_type === 'note') { await openNote(h.source_id, {mark: h.id}); return; }
+      if (h.source_type === 'study') { window.KPTUStudyOpen = {id: h.source_id, highlight: h.id}; await openOnScreen('study'); return; }
       if (h.source_type === 'telegram') { if (!(await openTelegramItem(h.source_id, {highlight: h.id}))) fail(); return; }
       const {requestNewsOpen} = await import('./news-request.mjs');
       if (requestNewsOpen({type: h.source_type, id: h.source_id, highlight: h.id})) await openOnScreen('outside'); else fail();

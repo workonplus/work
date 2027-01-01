@@ -6,6 +6,7 @@ import {LESSONS, QUESTIONS} from './ncs-items.mjs';
 import {AREAS, NCS_GOAL, NCS_DAY, NCS_MOCKS, NCS_SETS, REVIEW_MAX, DRILL_MAX, areaOf, areaOfKey, setOf, leastSets, together, ncsMock, due, nextLesson, nextTopic, least, paceLine, examLine, dayNo, clockText} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
 import {barHtml} from '../wait-state.js';
+import {nameOfId} from './marks.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), no = id => Number(id.slice(1)), known = id => (id[0] === 'q' ? Q.has(no(id)) : !!setOf(id));
 // 실전 묶음 자료(ncs-sets.json)는 묶음 문제를 처음 풀 때만 받는다. import가 아니라 fetch다: 브라우저는 한 번 못 받은 import를 기억해 다시 받지 않기도 해서, 그러면 화면을 새로 열어야 하고 풀던 모의가 사라진다.
@@ -38,7 +39,7 @@ function spec(id) {
 }
 
 export function mountNcs(host, {box, today, askStudy, onRun, notify}) {
-  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, goal: NCS_GOAL, easy: EASY}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
+  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, goal: NCS_GOAL, easy: EASY, topic: 'ncs'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
 
   // 풀 문제에 묶음 문제가 있으면 자료를 받은 뒤에 시작한다. 기다리는 사이 다른 것을 눌렀거나 화면을 떠났으면 시작하지 않는다. 받는 동안은 공용 맨 위 막대가 돈다.
   let asked = 0;
@@ -68,11 +69,12 @@ export function mountNcs(host, {box, today, askStudy, onRun, notify}) {
     if (list && u.n >= total) return forward();
     const head = headOf(`${u.i + 1}일차 · ${at[1]}${list ? ` ${u.n + 1}/${total}` : ''}`, (u.s + u.n / total) / STEPS.length);
     if (list) return item(list[u.n], head, (ok, sec) => { box.change(v => { const w = v.cur; if (at[0] === 'q') { w.all++; w.sec += sec; if (ok) w.ok++; } w.n++; }); step(); });
-    const {x} = c;
-    show(head, el('p', {class: 'st-dim', textContent: c.e}), el('h3', {class: 'st-title', textContent: c.t}), el('ol', {class: 'st-ul'}, c.s.map(t => el('li', {textContent: t}))),
-      el('h4', {textContent: '보기 문제'}), material(x.s, x.tb), el('p', {class: 'st-q', textContent: x.q}), el('p', {}, el('b', {textContent: `답: ${x.a}`})), el('p', {textContent: x.w}),
-      asker(`과목: ${NAME} ${c.e} · ${c.t}\n${c.s.join('\n')}\n보기 문제\n${x.s}\n${tableText(x.tb)}${x.q}\n답: ${x.a}\n${x.w}`, askStudy, EASY), foot('문제 풀기', forward));
+    show(head, lessonPage(u.i), foot('문제 풀기', forward));
   }
+  /** 유형 하나의 읽는 글(푸는 법 세 줄과 보기 문제): 글 칸 하나. */
+  const lessonPage = i => { const c = LESSONS[i], {x} = c; return [el('p', {class: 'st-dim', textContent: c.e}), read.box(`lesson-${i + 1}`, `${c.e} · ${c.t}`, [el('h3', {class: 'st-title', textContent: c.t}), el('ol', {class: 'st-ul'}, c.s.map(t => el('li', {textContent: t}))),
+    el('h4', {textContent: '보기 문제'}), material(x.s, x.tb), el('p', {class: 'st-q', textContent: x.q}), el('p', {}, el('b', {textContent: `답: ${x.a}`})), el('p', {textContent: x.w})]),
+    asker(`과목: ${NAME} ${c.e} · ${c.t}\n${c.s.join('\n')}\n보기 문제\n${x.s}\n${tableText(x.tb)}${x.q}\n답: ${x.a}\n${x.w}`, askStudy, EASY)]; };
   function done() {
     const u = structuredClone(s().cur), now = day(); box.change(v => { v.done[u.i] = {d: now, ok: u.ok, all: u.all}; v.cur = null; }, {now: true});
     const miss = u.qs.filter(id => s().box[id]?.b === 0);
@@ -122,5 +124,12 @@ export function mountNcs(host, {box, today, askStudy, onRun, notify}) {
       }),
       el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
   }
-  return {home, stop() { asked++; stop(); }, leaveText: quiz.leaveText};
+  // 댓글·밑줄 모아 보기에서 그 글 열기(한국사와 같은 길). 묶음 지문은 그 묶음의 첫 문제와 함께 본다.
+  function peek(id) {
+    const qs = [...QUESTIONS.map(q => `q${q[0]}`), ...NCS_SETS.flatMap(x => x.q)];
+    const name = nameOfId('ncs', id, [...LESSONS.map((_, i) => `lesson-${i + 1}`), ...NCS_SETS.map(x => `set-${x.id}`), ...qs.flatMap(x => [x, read.whyName(x)])]); if (!name) return false;
+    if (name.startsWith('lesson-')) { const n = Number(name.slice(7)) - 1; show(el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: LESSONS[n].e}), button('나가기', 'row-act', quit, {'data-st-quit': ''})), lessonPage(n), foot('처음으로', quit)); return true; }
+    const item = name.startsWith('set-') ? `${name.slice(4)}-1` : name.replace(/\.why$/, ''); return ready([item], () => quiz.look(item)).then(() => true);
+  }
+  return {home, stop() { asked++; stop(); }, peek, leaveText: quiz.leaveText};
 }

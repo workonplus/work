@@ -25,6 +25,8 @@ export const MEMO_TARGETS = Object.freeze({
   telegram: Object.freeze({label: '텔레그램', group: 'telegram'}),
   // S71-71 RECORD-기록하나로: 조직·사업 관리의 연결 기록 한 줄(app_record_links.id, 기록 ⋯ [메모] → 기록 창 아래). DB 대상 종류 20261127030000.
   record_link: Object.freeze({label: '기록', group: 'org'}),
+  // STUDY-TAB: 생활 › 공부에서 읽는 글 하나(번호는 study-model.mjs studyId — 표의 줄이 아니라 글 이름에서 셈한 값). DB 대상 종류 20270210000000.
+  study: Object.freeze({label: '공부', group: 'study'}),
 });
 export const MEMO_TYPES = Object.freeze(Object.keys(MEMO_TARGETS));
 // 모아 보기 거르기 칩(전체는 늘, 나머지는 그 묶음 메모가 있을 때만).
@@ -38,6 +40,7 @@ export const MEMO_GROUPS = Object.freeze([
   Object.freeze({key: 'meeting', label: word('사업 보고')}),
   Object.freeze({key: 'org', label: word('담당조직')}),
   Object.freeze({key: 'telegram', label: '텔레그램'}),
+  Object.freeze({key: 'study', label: '공부'}),
 ]);
 // 표의 검사와 같은 숫자(app_memos_body_check·target_title_check·quote_check).
 export const MEMO_LIMITS = Object.freeze({body: 4000, title: 300, quote: 1000});
@@ -56,6 +59,8 @@ export const MEMO_OPEN = Object.freeze({
   org_record: Object.freeze({view: 'team', request: 'org_record', check: 'app_suborganization_updates'}),
   telegram: Object.freeze({view: 'telegram', request: 'telegram', check: 'app_feed_items', own: true, live: 'source=eq.telegram&hidden_at=is.null', feature: 'telegram'}),
   record_link: Object.freeze({view: 'team', request: 'record_link', check: 'app_record_links', own: true, live: 'status=eq.confirmed'}),
+  // 공부 글은 앱에 든 글이라 서버에 물을 표가 없다(check null). 글이 없어졌는지는 공부 화면이 열어 보고 알린다.
+  study: Object.freeze({view: 'study', request: 'study', check: null}),
 });
 // 운영자 기능에 달린 종류(텔레그램): 그 기능이 잠겨 있으면 모아 보기에서 글·제목을 가린다(밑줄 모아 보기와 같은 규칙). DOM 없는 판정은 부르는 쪽이 준다.
 export const memoFeature = memo => MEMO_OPEN[memo?.target_type]?.feature || '';

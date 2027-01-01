@@ -114,3 +114,10 @@ test('직접 쓴 글 줄: 노트 번호·지금 제목·잠긴 노트 가리기'
   assert.deepEqual(newsSearch({highlights: [], saved: live.filter(e => !e.hidden), query: '제목'}).saved.map(e => e.key), ['a']);
   assert.deepEqual(live.map(e => !!e.hidden), [false, true, false]);
 });
+
+test('공부 글 밑줄(STUDY-TAB): 묶음·칩은 공부, 읽을 거리 기능이 없어도 보인다', () => {
+  const h = {id: ID(7), source_type: 'study', source_id: '57d00001-3799-490c-8e04-a35e39835284', quote: '가상 글'};
+  assert.equal(hlGroup(h), 'study'); assert.equal(sourceTag(h), '공부');
+  assert.deepEqual(hlGroupsPresent([h]).map(g => [g.key, g.label, g.count]), [['', '전체', 1], ['study', '공부', 1]]);
+  assert.deepEqual(visibleMarks([h], {newsOn: false}), [h]);
+});

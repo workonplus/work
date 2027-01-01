@@ -14,7 +14,7 @@ export const marksNewsOn = features => !Array.isArray(features) || features.incl
 export function visibleMarks(raw, {newsOn = true, noteHidden = () => false} = {}) {
   if (!Array.isArray(raw)) return null;
   const all = raw.filter(h => !(h?.source_type === 'note' && noteHidden(h.source_id)));
-  return newsOn ? all : all.filter(h => h?.source_type === 'note' || h?.source_type === 'reading' || h?.source_type === 'brief');
+  return newsOn ? all : all.filter(h => h?.source_type === 'note' || h?.source_type === 'reading' || h?.source_type === 'brief' || h?.source_type === 'study');
 }
 
 // 노트 목록 자리 값(at): 폴더 id·'out'(폴더 없음)·'recent'와 겹치지 않는 이름.
@@ -74,9 +74,10 @@ export const HL_GROUPS = Object.freeze([
   Object.freeze({key: 'reading', label: '저장한 글'}),
   Object.freeze({key: 'brief', label: '자료 요약'}),
   Object.freeze({key: 'telegram', label: '텔레그램'}),
+  Object.freeze({key: 'study', label: '공부'}),
 ]);
 // 밑줄 하나의 묶음: 노트·저장한 글·브리핑·텔레그램은 그 종류, 그 밖(News 기사·성명)은 '읽을 거리'(꼬리표 sourceTag와 같은 나눔).
-export const hlGroup = h => (['note', 'reading', 'brief', 'telegram'].includes(h?.source_type) ? h.source_type : 'feed');
+export const hlGroup = h => (['note', 'reading', 'brief', 'telegram', 'study'].includes(h?.source_type) ? h.source_type : 'feed');
 export function hlGroupsPresent(list) {
   const all = list || [], n = new Map();
   for (const g of all.map(hlGroup)) n.set(g, (n.get(g) || 0) + 1);

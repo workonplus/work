@@ -7,6 +7,7 @@ import {STORIES, RELICS} from './history-stories.mjs';
 import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, due, nextLesson, learned, least, mockSet, shuffle, paceLine, examLine, dayNo} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
 import {slotImg} from '../img-slot.js';
+import {nameOfId} from './marks.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), year = n => YEARS[n - 1];
 const STEPS = [['rev', '복습'], ['read', '이야기'], ['card', '확인'], ['q', '문제'], ['ord', '순서']];
@@ -29,7 +30,7 @@ const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
 export function mountHistory(host, {box, today, askStudy, onRun}) {
-  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
+  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'history'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
 
   // ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
   function spec(id) {
@@ -64,15 +65,17 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       if (at[0] === 'card' && !ok && !w.again.includes(id)) { w.again.push(id); w.cards.push(id); } // 틀린 카드는 그 자리에서 한 번 더
       w.n++;
     }); step(); });
-    if (at[0] === 'read') return show(head, el('p', {class: 'st-dim', textContent: c.e}), el('h3', {class: 'st-title', textContent: c.t}), story(u.i),
-      el('h4', {textContent: '이 단서가 나오면'}), el('dl', {class: 'st-kv'}, c.k.map(x => el('div', {}, el('dt', {textContent: x[0]}), el('dd', {textContent: x[1]})))),
-      el('h4', {textContent: '헷갈리는 것'}), el('ul', {class: 'st-ul'}, c.p.map(t => el('li', {textContent: t}))),
-      c.y.length > 0 && [el('h4', {textContent: '오늘 연도'}), years(c.y)], asker(`${c.t}\n${storyText(u.i)}`, askStudy), foot('확인하러 가기', forward));
+    if (at[0] === 'read') return show(head, lessonPage(u.i), foot('확인하러 가기', forward));
     // 순서 맞히기: 그날 연도에 앞에서 배운 연도를 섞어 넷.
     const old = shuffle(LESSONS.slice(0, u.i).flatMap(x => x.y)), pool = shuffle([...c.y, ...old.slice(0, Math.max(0, 4 - c.y.length))]).slice(0, 4);
     if (pool.length < 3) return forward();
     order(head, pool, ok => { box.change(v => { v.cur.all++; if (ok) v.cur.ok++; }); forward(); });
   }
+  /** 하루치의 읽는 글(이야기·단서·헷갈리는 것·연도): 글 칸 하나. 하루치 안에서도, 댓글·밑줄에서 다시 열 때도 같은 것을 그린다. */
+  const lessonPage = i => { const c = LESSONS[i]; return [el('p', {class: 'st-dim', textContent: c.e}), read.box(`lesson-${i + 1}`, `${i + 1}일차 · ${c.t}`, [el('h3', {class: 'st-title', textContent: c.t}), story(i),
+    el('h4', {textContent: '이 단서가 나오면'}), el('dl', {class: 'st-kv'}, c.k.map(x => el('div', {}, el('dt', {textContent: x[0]}), el('dd', {textContent: x[1]})))),
+    el('h4', {textContent: '헷갈리는 것'}), el('ul', {class: 'st-ul'}, c.p.map(t => el('li', {textContent: t}))),
+    c.y.length > 0 && [el('h4', {textContent: '오늘 연도'}), years(c.y)]]), asker(`${c.t}\n${storyText(i)}`, askStudy)]; };
   const years = list => el('dl', {class: 'st-kv is-year'}, list.map(n => el('div', {}, el('dt', {textContent: year(n)[1]}), el('dd', {textContent: year(n)[2]}))));
   function order(head, pool, next) {
     const right = [...pool].sort((a, b) => a - b), got = [], after = el('div');
@@ -97,8 +100,8 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
   const mock = () => quiz.mock({ids: mockSet(s()).map(n => `q${n}`), minutes: MOCK_MIN, result: ({p, ids, right}) => el('p', {textContent: `${ids.length}문제 가운데 ${ids.filter(right).length}개를 맞혔어요. ${p >= 80 ? '1급 점수대예요.' : p >= PASS ? '2급 점수대예요.' : '2급은 70점부터예요. 틀린 문제는 내일부터 복습에 나와요.'}`})});
 
   // ---------- 요약 노트 ----------
-  function note([title, text]) {
-    begin(); const out = [], ls = text.split('\n'), cells = x => x.replace(/^\||\|\s*$/g, '').split('|').map(t => t.trim()), item = /^(- |\d+\. )/;
+  function note([title, text], at, peeked = false) {
+    if (!peeked) begin(); const out = [], ls = text.split('\n'), cells = x => x.replace(/^\||\|\s*$/g, '').split('|').map(t => t.trim()), item = /^(- |\d+\. )/;
     for (let i = 0; i < ls.length; i++) {
       const l = ls[i]; if (!l.trim()) continue;
       if (l.startsWith('## ')) out.push(el('h4', {textContent: l.slice(3)}));
@@ -106,7 +109,7 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       else if (item.test(l)) { const u = el(l[0] === '-' ? 'ul' : 'ol', {class: 'st-ul'}); while (item.test(ls[i] || '')) u.append(el('li', {textContent: ls[i++].replace(item, '')})); i--; out.push(u); }
       else out.push(el('p', {textContent: l}));
     }
-    show(el('div', {class: 'st-line'}, el('h3', {class: 'st-title', textContent: title}), button('나가기', 'row-act', quit, {'data-st-quit': ''})), out);
+    show(el('div', {class: 'st-line'}, el('h3', {class: 'st-title', textContent: title}), button('나가기', 'row-act', quit, {'data-st-quit': ''})), read.box(`note-${at + 1}`, `요약 노트 · ${title}`, out));
   }
 
   // ---------- 처음 화면 ----------
@@ -125,8 +128,17 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
         return el('details', {class: 'st-fold', open: n >= 0 && LESSONS[n].e === era}, el('summary', {}, era, el('span', {class: 'st-dim', textContent: ` ${fin}/${rows.length}${b ? ` · 정답률 ${Math.round(a / b * 100)}%` : ''}`})),
           rows.map(([c, i]) => el('button', {type: 'button', class: 'st-lesson', onclick: () => (cur?.i === i ? go() : start(i))}, el('span', {class: `st-num${v.done[i] ? ' is-done' : ''}`, textContent: String(i + 1)}), el('span', {class: 'st-grow', textContent: c.t}), el('span', {class: 'st-dim', textContent: v.done[i] ? `${v.done[i].ok}/${v.done[i].all}` : ''}))));
       }),
-      el('details', {class: 'st-fold'}, el('summary', {textContent: '요약 노트'}), el('div', {class: 'st-row'}, NOTES.map(x => button(x[0].replace(/ \(.*/, ''), 'secondary', () => note(x))))),
+      el('details', {class: 'st-fold'}, el('summary', {textContent: '요약 노트'}), el('div', {class: 'st-row'}, NOTES.map((x, i) => button(x[0].replace(/ \(.*/, ''), 'secondary', () => note(x, i))))),
       el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
   }
-  return {home, stop, leaveText: quiz.leaveText};
+  // 댓글·밑줄 모아 보기에서 그 글 열기: 번호 → 이 과목이 아는 글 이름. 하루치 글·요약 노트는 그 글을, 문항은 답·해설과 함께 다시 본다(진도는 그대로).
+  const items = () => [...QUESTIONS.map(q => `q${q[0]}`), ...LESSONS.flatMap((c, i) => c.k.map((_, j) => `k${i}-${j}`)), ...Object.keys(RELICS).map(x => `p${x}`)];
+  function peek(id) {
+    const name = nameOfId('history', id, [...LESSONS.map((_, i) => `lesson-${i + 1}`), ...NOTES.map((_, i) => `note-${i + 1}`), ...items().flatMap(x => [x, read.whyName(x)])]); if (!name) return false;
+    const n = Number(name.split('-')[1]) - 1;
+    if (name.startsWith('lesson-')) { show(el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: `${n + 1}일차`}), button('나가기', 'row-act', quit, {'data-st-quit': ''})), lessonPage(n), foot('처음으로', quit)); }
+    else if (name.startsWith('note-')) note(NOTES[n], n, true); else quiz.look(name.replace(/\.why$/, ''));
+    return true;
+  }
+  return {home, stop, peek, leaveText: quiz.leaveText};
 }

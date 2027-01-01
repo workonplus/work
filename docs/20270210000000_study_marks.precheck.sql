@@ -1,0 +1,10 @@
+-- SELECT only. Run before dry-run/apply. pg_catalog·migration 기록만 읽는다(앱 표 줄 없음).
+-- 적용 전 기대: 모두 예. recent migrations는 기록만.
+-- expect: recent migrations = 기록
+select 'new migration absent' as item,case when not exists(select 1 from supabase_migrations.schema_migrations where version='20270210000000') then '예' else '아니오' end as value
+union all select 'highlight brief migration recorded',case when (select count(*) from supabase_migrations.schema_migrations where version='20261125010000' and name='news_highlights_brief')=1 then '예' else '아니오' end
+union all select 'memo record_link migration recorded',case when (select count(*) from supabase_migrations.schema_migrations where version='20261127030000' and name='memos_record_link')=1 then '예' else '아니오' end
+union all select 'highlight type check is the previous shape',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_news_highlights') and conname='app_news_highlights_type_check' and contype='c' and convalidated and pg_get_constraintdef(oid) ~ '''brief''' and pg_get_constraintdef(oid) !~ '''study''')=1 then '예' else '아니오' end
+union all select 'memo type check is the previous shape',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_memos') and conname='app_memos_target_type_check' and contype='c' and convalidated and pg_get_constraintdef(oid) ~ '''record_link''' and pg_get_constraintdef(oid) !~ '''study''')=1 then '예' else '아니오' end
+union all select 'RLS on, one and four policies',case when (select relrowsecurity from pg_class where oid=to_regclass('public.app_news_highlights')) and (select relrowsecurity from pg_class where oid=to_regclass('public.app_memos')) and (select count(*) from pg_policy where polrelid=to_regclass('public.app_news_highlights'))=1 and (select count(*) from pg_policy where polrelid=to_regclass('public.app_memos'))=4 then '예' else '아니오' end
+union all select 'recent migrations',(select string_agg(version||':'||name,' / ' order by version desc) from (select version,name from supabase_migrations.schema_migrations order by version desc limit 3) r);

@@ -67,6 +67,8 @@ const OPENERS = {
       : await window.KPTURouter?.openFrom?.('projects', projectOpener(r.project_id), {back: o.back});
     return ok === false ? gone(o) : ok;
   },
+  // 공부 글(STUDY-TAB): 공부 칸이 그 과목을 열고 그 글(이야기·해설·외울 문장)을 보인다. 글 번호에서 과목을 알고, 글이 없어졌으면 공부 화면이 알린다.
+  study: o => { window.KPTUStudyOpen = {id: o.id, highlight: o.mark}; if (window.KPTURouter?.current === 'study') { void window.KPTUStudy?.open?.(o.id, {highlight: o.mark}); return true; } return go('study', o.back); },
   // 텔레그램 소식: 그 방·날을 열고 그 소식 원문을 펼친다(원문 아래 메모 칸). 운영자 기능 검사·소유자 RLS는 그 화면 길 그대로.
   telegram: async o => {
     const {openTelegramItem} = await import('./source-open.js');
