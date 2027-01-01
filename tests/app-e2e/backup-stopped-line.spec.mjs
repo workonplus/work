@@ -83,3 +83,14 @@ test('이번 자동 백업이 되면 멈춤 줄은 없다',async({page})=>{
   await expect(page.locator('#noticeBar [data-notice="record-backup-done"]')).toBeVisible();
   await expect(line(page)).toHaveCount(0);
 });
+
+// 요청 4954: 앞선 자동 백업이 실패로 끝났으면 사흘은 앱을 켜도 다시 하지 않는다(한 번에 모든 기록을 읽는다). 14일 넘게 안 된 것은 그대로 알린다.
+test('실패한 뒤 사흘은 켤 때마다 다시 하지 않는다',async({page})=>{
+  const calls=await open(page,{statusReply:{json:status({tried_at:ago(1)})}});
+  await expect(line(page).getByRole('status')).toHaveText('자동 백업이 15일째 안 됐어요');
+  expect(calls).toEqual(['status']);
+});
+test('사흘이 지나면 다시 한다',async({page})=>{
+  const calls=await open(page,{statusReply:{json:status({tried_at:ago(4)})}});
+  await expect.poll(()=>calls).toEqual(['status','run']);
+});

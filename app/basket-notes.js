@@ -29,7 +29,7 @@ import { dateShortLabel } from './date-field.js';
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
 import { createNoteBodies, readTitleBodies, TITLE_BODIES, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
-import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNoteFolderRef, setNoteParent, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
+import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteLinksAgain, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNoteFolderRef, setNoteParent, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
@@ -307,7 +307,15 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (rowIndexOf !== notes || rowIndexLife !== lifeNotes) { rowIndex = new Map([...lifeNotes.map(x => x.note), ...notes].map(n => [n.id, n])); rowIndexOf = notes; rowIndexLife = lifeNotes; }
     return rowIndex.get(id) || null;
   };
-  const bodies = createNoteBodies({rowOf:rowById, owner:scope, readBodies:ids => readNoteBodies(ids, rt), readRows:ids => freshRead(() => readNoteRows(ids, rt)),
+  // 요청 4954: 다른 앱 탭이 이미 받아 둔 글이 있으면 그것부터(tab-share.mjs) — 이 탭이 서버에서 받은 줄과 같은 판인 글만 쓰고, 나머지만 서버에 묻는다.
+  const tabLink = window.BroadcastChannel ? import('./tab-share.mjs').then(m => m.tabShare()).catch(() => null) : null;
+  void tabLink?.then(link => link?.serve('note-bodies', ids => { const got = loaded && !busy && !editing ? ids.map(rowById).filter(n => hasBody(n) && n.id !== selected?.id) : []; return got.length ? got.map(n => ({id:n.id, updated_at:n.updated_at, raw_text:n.raw_text, doc:n.doc ?? null})) : null; }));
+  async function tabBodies(ids) {
+    const given = tabLink && await (await tabLink)?.ask('note-bodies', ids), got = (Array.isArray(given) ? given : []).filter(b => ids.includes(b?.id) && typeof b.raw_text === 'string' && rowById(b.id)?.updated_at === b.updated_at);
+    const have = new Set(got.map(b => b.id)), rest = ids.filter(id => !have.has(id));
+    return rest.length ? [...got, ...await readNoteBodies(rest, rt)] : got;
+  }
+  const bodies = createNoteBodies({rowOf:rowById, owner:scope, readBodies:tabBodies, readRows:ids => freshRead(() => readNoteRows(ids, rt)),
     takeRow:row => { // 줄을 받은 뒤 다른 곳에서 바뀐 노트: 줄을 통째로 새것으로
       const put = n => (n.id === row.id ? mergeNote(n, row) : n);
       if (notes.some(n => n.id === row.id)) notes = notes.map(put); else lifeNotes = lifeNotes.map(x => ({...x, note:put(x.note)}));
@@ -1703,7 +1711,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   async function readAllLinks(owner) {
     const run = ++linkRun; if (linksKnown) for (const [id, v] of [...linkOne]) if (v === true) linkOne.delete(id);
-    const ids = notes.map(n => n.id), rows = await readNoteLinks(ids, rt).catch(() => null);
+    const ids = notes.map(n => n.id), rows = await readNoteLinksAgain(ids, rt).catch(() => null);
     if (run !== linkRun || owner !== scope()) return;
     if (!rows) return; // 못 읽었으면 여는 노트마다 따로 읽는다(linksKnown 그대로)
     const mine = () => JSON.stringify(links.filter(l => l.note_id === selected?.id)), was = mine();

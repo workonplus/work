@@ -143,6 +143,8 @@ export async function newsServer(page) {
     if (p === '/rest/v1/app_news_reads') {
       server.calls.push({ what: 'app_news_reads', method, query: decodeURIComponent(u.search), body });
       if (method === 'POST') { server.reads.add(body.article_id); return route.fulfill({ status: 201 }); }
+      // readsHold가 있으면 읽음 표시의 답을 그 약속이 풀릴 때까지 늦게 준다(느린 읽기 흉내).
+      if (server.readsHold) await server.readsHold;
       return ok(inIds(u.searchParams.get('article_id')).filter(id => server.reads.has(id)).map(id => ({ article_id: id })));
     }
     // 옛 표: 화면은 읽지도 쓰지도 않는다(C1). 요청이 오면 위 server.calls에 남고 비어 있는 답.
