@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {startSwipe, moveSwipe, endSwipe, swipeStep, LOCK_PX, LOCK_RATIO, RATIO, MIN_PX, MIN_FRAC, FLICK_PX, FLICK_MS, MAX_MS, EDGE_SKIP, JUMP_PX} from '../app/side-swipe-model.mjs';
+import {ITEMS} from '../app/menu-model.mjs';
 
 // V93-SW1(요청 #3882, 2026-12-09 사용자 "글 읽으면서 상하 스크롤 의도로 스크롤 했는데 좌우로 받아들이고 원치 않은 탭변경"):
 // 좌우 밀기로 탭·칩·보기를 넘기는 판정 한 곳. 폰 412 폭 기준으로 본다.
@@ -96,6 +97,8 @@ test('같은 종류 전수: 탭·보기를 넘기는 곳(하위 탭 줄·노트 
   // 하위 탭 밀기를 켜고 끄는 판정은 메뉴 표 한 곳(tabSwipe) — 화면마다 묶음 이름 목록을 두지 않는다.
   assert.match(read('app/menu-model.mjs'), /\{id: 'note',[^\n]*tabSwipe: false/);
   assert.match(read('app/menu-model.mjs'), /\{id: 'life',[^\n]*tabSwipe: false/);
+  // 2027-01-01 사용자 결정: [파일]·[조직·사업]도 끈다 — 좌우 밀기로 옆 칸에 가는 메뉴가 하나도 없다(하위 줄이 있는 칸 전수).
+  assert.deepEqual(ITEMS.filter(item => item.sub && item.tabSwipe !== false).map(item => item.id), []);
   const tabs = read('app/menu-sub-tabs.js');
   assert.match(tabs, /swipe: item\.tabSwipe !== false/);
   assert.match(tabs, /if \(group\.swipe\) bindTabSwipe\(/);

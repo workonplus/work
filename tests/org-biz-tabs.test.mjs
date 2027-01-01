@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TABS, TAB_VIEWS, tabOfView, visibleTabs, stepTab, PC_TAB_MENU_QUERY, TAB_VIEW_OPTIONS, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName,
-  WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekNumberShort} from '../app/org-biz-tabs.mjs';
+  WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekNumberShort, TAB_SWIPE} from '../app/org-biz-tabs.mjs';
 import {daySpan} from '../app/business-area-model.mjs';
 import {itemOf, subsOf, viewOf} from '../app/menu-model.mjs';
 
@@ -31,7 +31,14 @@ test('보일 탭은 목록 하나(visibleTabs): [주간 보고]는 서버 기능
   assert.doesNotMatch(dom, /display\s*=\s*['"]none|style\.display/);
 });
 
-test('좌우 밀기: 왼쪽으로 밀면 다음 탭, 오른쪽이면 앞 탭, 끝에서는 돌지 않는다', () => {
+test('좌우 밀기는 끔(2027-01-01 사용자 결정): 메뉴 표 tabSwipe가 정하고, 그리는 곳은 그 값이 참일 때만 붙인다', () => {
+  assert.equal(itemOf('team').tabSwipe, false);
+  assert.equal(TAB_SWIPE, false);
+  assert.match(read('app/org-biz-tabs.js'), /if \(TAB_SWIPE\) \{\n(  bindSwipe\([^\n]*\n){3}\}/);
+  assert.equal(read('app/org-biz-tabs.js').match(/bindSwipe\(document/g)?.length, 3, '다른 곳에서 붙이지 않는다');
+});
+
+test('옆 탭 셈(밀기를 켤 때 쓰는 순수 규칙): 왼쪽 = 다음 탭, 오른쪽 = 앞 탭, 끝에서는 돌지 않는다', () => {
   assert.equal(stepTab('team', 1), 'meetings'); assert.equal(stepTab('meetings', 1), 'weekly'); assert.equal(stepTab('weekly', 1), null);
   assert.equal(stepTab('weekly', -1), 'meetings'); assert.equal(stepTab('team', -1), null);
   assert.equal(stepTab('projects', 1), 'weekly', '사업영역 관리 창(사업 관리 위)에서도 사업 관리 기준');

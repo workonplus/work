@@ -24,7 +24,8 @@
 //   목록에 남는다(subsOf — 화면 숨김이 아니라 목록에서 빼기, 데이터는 서버가 같은 표로 거절한다). firstSub: 칸을 누르면 보이는 첫 하위 화면을 연다.
 // tabSwipe: false — 폰 하위 탭 줄을 좌우 밀기로 넘기지 않는 칸(탭은 눌러서만 옮김). 켜고 끄는 판정은 이 표 한 곳이고 menu-sub-tabs.js가 읽는다.
 //   RSW1(2026-12-10 사용자 결정, 요청 3976번 "읽기에서 좌우 스와이프로 탭 이동 아예 빼자"): [읽기]는 끈다.
-//   [생활]도 끈다(2027-01-01 사용자 결정: 의도하지 않은 이동이 잦음).
+//   [생활]·[파일]·[조직·사업]도 끈다(2027-01-01 사용자 결정 — [생활]은 의도하지 않은 이동이 잦음). 지금은 좌우 밀기로 옆 칸에 가는 메뉴가 하나도 없다.
+//   [조직·사업] 큰 탭 줄(ownTabs)은 org-biz-tabs.js가 같은 이 칸을 읽는다(org-biz-tabs.mjs TAB_SWIPE).
 // bottomBar: true — 폰 맨 위 하위 탭 줄(menu-sub-tabs.js)을 두지 않고 그 칸 화면들이 아래 떠 있는 막대를 쓴다.
 //   RTB2(2026-12-10 사용자 결정, 요청 3992): [읽기]는 아래 막대 [읽을 거리 · 저장한 글 · 밑줄 · 메모] + 머리 제목 고르기(read-bar-model.mjs).
 // rows: 보이는 줄 목록이 하위 화면 목록(sub)과 다른 칸. 줄 하나가 하위 화면 여럿을 맡거나(views) 한 화면 안 보기(tab)를 연다.
@@ -111,7 +112,7 @@ export const ITEMS = Object.freeze([
   // [파일] 하위 줄은 [업무 자료](library)·[드라이브](files)·[사진]. firstSub라 칸을 누르면 첫 줄 [업무 자료].
   // subDock: 폰·폴드(~760px)에서 이 칸 하위 탭 줄의 자리 — 'bottom'이면 하단바 바로 위 가운데 전환 줄(menu-sub-tabs.js, V93-FT1 — [조직·사업] 큰 탭 V90-TB1과 같은 자리),
   //   그 화면 머리 줄의 같은 줄 단추([data-sub-tabs-line])는 앱 머리 줄 제목 오른쪽(V90-TB1 [목록|전체 표]와 같은 자리)으로 올라간다. 없으면 지금처럼 칸 맨 위(화면 머리 줄 맨 앞).
-  {id: 'files', label: '파일', view: 'files', firstSub: true, group: ['files', 'library', 'photos'], subDock: 'bottom', icon: ICON.files,
+  {id: 'files', label: '파일', view: 'files', firstSub: true, group: ['files', 'library', 'photos'], subDock: 'bottom', tabSwipe: false, icon: ICON.files,
     sub: Object.freeze([sub('library', '업무 자료'), sub('files', '드라이브', FULL_APP), sub('photos', '사진', FULL_APP)])}, // V93-FT1: 짧은 이름 '업무'는 없앴다(하단바 위 줄은 폭이 넉넉해 늘 긴 이름)
   // NOTE-게시 ③(사용자 11/24 21:41): [공유 페이지] 메뉴·화면은 없다. 공유는 노트 ⋯ [공유 링크 만들기]로 하고,
   // 옛 주소 ?view=pages는 라우터 별칭으로 노트를 연다. 저장된 메뉴 순서의 'pages'는 모르는 이름이라 버려진다. 표·데이터·받는 화면(share/)은 그대로.
@@ -120,7 +121,7 @@ export const ITEMS = Object.freeze([
   // 큰 탭 목록의 원본은 여기 하나(org-biz-tabs.mjs TABS가 이 줄을 읽는다). PC는 왼쪽 메뉴 하위 줄(.nav-sub, topbar-actions.js), 폰·폴드는 칸 맨 위 큰 탭 줄
   // (ownTabs: 그 줄의 renderer는 org-biz-tabs.js — 짧은 이름·주간 보고 한 줄 머리·보기 메뉴를 그 줄이 맡아 menu-sub-tabs.js는 그리지 않는다).
   // firstSub: 칸을 누르면 첫 하위 줄 [조직 관리](view team) — 전과 같다. 이름은 고친 이름 칸(word(…, 'tab'))을 거친다.
-  {id: 'team', label: '조직·사업', view: 'team', firstSub: true, ownTabs: true, group: ['team', 'meetings', 'projects', 'weekly'], icon: ICON.team,
+  {id: 'team', label: '조직·사업', view: 'team', firstSub: true, ownTabs: true, group: ['team', 'meetings', 'projects', 'weekly'], tabSwipe: false, icon: ICON.team,
     // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "주간 보고도 운영자 전용"): [주간 보고] 하위 줄은 운영자 기능 키 weekly_report가 있는 작업공간에만 있다
     // (PC 왼쪽 하위 줄·폰 큰 탭 줄이 같이 빠진다 — org-biz-tabs.mjs visibleTabs). 주소 ?view=weekly는 view-loader.js VIEW_FEATURES가 홈으로, AI 초안은 ai-assist가 403으로 막는다.
     sub: Object.freeze([sub('team', '조직 관리', null, '조직', 'tab'), sub('meetings', '사업 관리', null, '사업', 'tab'), sub('weekly', '주간 보고', WEEKLY_FEATURE, null, 'tab')])},

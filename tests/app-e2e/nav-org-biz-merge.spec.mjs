@@ -3,7 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 
 // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55, CC 시안을 보고):
 // - 왼쪽 메뉴·하단바의 [사업 관리]·[조직 관리]는 메뉴 하나 [조직·사업]. 안은 큰 탭 [조직 관리][사업 관리][주간 보고](공용 ⑤ 보기 바꾸기).
-// - 큰 탭은 누르기·좌우 밀기로 옮기고, 뒤로가기는 이전 탭. 메뉴로 들어가면 늘 맨 앞 [조직 관리](마지막 탭 기억 없음).
+// - 큰 탭은 눌러서만 옮기고(좌우 밀기로는 옮기지 않음, 2027-01-01 사용자 결정), 뒤로가기는 이전 탭. 메뉴로 들어가면 늘 맨 앞 [조직 관리](마지막 탭 기억 없음).
 // - [주간 보고]는 홈 [하루 | 주간 보고]의 주간 쪽을 그대로 옮긴 것(홈은 하루만). 탭 안 화면 내용은 그대로.
 // - 옛 주소·저장된 메뉴 구성(옛 두 칸)·고친 이름은 그대로 이어진다. 가짜 서버·합성 자료만 쓴다(openHome).
 
@@ -128,29 +128,21 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [조직·사업] �
   expect(errors).toEqual([]);
 });
 
-test('폰 412: 큰 탭은 좌우로 밀어 옮기고(왼쪽 = 다음), 끝에서는 돌지 않는다', async ({ page }) => {
+test('폰 412: 큰 탭은 좌우로 밀어도 그대로이고 눌러서만 옮긴다', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await openHome(page, { menuLayout: null, query: '?view=team' });
   await expectTab(page, 'team');
-  await swipe(page, '#teamView', 140);
-  await page.waitForTimeout(300);
-  await expectTab(page, 'team'); // 맨 앞에서 오른쪽 밀기 = 그대로
-  await swipe(page, '#teamView', -140);
+  const stays = async (panel, id) => { for (const dx of [-140, 140]) { await swipe(page, panel, dx); await page.waitForTimeout(300); await expectTab(page, id); } };
+  await stays('#teamView', 'team');
+  await tabButton(page, '#teamView', 'meetings').click();
   await expectTab(page, 'meetings');
-  await swipe(page, '#meetingsView', -140);
+  await stays('#meetingsView', 'meetings');
+  await tabButton(page, '#meetingsView', 'weekly').click();
   await expectTab(page, 'weekly');
-  await swipe(page, '#homeView', -140);
-  await page.waitForTimeout(300);
-  await expectTab(page, 'weekly'); // 맨 끝에서 왼쪽 밀기 = 그대로
-  await swipe(page, '#homeView', 140);
-  await expectTab(page, 'meetings');
-  // 짧은 밀기·세로 굴리기는 넘기지 않는다.
-  await swipe(page, '#meetingsView', -30);
-  await page.waitForTimeout(300);
-  await expectTab(page, 'meetings');
-  // 뒤로가기 = 직전 탭(밀기도 누르기와 같은 기록 칸).
+  await stays('#homeView', 'weekly');
+  // 뒤로가기 = 직전 탭(밀기는 기록 칸을 만들지 않았다).
   await page.goBack();
-  await expectTab(page, 'weekly');
+  await expectTab(page, 'meetings');
 });
 
 for (const [query, id, url] of [
