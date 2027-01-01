@@ -165,7 +165,7 @@ for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴
     const from = await docY(page), was = await entry(page); expect(from).toBeGreaterThan(100);
     await page.locator(S.row(20)).tap();
     await expect(page.locator(S.shown)).toBeVisible(); await expect(list).toBeVisible();
-    await expect.poll(() => wide(list)).toBe(240); expect(await wide(detail)).toBeGreaterThan(400);
+    await expect.poll(() => wide(list)).toBe(256); expect(await wide(detail)).toBeGreaterThan(400);
     const [l, d] = [await list.boundingBox(), await detail.boundingBox()]; expect(d.x).toBeGreaterThanOrEqual(l.x + l.width); expect(Math.abs(d.y - l.y)).toBeLessThanOrEqual(1);
     await expect(page.locator(S.row(20)), '연 것이 목록 칸 안에 보인다').toBeInViewport({ ratio: .9 });
     await expect(find).toHaveCount(1);
@@ -244,7 +244,7 @@ for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴
     await expect.poll(() => prefs.value?.split_ratio?.[S.split] > .5).toBe(true); expect(await leftoverDeviceKeys(page)).toEqual([]);
     if (S.plus) await expect.poll(async () => { const l = await list.boundingBox(), p = await page.locator('#appView button.ds-new:visible').boundingBox(); return Math.round(l.x + l.width - p.x - p.width); }, '[+]도 따라온다').toBe(6);
     const p = await grip(); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y);
-    await expect.poll(() => wide(list)).toBe(240); await expect.poll(() => prefs.value?.split_ratio?.[S.split] ?? null, '기본이면 적어 두지 않는다').toBeNull();
+    await expect.poll(() => wide(list)).toBe(256); await expect.poll(() => prefs.value?.split_ratio?.[S.split] ?? null, '기본이면 적어 두지 않는다').toBeNull();
   });
 });
 

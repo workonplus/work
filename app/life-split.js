@@ -15,8 +15,8 @@ export const foldPanes = () => fold.matches;
 export const lifeListShown = open => !open || split.matches;
 /** 두 칸 ↔ 한 칸, 폰 틀 ↔ PC 틀이 바뀔 때마다 한 번. */
 export function onPanesChange(run) { split.addEventListener('change', run); fold.addEventListener('change', run); }
-/** 목록 칸 처음 폭: 3분의 1, 좁은 화면에서도 그림 칸 두 줄이 서는 240px은 준다(시안). */
-export const listShare = width => Math.max(1 / 3, 240 / width);
+/** 목록 칸 처음 폭: 3분의 1, 좁은 화면에서도 그림 칸 두 줄과 머리 단추 한 줄이 서는 256px은 준다(240px은 글꼴이 조금만 넓어도 ⋯가 아랫줄로 내려갔다). */
+export const listShare = width => Math.max(1 / 3, 256 / width);
 /** 목록 칸 안에서 고른 줄이 보이지 않으면 가운데로 굴린다. */
 export function revealIn(list, row) {
   if (!row || !list.clientHeight) return;

@@ -541,7 +541,7 @@
   /* 머리 줄 끝 단추의 넓힌 누르는 범위(양옆 4~6px)까지 칸 안에 둔다 — 칸 밖으로 나가면 그만큼 옆으로 밀린다. */
   .lw.has-detail .lw-detail .lw-top{ margin-inline:0; }
   .lw.has-detail .lw-list .lw-head{ padding-right:var(--ds-gap-bar); }
-  .lw.has-detail .lw-tabs{ --ds-seg-pad-x:calc(var(--ds-seg-inset) * 2); } /* [코디|옷|스타일]·[자세히]·⋯가 240px 한 줄에 */
+  .lw.has-detail .lw-tabs{ --ds-seg-pad-x:calc(var(--ds-seg-inset) * 2); } /* [코디|옷|스타일]·[자세히]·⋯가 256px 한 줄에 */
   .lw.has-detail .lw-list::after{ content:""; display:block; height:var(--ds-new-room,0px); }
 }
 @media (min-width:600px){
