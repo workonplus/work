@@ -281,3 +281,22 @@ test('접은 폰 412: 뒤로가기 칸을 쌓는 파일이 늦게 와도, 화면
  expect(await current(page)).toBe('meetings');
  expect(errors).toEqual([]);
 });
+
+// 보고 창은 누르는 순간 뜨고 내용은 서버 답이 오면 채운다. 답이 오기 전에 뒤로가기로 닫았으면, 늦은 답이 닫은 창을 다시 띄우지 않는다.
+test('접은 폰 412: 내용이 오기 전에 뒤로가기로 닫은 보고 창은 늦은 답이 와도 다시 뜨지 않는다',async({page})=>{
+ const {errors}=await bizFixture(page,412,915);
+ let release;const held=new Promise(r=>{release=r});
+ await page.route('**/rest/v1/app_meetings?id=eq.m-b&**',async route=>{await held;await route.fallback()});
+ await bizList(page).locator('[data-mrd-meeting="m-b"]').click();
+ const modal=page.locator('#meetingRoundDetailModal');
+ await expect(modal).toBeVisible();await expect(modal).toHaveAttribute('data-mrd-wait','');
+ await page.evaluate(()=>history.back());
+ await expect(modal).toBeHidden();
+ const late=page.waitForResponse(r=>r.url().includes('/rest/v1/app_meetings?id=eq.m-b&'));
+ release();await late;
+ await expect(modal).not.toHaveAttribute('data-mrd-wait',''); // 늦은 답까지 다 처리한 표시
+ await expect(modal).toBeHidden();
+ expect(await page.evaluate(()=>history.state?.kptuOverlay??null)).toBeNull();
+ expect(await current(page)).toBe('meetings');
+ expect(errors).toEqual([]);
+});

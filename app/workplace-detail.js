@@ -704,7 +704,7 @@ async function wdResume(){const o=takeBasketReturn('team',wdRecordRt);if(!o){wdP
 window.KPTURouter?.on?.('team',()=>{wdLost=false;void wdResume()});
 // NAV-PC뒤로직전: ‹ › over the 담당조직 picked on the PC pane opens that organization again; one no longer in the list leaves the list only.
 function wdShowPicked({org}={}){if(!wdDocked())return true;if(!org)return wdTargetId?wdClose():true;if(wdTargetId===org&&!document.querySelector('#wdModal')?.classList.contains('hidden'))return true;const ids=wdListIds();if(!ids.length){wdPlaced=org;return true}if(!ids.includes(org))return wdTargetId?wdClose():true;if(!wdConfirmDiscard())return false;void wdOpen(org,{asked:true});return true}
-window.KPTURouter?.pick?.on?.('team',wdShowPicked);
+window.KPTURouter?.pick?.on?.('team',wdShowPicked,{inPane:()=>!WD_PC||WD_PC.matches});
 window.KPTUWorkplace={open:wdOpen,ahead:wdAhead,openMemo:wdOpenMemo,closeGone:wdCloseGone,openRecord:wdOpenRecord};
 // NAV-새로고침제자리: on a reload of 담당조직 the screen is shown before this module loads, so its view hook does not run and the list may
 // already be drawn: the organization written in the address is opened here. A list drawn later opens it through kptu:suborganizations-rendered.

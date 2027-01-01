@@ -347,10 +347,15 @@ function mrdPaintWords(m){
   
   document.querySelector('#mrdPickFiles')?.setAttribute('aria-label',w.pickFiles);
 }
-function mrdRenderMeetingInfo(m){
-    const name=mrdMeetingName(m)||word('사업 보고'),legacyTitle=mrdLegacyTitle(m);
-    document.querySelector('#mrdTitle').textContent=name;if(mrdDocked)mrdModalEl()?.setAttribute('aria-label',name);mrdPaintWords(m);
+// 머리 아랫줄. 칸에서는 목록이 이미 보이는 차수를 뺀다 — 칸 ↔ 창으로 옮겨 앉을 때(mrdPaintDocked)도 다시 쓴다.
+function mrdPaintMeta(m){
+    const legacyTitle=mrdLegacyTitle(m);
     document.querySelector('#mrdMeta').textContent=[reportKindLabel(reportKindOf(m)),legacyTitle?(m.round_no?`기존 제목: ${legacyTitle}`:legacyTitle):null,(mrdDocked||!m.round_no)?null:`${m.round_no}차`,formatMeetingWhen(m,{year:'numeric'}),m.location&&String(m.location).trim()?`장소 ${String(m.location).trim()}`:null,m.attendees&&String(m.attendees).trim()?`참석 ${String(m.attendees).trim()}`:null,mrdLinkText(m)].filter(Boolean).join(' · ');
+}
+function mrdRenderMeetingInfo(m){
+    const name=mrdMeetingName(m)||word('사업 보고');
+    document.querySelector('#mrdTitle').textContent=name;if(mrdDocked)mrdModalEl()?.setAttribute('aria-label',name);mrdPaintWords(m);
+    mrdPaintMeta(m);
     if(!mrdLinkRefreshed.has(m.id)){mrdLinkRefreshed.add(m.id);Promise.resolve(window.KPTUTeamData?.refreshReportLinks?.()).then(()=>{if(mrdCurrent?.id===m.id)mrdRenderMeetingInfo(mrdCurrent)},()=>{})}
     {const text=mrdResultText(m),same=()=>mrdCurrent?.id===m.id;document.querySelector('#mrdResultSection').classList.toggle('hidden',!text);paintRecordText(document.querySelector('#mrdResult'),text,{isCurrent:same,doc:liveDoc(m,'transcript_text')})}
     paintAreaView(document.querySelector('#mrdAreaView'),m,{tasks:mrdTasks,onMessage:msg=>notify(msg,{error:true})});
@@ -412,12 +417,14 @@ async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
       document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);m.dataset.mrdWait='';
     }
     if(now)mrdOpen();
+    const shown=!still&&!m.classList.contains('hidden'); // 이미 떠 있는 창을 채우는 중
     if(!(await mrdLoadMeeting(id,epoch,{still,reuse,held}).catch(e=>{
       if(!now||epoch!==mrdRequestEpoch)throw e;
       if(held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
       mrdShowLoading('');delete m.dataset.mrdWait;mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
       throw e})))return;
     if(now){mrdShowLoading('');delete m.dataset.mrdWait}
+    if(shown&&m.classList.contains('hidden'))return; // 받는 사이 뒤로가기로 닫았다: 늦은 답으로 다시 띄우지 않는다
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
@@ -683,6 +690,7 @@ function mrdPaintDocked(){
   else{m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','mrdTitle');m.removeAttribute('aria-label');delete m.dataset.mrdDocked}
   document.querySelector('#mrdTitle')?.classList.toggle('hidden',mrdDocked);
   document.querySelector('#mrdClose')?.classList.toggle('hidden',mrdDocked);
+  if(mrdCurrent)mrdPaintMeta(mrdCurrent);
 }
 // 한 줄 안내(불러오는 중·불러오지 못함). 글이 있으면 보기·고치기 면은 감춘다(다른 사업 보고의 내용이 남아 보이지 않게).
 // PHOTO-폰사진못읽음 전수: 실패 이유(err.message)가 있으면 공용 실패 글 뒤에 붙인다(예전에는 만들어 놓고 버렸다).
