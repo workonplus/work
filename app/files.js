@@ -37,6 +37,7 @@ import {bindMarquee, onGrip} from './marquee-select.js';
 import {appShare} from './app-share.js';
 import {shareFileByApp} from './file-share.js';
 import {mountSplitResize} from './split-resize.js';
+import {decodeFilesSplit, encodeFilesSplit} from './files-split.mjs';
 import {twoPaneFrame} from './two-pane.js';
 import {folderLook} from './folder-prefs.js'; // FOLDER-순서·색 ③-2: 폴더 색·순서 읽기 사본([파일]·사진 폴더가 같이 씀)
 import {colorChoiceHtml, createColorMode} from './folder-look.js';
@@ -2205,14 +2206,24 @@ const cellFit = el => el.matches('.fx-nm')
 const HEAD_COLS = [['name', 'name'], ['path', 'path'], ['modified', 'day'], ['size', 'size'], ['kind', '']];
 const fileHeadHtml = (withPath, p) => `<div class="fx-head${withPath ? ' fx-with-path' : ''}" role="row" aria-label="정렬 머리"><span aria-hidden="true"></span>`
   + HEAD_COLS.filter(([key]) => withPath || key !== 'path').map(([key, grip]) => headCellHtml({key, label: SORT_NAME[key], cur: p ? curSort(p) : null, extra: grip ? gripHtml(grip, SORT_NAME[key]) : ''})).join('') + '</div>';
+// 두 칸 보기의 두 목록 사이 경계(요청 5553번, 표준 Z2) — 업무 자료 두 칸과 같은 부품, 기본은 반반.
+// 서버가 받는 칸 폭 이름은 정해져 있고 이 화면은 'files' 하나라, 나무 몫과 왼쪽 목록 몫을 그 수 하나에 함께 담는다(files-split.mjs).
+const splitNow = () => decodeFilesSplit(viewPrefs.getSplit('files'));
+const saveSplit = part => viewPrefs.setSplit('files', encodeFilesSplit({...splitNow(), ...part}));
+function mountPanes() {
+  const main = $('[data-fx-main]'), col = (i, varName) => ({el: () => root?.querySelector(`[data-fx-pane-i="${i}"]`), varName, minVar: '--ds-split-files-pane-min', minFallback: 200, share: 1});
+  if (main) mountSplitResize({container: main, name: 'files', label: '왼쪽 목록과 오른쪽 목록 폭 조절', columns: [col(0, '--ds-split-files-a'), col(1, '--ds-split-files-b')],
+    active: () => two() && !PHONE.matches, store: {read: () => splitNow().pane, write: pane => saveSplit({pane})}});
+}
 function mountWidths(list) {
   const cols = $('[data-fx-cols]');
   if (cols) {
     mountSplitResize({container: cols, name: 'files', label: '폴더와 목록 칸 폭 조절', columns: [
       {el: () => $('[data-fx-tree]'), varName: '--ds-split-files-tree', minVar: '--ds-split-files-tree-min', minFallback: 160, share: 22},
       {el: () => $('[data-fx-main]'), varName: '--ds-split-files-main', minVar: '--ds-split-files-main-min', minFallback: 440, share: 78},
-    ], query: SPLIT_QUERY, active: () => !PHONE.matches && !(two() && (!WIDE.matches || treeShut()))});
+    ], query: SPLIT_QUERY, active: () => !PHONE.matches && !(two() && (!WIDE.matches || treeShut())), store: {read: () => splitNow().tree, write: tree => saveSplit({tree})}});
   }
+  mountPanes();
   mountColResize({host: list, name: 'files', vars: COL_VARS,
     fit: key => Math.ceil(Math.max(0, ...[...list.querySelectorAll(`.fx-rows:not(.fx-grid) .fx-row ${COL_CELL[key]}`)].map(cellFit))) });
 }

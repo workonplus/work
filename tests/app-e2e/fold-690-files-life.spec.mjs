@@ -2,13 +2,15 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
-import { start as startFiles, openFiles } from './helpers/files-server.mjs';
+import { start as startFiles, openFiles, setFilesView } from './helpers/files-server.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { bootLibrary, libFolder, libDoc } from './helpers/library-folder-server.mjs';
 import { plantsServer, garden, PL, HOME } from './helpers/plants-server.mjs';
 import { note, U, wardrobeServer, closet } from './helpers/wardrobe-server.mjs';
 import { habitViewFixture, farSession, HV_NOW } from './helpers/habit-view-fixture.mjs';
 import { repeatServer } from './helpers/repeat-server.mjs';
+import { openMind } from './helpers/mind-server.mjs';
+import { openOccasions } from './helpers/occasion-server.mjs';
 
 // 이슈 #5553(사용자 12/31 "폴드펼침 왼쪽 오른쪽 스크롤 구분 안됨"·"폴드펼침 기능 고장 전수조사") 묶음 B: 파일·업무 자료·생활·아스날.
 // 펼친 폴드 = CSS 폭 약 690px, 높이 약 770px, 손가락, 하단바와 전환 줄이 있는 폰 틀. 884·1280만 보던 시험이 놓친 폭이다.
@@ -178,4 +180,62 @@ test('습관 690: 식사 카드의 숫자(1,240/1,850)가 잘리지 않는다', 
   const nums = page.locator('.hv-td-v');
   await expect(nums.first()).toBeVisible();
   expect(await nums.evaluateAll(els => els.map(e => e.scrollWidth - e.clientWidth))).toEqual(await nums.evaluateAll(els => els.map(() => 0)));
+});
+
+// 요청 5553번: 읽는 폭(640px)이 펼친 폴드에도 걸려 오른쪽만 넓게 비었다. PC 틀(761px~)은 전처럼 640px.
+for (const [name, open, sel] of [['휴식', openMind, '.mind-page'], ['경조사', openOccasions, '.occ-home']]) test(`${name}: 펼친 폴드(600·690·760)에서 왼쪽·오른쪽 여백이 같고, PC 틀(884)은 그대로 640`, async ({ page }) => {
+  await open(page, { width: 690, height: 770 });
+  const box = page.locator(sel); await expect(box).toBeVisible();
+  for (const width of [690, 600, 760]) {
+    await page.setViewportSize({ width, height: 770 }); await settle(page);
+    const [left, right] = await box.evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)]; });
+    expect(right, `${width} 왼쪽 ${left} · 오른쪽 ${right}`).toBe(left);
+  }
+  await page.setViewportSize({ width: 884, height: 770 }); await settle(page);
+  expect(await box.evaluate(e => Math.round(e.getBoundingClientRect().width))).toBe(640);
+});
+
+const wide = loc => loc.evaluate(e => Math.round(e.getBoundingClientRect().width));
+test('업무 자료 한 칸: 폴더 나무 처음 폭은 690에서 236(600·760에서도 목록이 300 넘게 남음), PC는 그대로 · 끌어 둔 폭은 지킨다', async ({ page }) => {
+  await library(page, 12);
+  const nav = page.locator('#libraryFolderNav'), list = page.locator('#documentList');
+  for (const width of [690, 600, 760]) {
+    await page.setViewportSize({ width, height: 770 }); await settle(page);
+    await expect.poll(() => wide(nav), `${width}`).toBe(236);
+    expect(await wide(list), `${width} 목록`).toBeGreaterThan(300);
+  }
+  await page.setViewportSize({ width: 884, height: 770 });
+  await expect.poll(() => wide(nav), '884는 전처럼 4분의 1').toBeLessThan(200);
+  await page.setViewportSize(FOLD); await expect.poll(() => wide(nav)).toBe(236);
+  const handle = page.locator('#libraryListCard > .split-resize-handle'), h = await handle.boundingBox(), from = { x: h.x + h.width / 2, y: h.y + 60 };
+  await touchDrag(page, from, { x: from.x - 50, y: from.y });
+  await expect.poll(async () => Math.abs(await wide(nav) - 186)).toBeLessThanOrEqual(4);
+  const mine = await wide(nav);
+  await page.setViewportSize({ width: 684, height: 770 }); await settle(page); await page.setViewportSize(FOLD); await settle(page);
+  expect(await wide(nav), '끌어 둔 폭 그대로').toBe(mine);
+});
+
+test('드라이브 두 칸 690: 두 목록 사이를 끌어 폭을 바꾸고, 서버에만 기억하며, 나무 폭은 그대로, 두 번 톡이면 반반', async ({ page }) => {
+  const { errors } = await startFiles(page, 690);
+  const prefs = await installViewPrefsServer(page, { split_ratio: { files: .3 } });
+  await page.reload(); await openFiles(page, 690, { two: true }); await page.setViewportSize(FOLD);
+  const pane = i => page.locator(`#filesRoot [data-fx-pane-i="${i}"]`), handle = page.locator('#filesRoot [data-fx-main] > .split-resize-handle');
+  await setFilesView(page, 'two');
+  await expect(pane(1)).toBeVisible(); await expect(handle).toBeVisible(); await settle(page);
+  const half = await wide(pane(0)); expect(Math.abs(half - await wide(pane(1)))).toBeLessThanOrEqual(1);
+  const at = async () => { const h = await handle.boundingBox(); return { x: h.x + h.width / 2, y: h.y + 200 }; };
+  const from = await at(); await touchDrag(page, from, { x: from.x + 90, y: from.y });
+  await expect.poll(async () => Math.abs(await wide(pane(0)) - half - 90)).toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => window.KPTURouter.current)).toBe('files');
+  // 서버의 수 하나에 나무 몫 30%와 왼쪽 목록 몫이 함께 있다.
+  await expect.poll(() => Math.floor(Math.round((prefs.value?.split_ratio?.files || 0) * 1e6) / 1000)).toBe(300);
+  await expect.poll(() => Math.round(prefs.value.split_ratio.files * 1e6) % 1000).toBeGreaterThan(600);
+  const mine = await wide(pane(0));
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /split/.test(k)))).toEqual([]);
+  await page.reload(); await openFiles(page, 690, { two: true });
+  await expect(pane(1)).toBeVisible(); await expect.poll(async () => Math.abs(await wide(pane(0)) - mine), '다시 열어도 그 폭').toBeLessThanOrEqual(1);
+  const p = await at(); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y);
+  await expect.poll(() => wide(pane(0))).toBe(half);
+  await expect.poll(() => prefs.value.split_ratio.files).toBe(.3);
+  expect(errors).toEqual([]);
 });

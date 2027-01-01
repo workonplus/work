@@ -12,6 +12,8 @@ import { mountHeightResize } from './height-resize.js';
 import { colDevice, colsFor, withCol } from './col-widths-model.mjs';
 import { SPLIT_QUERY } from './screen-width.mjs';
 
+// 펼친 폴드(폰 틀, 600~760px)에서 끌기 전 나무 폭: 4분의 1이면 160px 남짓이라 폴더 이름이 잘렸다(요청 5553번). PC 틀은 그대로 4분의 1.
+const NAV_FOLD = 236, FRAME = globalThis.matchMedia?.('(max-width:760px)');
 export const LIB_SIZE_SCREEN = 'library', NAV_KEY = 'fnav', HEIGHT_KEY = 'h2';
 export const NAV_GAP = 12, NAV_MIN = 160, LIST_MIN = 320, CARD_MIN_H = 240;
 const device = () => colDevice(globalThis.innerWidth || 0);
@@ -34,6 +36,7 @@ export function mountLibraryCardSize(card, { split }) {
       { el: () => navOf(card), varName: '--lu-fnav-w', minVar: '--lu-fnav-min', minFallback: NAV_MIN, share: 1, id: 'libraryFolderNav' },
       { el: () => listOf(card), varName: '--lu-list-w', minVar: '--lu-list-min', minFallback: LIST_MIN, share: 3 },
     ],
+    defaultShare: w => FRAME?.matches ? NAV_FOLD / w : .25,
     layout: {
       width: () => shared(card),
       left: () => card.getBoundingClientRect().left + card.clientLeft,

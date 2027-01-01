@@ -3,7 +3,8 @@
    단추 모양은 공용 6가지(ui-standard.css)를 그대로 쓴다. 채운 단추는 [멈춤](.head-btns)과 적는 칸의 저장(.save-row)뿐, 빨강은 삭제 글자뿐. 색·글자 크기·높이는 토큰만. */
 .mind{ --mind-band:color-mix(in srgb,var(--kptu-ink) 9%,var(--kptu-bg)); --mind-soft:color-mix(in srgb,var(--kptu-ink) 72%,var(--kptu-muted)); --mind-pad:10px; box-sizing:border-box; font-size:var(--ds-text-row); color:var(--kptu-ink); line-height:1.45; }
 .mind *{ box-sizing:border-box; min-width:0; }
-.mind-page{ display:grid; grid-template-columns:minmax(0,1fr); gap:10px; max-width:640px; padding-bottom:var(--ds-bar-touch); }
+.mind-page{ display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding-bottom:var(--ds-bar-touch); }
+@media (min-width:761px){ .mind-page{ max-width:640px; } } /* 읽는 폭은 PC 틀에서만. 펼친 폴드(폰 틀)는 좌우 여백이 같게 화면을 다 쓴다(요청 5553번) */
 .mind-col{ display:flex; flex-direction:column; gap:10px; }
 .mind-sec{ background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-radius-control); overflow:clip; }
 .mind-band{ display:flex; align-items:center; gap:8px; min-height:40px; padding-right:var(--mind-pad); background:var(--mind-band); }

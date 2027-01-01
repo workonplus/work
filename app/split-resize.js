@@ -188,6 +188,7 @@ html.split-resizing,html.split-resizing *{cursor:col-resize!important;user-selec
  *   first column starts, and draws the shares itself; without it the grid variables above are set.
  * @param {{read:() => number|null, write:(ratio:number|null) => void}} [o.store] S69-29: two columns kept somewhere other than
  *   split_ratio.<name> (a px width in col_widths): read gives the left share (null = default), write gets it (null = default).
+ * @param {(width:number) => number} [o.defaultShare] two columns whose default left share depends on the shared width in px (instead of the fixed shares)
  * @param {{at:() => Element|null, label?:string}} [o.fold] S73-123 칸 접기(두 칸만): at = 접기 단추를 넣을 자리(화면 머리 줄 단추 상자, 맨 앞에 넣음),
  *   label = 왼쪽 칸 이름(예 '목록 칸'). 접힘은 서버 view_prefs.split_shut에 화면 이름으로 기억(위 ①~④).
  */
@@ -209,7 +210,7 @@ export function mountSplitResize(o){
     {el:o.pane,varName:o.detailVar||'--ds-split-detail',minVar:'--ds-split-detail-min',minFallback:360,share:2},
   ];
   const n=cols.length;if(n<2)return null;
-  const weight=cols.reduce((t,c)=>t+(c.share||1),0),defaults=cols.map(c=>(c.share||1)/weight);
+  const weight=cols.reduce((t,c)=>t+(c.share||1),0);let defaults=cols.map(c=>(c.share||1)/weight);
   const handles=[];
   for(let i=0;i<n-1;i++){
     const handle=document.createElement('div');
@@ -336,7 +337,14 @@ export function mountSplitResize(o){
       h.style.top=`${top}px`;h.style.height=`${Math.max(0,box.height-top)}px`;
     });
   }
-  function update(){apply();position();cols.forEach(c=>watch(c.el?.()))}
+  // o.defaultShare: 기본 자리가 화면 폭에 따라 다른 두 칸. 끌지 않은(기본 그대로인) 경계만 새 기본을 따르고, 끌어 둔 자리는 그대로다.
+  function followDefault(){
+    if(n!==2||!o.defaultShare)return;
+    const w=width(),d=w>0?Math.min(.95,o.defaultShare(w)):defaults[0];if(d===defaults[0])return;
+    if(Math.abs(shares[0]-defaults[0])<1e-6)shares=[d,1-d];
+    defaults=[d,1-d];
+  }
+  function update(){followDefault();apply();position();cols.forEach(c=>watch(c.el?.()))}
   let disposed=false;
   const schedule=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(!container.isConnected){dispose();return}update()})};
   // Move boundary i so `cum` (share left of it) is reached; the other boundaries keep their place.

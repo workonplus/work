@@ -145,7 +145,8 @@ button.wd-doc-main:hover{background:var(--kptu-surface-subtle)}
 .wd-stage:empty,.wd-top[hidden]{display:none}
 .wd-stage-k{flex:0 0 auto;color:var(--kptu-muted)}
 .wd-stage-note,.wd-stage-now{color:var(--kptu-muted)}.wd-stage-now{color:var(--kptu-ink);font-size:var(--ds-text-row)}
-.wd-stage-select{flex:1 1 6em;min-width:0;height:var(--ds-compact-height);padding:0 6px;font-size:var(--ds-text-button)}
+/* 단계 이름은 잘리지 않는다: 가장 긴 이름만큼 자리를 갖고, 줄이 모자라면 날짜가 아랫줄로 간다(요청 5553번). */
+.wd-stage-select{flex:1 0 auto;width:auto;min-width:0;max-width:100%;height:var(--ds-compact-height);padding:0 6px;font-size:var(--ds-text-button)}
 .wd-stage-date{flex:0 0 auto;width:9.5em;height:var(--ds-compact-height);padding:0 6px;font-size:var(--ds-text-button)}
 /* S52-34 UI-전체정리(담당조직): 날짜 칸(공용 date-field 블록형)이 줄 폭을 다 차지해 [~ 끝 날짜]가 혼자 다음 줄로 밀리던 것 →
    [쟁의 단계 ▾][날짜][~ 끝 날짜]를 한 줄로. 날짜 칸은 글자 폭(9.5em)만, 좁은 폰에서는 줄바꿈으로 자연스럽게 내려간다. */
