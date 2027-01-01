@@ -14,7 +14,7 @@
 #readingView .rd-dot{width:6px;height:6px;border-radius:50%;background:transparent}
 #readingView .rd-row.is-unread .rd-dot{background:var(--kptu-primary-ink)}
 #readingView .rd-row:not(.is-unread) .rd-nm{color:var(--kptu-muted)}
-#readingView .rd-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#readingView .rd-nm{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #readingView .rd-meta{flex:none;color:var(--kptu-muted);font-size:var(--ds-text-meta);white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis}
 #readingView .rd-more{flex:none;color:var(--kptu-muted)}
 #readingView .rd-sub{grid-column:2/-1;display:flex;gap:6px;min-width:0;font-size:var(--ds-text-meta)}
@@ -49,6 +49,17 @@
 @media(min-width:600px) and (max-width:760px){#readingView.rd-reading .rd-detail{padding-inline:10px}} /* 펼친 폴드: 네모 옆 여백을 줄여 글 폭을 지킨다 */
 @media(min-width:600px) and (max-width:760px){#readingView.rd-reading [data-rd-list]{overflow-x:hidden}} /* 요청 5553번: 줄 ⋯의 넓은 누르는 자리(그림 밖 6px)만큼 목록 칸이 옆으로 밀려 왼쪽 글자가 잘리던 것 */
 @media(max-width:760px){#readingView .rd-row{padding:7px 0}#readingView .rd-meta{max-width:9em}}
+/* 펼친 폴드 저장한 글(2027-01-01 사용자 결정, docs/design/approved/fold-690-saved-list.md): 두 칸의 왼쪽 목록이 좁으면 제목 두 줄(공용 .kptu-clamp),
+   출처·날짜는 그 아래 줄, ⋯는 오른쪽에서 두 줄 가운데. 한 칸 목록과 넓은 왼쪽 칸(PC 1280 기본)은 한 줄 그대로 — 화면 폭이 아니라 칸 폭으로 가른다. */
+@media(min-width:600px){
+  #readingView.rd-reading .rd-rows{container:rd-rows / inline-size}
+  @container rd-rows (max-width:300px){
+    #readingView .rd-row{grid-template-columns:8px minmax(0,1fr) auto;padding:5px 0}
+    #readingView .rd-nm{display:-webkit-box;white-space:normal;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+    #readingView .rd-meta{grid-column:2;grid-row:2;min-width:0;max-width:none;line-height:1.35}
+    #readingView .rd-more{grid-column:3;grid-row:1 / span 2}
+  }
+}
 /* S68-24 News에서 보관한 글 줄(꼬리표 'News', 점 없음 — 안 읽음 셈에 들지 않음). 출처 꼬리표는 사업영역 꼬리표보다 옅게. */
 /* S69-BM: PC 크롬 저장 버튼 줄(넓은 화면·마우스에서만 그려짐) — 한 줄 작은 글자. */
 #readingView .rd-bm{display:flex;align-items:center;gap:6px;white-space:nowrap}
