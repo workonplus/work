@@ -5071,7 +5071,7 @@ async function runRecordOneLine(ctx: Ctx, input: RecordOneLineInput, deps: Radar
 
 // ---- 쓰임 note_title: 노트 AI 요약 제목(NOTE-탐색기 ③, note-title.ts) ------------------------------------------------------
 // 노트를 처음 저장한 뒤 한 번. AI를 부르지 않는 경우(skipped)는 사용량에 잡지 않는다. 부르면 월 AI 상한·하루 횟수 안에서만, 사용량 줄(app_ai_daily_usage)에 더한다.
-// 저장은 그 노트 행의 metadata.ai_title(+ai_title_at)만, 읽은 뒤 바뀌지 않았을 때만(updated_at 같음·ai_title 없음). 제목 칸은 건드리지 않는다.
+// 저장은 그 노트 행의 metadata.ai_title(+ai_title_at)만, 글이 그대로일 때만(updated_at 같음·ai_title 없음). 고정·즐겨찾기 등 다른 metadata 칸은 쓰는 순간의 값 그대로, 제목 칸은 건드리지 않는다.
 async function runNoteTitle(ctx: Ctx, input: NoteTitleInput, deps: RadarDeps): Promise<Response> {
   const started = deps.now();
   const ws = encodeURIComponent(ctx.workspaceId);
@@ -5125,19 +5125,29 @@ async function runNoteTitle(ctx: Ctx, input: NoteTitleInput, deps: RadarDeps): P
   }
   const title = parseNoteTitle(outputText(result.raw, 16 * 1024) ?? "");
   if (!title) return skip("no_title");
-  // 읽은 뒤 바뀌었으면(그 사이 고침·다른 기기 저장) 쓰지 않는다: updated_at이 같고 ai_title이 아직 없을 때만.
-  // rest()는 쓰기 응답을 읽지 않으므로, 쓴 뒤 그 행을 다시 읽어 이번에 적은 시각(ai_title_at)이 들어갔는지로 확인한다.
+  // AI 답을 기다리는 몇 초 사이에 고정·즐겨찾기·폴더(metadata만 바뀌고 updated_at은 그대로)가 바뀔 수 있다. metadata는 통째로 쓰는 칸이라
+  // 쓰기 직전에 다시 읽어 지금 값에 제목만 얹고, 그 값 그대로일 때만(metadata 전체가 같음) 쓴다. 그사이 또 바뀌었으면 다시 읽는다(세 번까지).
+  // 글이 고쳐졌으면(updated_at)·제목이 이미 생겼으면 쓰지 않는다. rest()는 쓰기 응답을 읽지 않으므로 이번에 적은 시각(ai_title_at)이 들어갔는지 다시 읽어 확인한다.
   const stamp = new Date(deps.now()).toISOString();
-  try {
-    await rest(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&updated_at=eq.${encodeURIComponent(updatedAt)}&metadata->>ai_title=is.null`, {
-      method: "PATCH", prefer: "return=minimal", body: { metadata: { ...meta, ai_title: title, ai_title_at: stamp } },
-    });
-  } catch {
-    throw new Fail(503, "note_title_unavailable");
+  const readMeta = () => readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&select=id,updated_at,metadata,archived_at&limit=2`);
+  const metaOf = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  let fresh = await readMeta(), saved = false;
+  for (let tries = 0; tries < 3 && !saved; tries++) {
+    const now = metaOf(fresh?.metadata);
+    if (!fresh || fresh.updated_at !== updatedAt || fresh.archived_at != null || (typeof now.ai_title === "string" && now.ai_title.trim())) return skip("changed");
+    const same = fresh.metadata == null ? "metadata=is.null" : `metadata=eq.${encodeURIComponent(JSON.stringify(fresh.metadata))}`;
+    try {
+      await rest(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&updated_at=eq.${encodeURIComponent(updatedAt)}&metadata->>ai_title=is.null&${same}`, {
+        method: "PATCH", prefer: "return=minimal", body: { metadata: { ...now, ai_title: title, ai_title_at: stamp } },
+      });
+    } catch {
+      throw new Fail(503, "note_title_unavailable");
+    }
+    fresh = await readMeta();
+    const after = metaOf(fresh?.metadata);
+    saved = after.ai_title_at === stamp && after.ai_title === title;
   }
-  const after = await readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&select=id,metadata&limit=2`);
-  const afterMeta = after?.metadata && typeof after.metadata === "object" && !Array.isArray(after.metadata) ? after.metadata as Record<string, unknown> : {};
-  if (afterMeta.ai_title_at !== stamp || afterMeta.ai_title !== title) return skip("changed");
+  if (!saved) return skip("changed");
   const sentChars = chars(material);
   deps.log("note_title_done", { size: sentChars });
   return json({ ok: true, kind: "note_title", id: input.id, title });

@@ -2,6 +2,7 @@
 // - 표(줄이 많은 표·줄 높이를 정한 표·칸 안 댓글·폭을 넘는 표)가 마지막 줄·칸까지, 목록 모양(글머리표 넷·번호 다섯·자동·할 일 네모)이 그대로.
 // - 줄글 노트의 맨 아래 댓글에는 고른 글이 짧게 붙고, 나가는 글에 없는 고른 글은 붙지 않는다.
 // - 음영 칸 13가지 × 형광펜 8색 위의 글자와 그 칸의 댓글이 밝은·어두운 화면에서 4.5:1 이상(앱 노트·받은 화면·파일이 같은 ed-doc.css 규칙).
+// - 본문 속 하위 노트 줄과 넣은 기록(세 모양·겹친 것·지워진 것)이 읽기 화면에 보이는 만큼 나온다.
 // 값은 모두 합성.
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -21,19 +22,21 @@ const list = (type, marker, ...items) => ({ type, ...(marker ? { attrs: { marker
 const BULLETS = ['disc', 'dash', 'circle', 'square'], ORDERS = ['decimal', 'paren', 'parens', 'circled', 'hangul'];
 const docOf = (...content) => ({ v: 'ed1', doc: { type: 'doc', content } });
 
-async function start(page, { doc = null, text = '', memos = [] }) {
+async function start(page, { doc = null, text = '', memos = [], notes = [], embeds = null, own = {} }) {
   await page.setViewportSize({ width: 1280, height: 900 });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await openHome(page);
-  const note = { id: N1, workspace_id: 'w', kind: 'note', title: '가상 노트', raw_text: text || '가상 글', ...(doc ? { doc } : {}), occurred_at: at, created_at: at, updated_at: at, archived_at: null, deleted_at: null, ai_export_allowed: true, attachments: [], metadata: {} };
+  const note = { id: N1, workspace_id: 'w', kind: 'note', title: '가상 노트', raw_text: text || '가상 글', ...(doc ? { doc } : {}), occurred_at: at, created_at: at, updated_at: at, archived_at: null, deleted_at: null, ai_export_allowed: true, attachments: [], metadata: {}, parent_note_id: null, ...own };
+  const others = notes.map(n => ({ ...note, title: '', raw_text: '가상 글', doc: null, ...n }));
+  if (embeds) await page.route(SB + '/rest/v1/rpc/app_embed_read', r => embeds(r, r.request().postDataJSON().p_refs));
   const get = (path, rows) => page.route(u => u.origin === SB && u.pathname === '/rest/v1/' + path, r => r.request().method() === 'GET' ? r.fulfill({ json: rows }) : r.fulfill({ status: 500, json: {} }));
-  await get('app_notes', [note]); await get('app_note_folders', []); await get('app_news_highlights', []);
+  await get('app_notes', [note, ...others]); await get('app_note_folders', []); await get('app_news_highlights', []);
   await page.route(SB + '/rest/v1/app_record_links?**', r => new URL(r.request().url()).searchParams.has('note_id') ? r.fulfill({ json: [] }) : r.fallback());
   await routeMemos(page, { memos: memos.map(([body, quote], i) => ({ id: `73000000-0000-4000-8000-00000000000${i}`, workspace_id: 'w', target_type: 'note', target_id: N1, target_title: '가상 노트', body, quote, kind: null, created_at: `2026-10-2${i}T01:00:00Z`, updated_at: at })) });
   await page.evaluate(() => window.KPTURouter.go('basket', { source: 'delegated' }));
   await chooseBasketKind(page, 'note');
   await page.locator('[data-note-view="list"]').click();
-  await expect(page.locator('#noteRows [data-note-row]')).toHaveCount(1);
+  await expect(page.locator(`#noteRows [data-note-row="${N1}"]`)).toHaveCount(1);
   return errors;
 }
 async function send(page, kind, comments = false) {
@@ -143,4 +146,54 @@ for (const scheme of ['light', 'dark']) test(`음영 13가지 × 형광펜 8색 
   }, { shades: CELL_SHADES });
   expect(low.n).toBe(13 * (3 + 8 * 8 + 2));
   expect(low.out).toEqual([]);
+});
+
+const K1 = '71000000-0000-4000-8000-000000000011', K2 = '71000000-0000-4000-8000-000000000012', K3 = '71000000-0000-4000-8000-000000000013';
+const M1 = '72000000-0000-4000-8000-000000000001', G1 = '72000000-0000-4000-8000-000000000002', O1 = '72000000-0000-4000-8000-000000000003';
+const embed = (kind, id, look) => ({ type: 'record_embed', attrs: { kind, id, ...(look ? { look } : {}) } });
+const LONG_HEAD = Array.from({ length: 12 }, (_, i) => `가상 조직 기록 ${i + 1}째 줄`).join('\n');
+const answer = { [M1]: { state: 'live', title: '가상 회의', at, rev: at, head: '회의 앞 글', more: false, doc: docOf(para('회의 전체 글'), embed('note', K3, 'full')) }, [O1]: { state: 'live', title: '가상 조직 기록', at, rev: at, head: LONG_HEAD, more: true } };
+const embedDoc = () => docOf(para('앞 문단'), { type: 'subnote', attrs: { id: K1 } }, embed('meeting', M1, 'full'), embed('org_record', O1), embed('note', K3, 'line'), embed('reading', G1), para('끝 문단'));
+const kids = [{ id: K1, title: '가상 하위 하나', parent_note_id: N1 }, { id: K2, title: '가상 하위 둘', parent_note_id: N1, created_at: '2026-10-06T01:00:00Z' }, { id: K3, title: '가상 다른 노트', raw_text: '다른 노트 속 글' }];
+
+test('HTML·PDF: 하위 노트 줄과 넣은 기록이 읽기 화면에 보이는 만큼 나오고, 누를 단추는 없다', async ({ page }) => {
+  const errors = await start(page, { doc: embedDoc(), notes: kids, memos: [['가상 댓글', '앞 문단']],
+    embeds: async (r, refs) => { await r.fulfill({ json: { rows: refs.map(x => ({ type: x.type, ref: x.ref, ...(answer[x.ref] || { state: 'gone' }) })) } }); } });
+  const v = await openFile(page, await send(page, 'html', true)), file = v.locator('[data-nb-export]');
+  await expect(file.locator('.ed-subnote')).toHaveText(['가상 하위 하나', '가상 하위 둘']);
+  await expect(file.locator('.ed-doc').first().locator(':scope > .ed-embed')).toHaveCount(4);
+  const at4 = n => file.locator('.ed-doc').first().locator(':scope > .ed-embed').nth(n);
+  await expect(at4(0)).toContainText('가상 회의'); await expect(at4(0)).toContainText('회의 전체 글');
+  await expect(at4(0).locator('.ed-embed')).toContainText('가상 다른 노트'); await expect(at4(0)).not.toContainText('다른 노트 속 글'); // 넣은 글 속 넣은 기록은 한 줄
+  await expect(at4(1)).toContainText('가상 조직 기록 1째 줄');
+  const head = await at4(1).locator('.ed-embed-headtext').evaluate(el => ({ h: el.clientHeight, all: el.scrollHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
+  expect(Math.round(head.h / head.line), '앞 몇 줄 = 화면처럼 세 줄').toBe(3); expect(head.all).toBeGreaterThan(head.h);
+  await expect(at4(2)).toContainText('가상 다른 노트'); await expect(at4(3)).toContainText('지워진');
+  await expect(file.locator('.sm-memo')).toHaveText('가상 댓글');
+  await expect(file.locator('button')).toHaveCount(0);
+  const order = await file.evaluate(el => { const t = el.innerText; return ['앞 문단', '가상 하위 하나', '회의 전체 글', '끝 문단', '가상 하위 둘'].map(x => t.indexOf(x)); });
+  expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), order.join()).toBe(true);
+  const tall = await file.evaluate(el => el.getBoundingClientRect().height);
+  const box = /\/MediaBox \[0 0 [\d.]+ ([\d.]+)\]/.exec((await send(page, 'pdf', true)).toString('latin1'));
+  expect(Math.abs(Number(box[1]) / 0.75 - tall), 'PDF도 같은 높이').toBeLessThan(4);
+  expect(errors).toEqual([]);
+});
+
+test('HTML: 줄글 노트와 빈 노트도 하위 노트 줄이 글 아래에 나온다', async ({ page }) => {
+  await start(page, { text: '줄글 첫 줄\n둘째 줄', notes: kids });
+  const v = await openFile(page, await send(page, 'html')), file = v.locator('[data-nb-export]');
+  await expect(file.locator('.ed-subnote')).toHaveText(['가상 하위 하나', '가상 하위 둘']);
+  expect(await file.evaluate(el => el.innerText.indexOf('둘째 줄') < el.innerText.indexOf('가상 하위 하나'))).toBe(true);
+});
+test('HTML: 글 없이 하위 노트만 있는 노트', async ({ page }) => {
+  await start(page, { own: { raw_text: '' }, notes: kids });
+  const v = await openFile(page, await send(page, 'html'));
+  await expect(v.locator('[data-nb-export] .ed-subnote')).toHaveText(['가상 하위 하나', '가상 하위 둘']);
+});
+
+test('넣은 기록을 못 읽으면 파일에도 못 불러왔다고 적힌다(조용히 빠지지 않는다)', async ({ page }) => {
+  await start(page, { doc: docOf(para('앞 문단'), embed('meeting', M1, 'full')), embeds: r => r.fulfill({ status: 500, json: {} }) });
+  const v = await openFile(page, await send(page, 'html'));
+  await expect(v.locator('[data-nb-export] .ed-embed')).toContainText('불러오지 못했어요');
+  await expect(v.locator('[data-nb-export] button')).toHaveCount(0);
 });

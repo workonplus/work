@@ -122,15 +122,15 @@ function adopt(slot, ctx, depth) {
 }
 
 // ctx: {selfId(), notes(), hidden(note), hasBody(note), titleOf(note), open(kind, id, trigger), menu(slot, button)?, restored(kind, id)?}
-// 화면 가까이 온 칸만 읽는다(한 번에 모아 요청 하나).
-export function fillEmbeds(root, ctx, {depth = 0} = {}) {
+// 화면 가까이 온 칸만 읽는다(한 번에 모아 요청 하나). all: 화면에 보이지 않는 칸도 바로 모두(보내기 파일 — 화면 밖에서 그린다).
+export function fillEmbeds(root, ctx, {depth = 0, all = false} = {}) {
   if (!root || !ctx) return 0;
   const slots = [...root.querySelectorAll('.ed-embed[data-embed-kind]')].filter(el => !states.has(el) || states.get(el).depth === depth);
   if (!slots.length) return 0;
   bind(root);
   const ask = slots.filter(slot => adopt(slot, ctx, depth));
   if (!ask.length) return slots.length; // 넣은 것이 노트뿐이면 요청 없이 한 번에
-  if (depth || typeof IntersectionObserver !== 'function') { void load(ask); return slots.length; }
+  if (depth || all || typeof IntersectionObserver !== 'function') { void load(ask); return slots.length; }
   let batch = [], queued = false;
   const io = new IntersectionObserver(entries => {
     for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); batch.push(en.target); }
