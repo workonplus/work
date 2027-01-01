@@ -164,7 +164,7 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
   const seg = RECORD_SIDES.map(s => `<button type="button" class="ds-seg-btn" data-ptr-side="${s}" aria-pressed="false">${esc(sideName(s))}</button>`).join('');
   const html = `<div class="bottom-sheet-head ptr-head"><b>${esc(headText(items.length, over))}</b><button type="button" class="icon-btn" data-ptr-close aria-label="닫기">✕</button></div>`
     + `<div class="ptr-sides"><span class="ds-seg" role="group" aria-label="넣을 곳">${seg}</span></div><div class="ptr-body" data-ptr-body></div>`;
-  const sheet = openBottomSheet({id: 'photoRecordSheet', className: 'ptr-sheet', label: '업무 기록에 넣기', html, trigger, host: document.querySelector('#appView') || document.body, onClick: click});
+  const sheet = openBottomSheet({id: 'photoRecordSheet', className: 'ptr-sheet', label: '업무 기록에 넣기', html, trigger, dirty: () => !!q('[data-ptr-text]')?.value.trim(), host: document.querySelector('#appView') || document.body, onClick: click});
   const q = s => sheet.panel.querySelector(s), body = q('[data-ptr-body]'), live = () => sheet.panel.isConnected && scope === ownerScope(rt);
   const go = job => { void sheet.close({focus: false}).then(() => (job === 'new-report' ? newReport(ctx) : put(job, ctx))); };
   const rowsNow = () => (P.q ? P.found : nearFirst(P.near?.[P.side], photoTaken(items))) || [];
@@ -218,7 +218,7 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
     }, FIND_WAIT_MS);
   }
   function click(b) {
-    if (b.matches('[data-ptr-close]')) void sheet.close();
+    if (b.matches('[data-ptr-close]')) void sheet.leave();
     else if (b.matches('[data-ptr-retry]')) void load();
     else if (b.dataset.ptrSide) { if (b.dataset.ptrSide === P.side) return; P.side = lastSide = b.dataset.ptrSide; P.q = ''; P.found = null; P.finding++; const f = q('[data-ptr-find]'); if (f) f.value = ''; paint(); }
     else if (b.matches('[data-ptr-new]')) { if (P.side === 'meeting') go('new-report'); else if (P.orgs) { P.step = 'orgs'; paint(); } }

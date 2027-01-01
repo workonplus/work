@@ -156,6 +156,18 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 });
 
+for (const late of [false, true]) test(`새 옷 칸(412): 잘라낸 그림이 저절로 들어온 것${late ? '(늦게 와도)' : ''}은 쓴 것이 아니라 묻지 않고 닫히고, 이름을 고쳤으면 묻는다`, async ({ page }) => {
+  await open(page, 412, 860); await upload(page); await expect(says(page)).toHaveText('선택할 옷 2 · 하의·신발');
+  const form = sheet(page).locator('.lc-new'), img = form.locator('img'), name = form.locator('[data-lc-name]'), ask = page.locator('.kptu-ask-text'), add = () => sheet(page).locator('[data-lc-add="shoes"]').click();
+  // 늦게: 그림 자르기를 붙잡아 두었다가 칸이 열린 뒤 놓는다.
+  if (late) { await page.goBack(); await expect(sheet(page)).toHaveCount(0); await reload(page); await page.evaluate(() => { const real = HTMLCanvasElement.prototype.toBlob; window.__held = []; HTMLCanvasElement.prototype.toBlob = function (...a) { window.__held.push(() => real.apply(this, a)); }; }); await day(page).click(); }
+  const release = () => page.evaluate(() => { for (const go of window.__held.splice(0)) go(); });
+  await add(); await expect(name).toHaveValue('흰색 운동화');
+  if (late) { await expect.poll(() => page.evaluate(() => window.__held.length)).toBeGreaterThan(0); await expect(img).toHaveCount(0); await release(); }
+  await expect(img).toBeVisible(); await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(ask).toHaveCount(0);
+  await day(page).click(); await add(); await expect(img).toBeVisible(); await name.fill('가상 새 신발'); await page.goBack();
+  await expect(ask).toBeVisible(); await page.getByRole('button', { name: '머물기', exact: true }).click(); await expect(name).toHaveValue('가상 새 신발');
+});
 test('다른 곳(찾기)에서 기록을 열면 그날 창, 저장 도중 끊긴 입은 날은 다음에 열 때 맞춰진다', async ({ page }) => {
   const rec = note(U(301), '10월 5일 입은 옷', U(4), { attachments: [{ drive_file_id: 'f9', file_name: 'a.png', mime_type: 'image/png', size: 70 }], metadata: { folder_id: U(4), wardrobe: { shot: true, worn: [YESTERDAY], outfit: [line(KNIT, 'knit')] } } });
   const { s, errors } = await open(page, 1280, 900, { notes: [...NOTES(), rec] }); await expect.poll(() => wear(s, KNIT).worn_by).toEqual({ [YESTERDAY]: [U(301)] }); await page.evaluate(() => window.KPTURouter.go('habits', { source: 'delegated' }));
