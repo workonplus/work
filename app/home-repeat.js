@@ -86,9 +86,10 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // HABITCARD(요청 4314): 카드 → 세부 화면도 뒤로가기의 한 겹이다(표준 P2). 열면 같은 주소로 기록 한 칸을 쌓고, 뒤로가기 = 세부만 닫고 카드 목록으로.
   // 판 자신의 뒤로가기 칸(bottom-sheet.js)은 그대로 아래에 남는다. 판을 세부에서 닫으면 판이 자기 칸만 걷고 이 칸이 남으므로, 닫힌 뒤 한 칸 더 걷는다(sheetOrphan).
   const DETAIL_KEY = 'kptuRepeatDetail', SHEET_KEY = 'kptuBottomSheet';
-  let detailTok = '', detailSeq = 0;
+  let detailTok = '', detailSeq = 0, detailView = '', editAsking = false;
+  const viewHere = () => new URLSearchParams(location.search).get('view') || '';
   // take: 다른 화면의 줄에서 온 첫 상세는 화면이 옮겨 온 그 칸을 쓴다(뒤로가기 한 번 = 누른 자리).
-  const armDetail = (take = false) => { if (detailTok) return; detailTok = `rd-${++detailSeq}`; try { history[take ? 'replaceState' : 'pushState']({...history.state, [DETAIL_KEY]: detailTok}, '', location.href); } catch { detailTok = ''; } };
+  const armDetail = (take = false) => { if (detailTok) return; detailTok = `rd-${++detailSeq}`; detailView = viewHere(); try { history[take ? 'replaceState' : 'pushState']({...history.state, [DETAIL_KEY]: detailTok}, '', location.href); } catch { detailTok = ''; } };
   function dropDetail({user = false} = {}) {
     if (!detailTok) return;
     const t = detailTok; detailTok = '';
@@ -99,6 +100,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }
   window.addEventListener('popstate', event => {
     if (!detailTok || event.state?.[DETAIL_KEY] === detailTok) return;
+    if (sheet?.detail && editDirty()) { // 설정에서 쓰던 것이 있으면 세부의 기록 칸을 되살리고 묻는다
+      if (viewHere() !== detailView) return; // 다른 화면으로 가는 뒤로가기: 생활 › 습관은 쓰던 것을 그대로 두어 돌아오면 이어 쓴다
+      history.pushState({...event.state, [DETAIL_KEY]: detailTok}, '', location.href);
+      queueMicrotask(() => void askEdit(() => closeDetail())); return;
+    }
     detailTok = '';
     if (sheet?.detail) { sheet.detail = null; sheet.pick = null; paintSheet(); }
   });
@@ -634,7 +640,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (b.closest('[data-repeat-field]') && fieldClick(b)) return;
     if (b.matches('[data-repeat-chip]')) {
       const id = b.dataset.repeatChip, shape = S.tracks.find(x => x.id === id)?.shape;
-      if (shape === 'drink') { if (sheet?.detail === id) sheet.close(); else afterDay(() => openSheet({trigger: chipNow(id), detail: id})); } // 음주 칩 = 음주 달력(요청 4848번). 적는 것은 달력 칸에서
+      if (shape === 'drink') { if (sheet?.detail === id) void (sheet.leave || sheet.close)(); else afterDay(() => openSheet({trigger: chipNow(id), detail: id})); } // 음주 칩 = 음주 달력(요청 4848번). 적는 것은 달력 칸에서
       else void toggle(id, S.day);
       return;
     }
@@ -702,7 +708,17 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), monthRead: monthRead(t, month), monthNote: monthRead(t, month) ? '' : older?.fail ? failHtml({retry: 'data-repeat-month-retry', text: '불러오지 못했어요.'}) : waitInlineHtml(), picked, pickHtml: pickHtml(t), noteList: notes && t.shape === 'sets' ? notes.listHtml(dataOf(t), month, today(), t.id, sheet?.noteMore || 0) : '', note: steps.noteHtml(t) + runs.noteHtml(t)});
   }
   const newDraft = () => ({name: '', preset: '', shape: 'check', cadence: 'daily', perWeek: 3, weekdays: [], fields: {}});
-  const newDirty = () => sheet?.form?.mode === 'new' && !!sheet.form.draft && JSON.stringify(sheet.form.draft) !== JSON.stringify(newDraft());
+  // 만들기·설정([수정])에서 쓰던 것이 있나 — 닫는 길이 모두 이것을 보고 먼저 묻는다(요청 5553번).
+  const editKey = d => JSON.stringify(Object.entries(d).map(([k, v]) => [k, String(v ?? '')]));
+  const editDirty = () => sheet?.form?.mode === 'edit' && editKey(sheet.form.draft) !== sheet.form.start;
+  async function askEdit(done) {
+    if (editAsking || !sheet) return;
+    const at = sheet, form = at.form;
+    editAsking = true; let yes = false;
+    try { yes = await askDrop(at.panel.querySelector('[data-hv-ed-cancel]')); } finally { editAsking = false; }
+    if (yes && sheet === at && at.form === form) done();
+  }
+  const formDirty = () => editDirty() || (sheet?.form?.mode === 'new' && !!sheet.form.draft && JSON.stringify(sheet.form.draft) !== JSON.stringify(newDraft()));
   function formHtml(form) {
     const t = form.mode === 'edit' ? S.tracks.find(x => x.id === form.id) : null;
     const d = form.draft ||= t ? {name: t.name, shape: t.shape, cadence: t.cadence, perWeek: t.per_week || 3, weekdays: t.weekdays || [], fields: {...(t.fields || {})}}
@@ -812,27 +828,28 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }
   // detail = 카드 목록을 거치지 않고 그 습관의 달력부터 연다(뒤로가기 한 번 = 닫기, ‹ 습관 = 카드 목록).
   function openSheet({trigger = null, form = null, focus = '', detail = null, month = monthOf(isDay(S.day) ? S.day : today())} = {}) {
+    if (sheet?.leave && formDirty()) { void sheet.leave(); return; }
     if (sheet) { sheet.form = form; if (detail) { sheet.detail = detail; sheet.pick = null; } paintSheet(); return; }
     const html = '<div data-repeat-sheet-body></div>', label = '습관';
     if (!sheetWide()) {
-      const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, dirty: newDirty, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
+      const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, dirty: formDirty, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
       sheet = {panel: s.panel, close: () => s.close(), month, form, detail};
     } else {
       const panel = document.createElement('dialog');
       panel.id = 'repeatPanel'; panel.className = 'hrp-panel'; panel.setAttribute('aria-label', label); panel.setAttribute('role', 'dialog'); panel.innerHTML = html; // role: 창 안에서 여는 공용 줄 메뉴(휴지통 우클릭 C15)가 이 창 안에 붙게(row-menu.js)
       sheetHost().append(panel); panel.show();
-      const outside = e => { if (newDirty() && e.target.closest?.('.app-nav,.kptu-ask')) return; if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) void leave(); };
+      const outside = e => { if (formDirty() && e.target.closest?.('.app-nav,.kptu-ask')) return; if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) void leave(); };
       const close = () => { flushInputs(panel); document.removeEventListener('pointerdown', outside, true); removeEventListener('kptu:before-view-change', going); removeEventListener('kptu:view-changed', gone); clearAnchored(panel); panel.remove(); sheet = null; dropDetail({user: true}); if (trigger?.isConnected) trigger.focus({preventScroll: true}); };
       panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void leave(); } });
       // 다른 화면으로 가면(왼쪽 메뉴·뒤로가기) 라우터의 떠나기 물음이 먼저 묻고, 떠나면 창도 닫는다.
       let asking = false, held = false;
-      const going = ({detail: d}) => { held = !!d.hold; if (!held && d.view !== window.KPTURouter?.current && newDirty()) d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?'); };
+      const going = ({detail: d}) => { held = !!d.hold; if (!held && d.view !== window.KPTURouter?.current && formDirty()) d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?'); };
       const gone = () => { if (!held && window.KPTURouter?.current !== 'home') close(); };
       addEventListener('kptu:before-view-change', going); addEventListener('kptu:view-changed', gone);
-      const leave = async () => { if (asking) return; if (newDirty()) { asking = true; const yes = await askDrop(panel.querySelector('[data-repeat-form-cancel]')); asking = false; if (!yes) return; } if (panel.isConnected) close(); };
+      const leave = async () => { if (asking) return; if (formDirty()) { asking = true; const yes = await askDrop(panel.querySelector('[data-repeat-form-cancel],[data-hv-ed-cancel]')); asking = false; if (!yes) return; } if (panel.isConnected) close(); };
       panel.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && panel.contains(b)) onSheetClick(b); });
       document.addEventListener('pointerdown', outside, true);
-      sheet = {panel, close, month, form, detail};
+      sheet = {panel, close, leave, month, form, detail};
       if (trigger) placeAnchored(panel, trigger, {maxWidth: 720, maxHeight: window.innerHeight}); // 확정 시안 PC 창 폭(카드 두 줄)
     }
     wireSheet(focus);
@@ -910,6 +927,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (b.matches('[data-repeat-month]')) { sheet.month = shiftMonth(sheet.month, +b.dataset.repeatMonth); if (older?.fail) older = null; paintSheet(); return; }
     if (b.matches('[data-repeat-month-retry]')) { older = null; paintSheet(); return; }
     if (b.matches('[data-repeat-edit]')) { void openEdit(b.dataset.repeatEdit); return; }
+    if (b.matches('.hv-detail-head [data-hv-ed-cancel]') && editDirty()) { void askEdit(() => { sheet.form = null; paintSheet(); }); return; } // ‹ = 닫기 단추(묻기), [취소] = 그만두기
     if (b.matches('[data-hv-ed-cancel]')) { const id = sheet.form?.id; sheet.form = null; paintSheet(); sheet.panel.querySelector(`[data-repeat-edit="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true}); return; }
     if (b.matches('[data-hv-ed-save]')) { void saveEdit(); return; }
     if (b.matches('[data-hv-step]') && sheet.form?.draft) { const e = sheet.form.draft; e.per = Math.min(7, Math.max(1, (+e.per || 1) + +b.dataset.hvStep)); paintSheet(); sheet.panel.querySelector(`[data-hv-step="${b.dataset.hvStep}"]`)?.focus({preventScroll: true}); return; }
@@ -938,7 +956,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   async function openEdit(id) {
     const at = sheet; let view; try { view = await loadEdit(); } catch { notify('설정을 열지 못했어요. 다시 눌러 주세요.', {error: true}); return; }
     const t = S.tracks.find(x => x.id === id); if (!t || !at || sheet !== at || sheet.detail !== id) return; // 기다리는 사이 닫거나 옮겼다
-    sheet.form = {mode: 'edit', id, view, draft: view.editDraft(t)}; sheet.pick = null; paintSheet(); sheet.panel.querySelector('[data-hv-ed-cancel]')?.focus({preventScroll: true});
+    sheet.form = {mode: 'edit', id, view, draft: view.editDraft(t)}; sheet.form.start = editKey(sheet.form.draft); sheet.pick = null; paintSheet(); sheet.panel.querySelector('[data-hv-ed-cancel]')?.focus({preventScroll: true});
   }
   // 만들기·설정 [저장]·[휴지통으로] = repeat-form-save.js
   const loadSave = () => import('./repeat-form-save.js');

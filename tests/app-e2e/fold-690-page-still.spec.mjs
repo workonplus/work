@@ -9,6 +9,7 @@ import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {bootLibrary, libFolder, libDoc} from './helpers/library-folder-server.mjs';
 import {start as startFiles, openFiles} from './helpers/files-server.mjs';
 import {fingerScroll} from './helpers/finger-scroll.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 
 // 요청 5553번 A-9·A-13: 펼친 폴드(690, 폰 틀·하단바·손가락)에서 두 칸이 모두 붙은 화면은 화면 자체가 굴러가지 않는다.
 // 전에는 아래 여백이 남아 화면이 74~138px 더 굴러가며 두 칸이 같이 올라갔다. 칸 끝 줄은 하단바·전환 줄·[+]에 가리지 않는다. 폰 412·PC는 그대로.
@@ -125,4 +126,44 @@ test('노트 목록: 내린 채 접었다 펴기를 되풀이해도 보던 줄�
     await page.setViewportSize(to); await settle(page); await settle(page);
     expect(Math.abs(await at(id) - was), `${to.width}`).toBeLessThanOrEqual(2);
   }
+});
+// 옆 본문이 길어 화면이 굴러가는 화면: 맨 끝까지 내려도 왼쪽 나무는 붙은 자리 그대로다. 전에는 화면 끝 여백만큼(34~98px) 틀에 밀려 올라갔다.
+const odFolders = n => Array.from({length: 60}, (_, i) => ({source: 'od', item_id: `OD!F${i}`, parent_id: null, name: `가짜 이름 ${i}`, is_folder: i < n, mime: null, size_bytes: null, modified_at: '2026-10-01T01:00:00Z', hash: null, trashed: false, starred: false, library_doc_id: null}));
+const LONG = {
+  '노트 폴더': {tree: '[data-nx-tree]', row: '.nx-pane [data-note-row]', open: (page, n) => notes(page, 'folder', {count: 60, folders: n})},
+  '업무 자료 한 칸': {tree: '#libraryFolderNav', row: '#documentList .document-row, #documentList [data-lu-row], #documentList .ft-row', open: page => bootLibrary(page, FOLD.width, {folders: Array.from({length: 30}, (_, i) => libFolder('f' + i, null, {name: `가상 폴더 ${i}`, sort_order: 1024 * (i + 1)})), docs: Array.from({length: 40}, (_, i) => libDoc('d' + i, null)), group: '폴더'})},
+  '드라이브 한 칸': {noPlus: true, tree: '#filesRoot [data-fx-tree]', row: '#filesRoot [data-fx-row]', open: async (page, n) => { const {server} = await startFiles(page, FOLD.width); server.items.push(...odFolders(n)); await installViewPrefsServer(page); await page.reload(); await openFiles(page, FOLD.width); }},
+};
+for (const [name, S] of Object.entries(LONG)) test(`${name} 690: 오른쪽을 맨 끝까지 내려도 왼쪽 나무는 올라가지 않는다`, async ({page}) => {
+  await S.open(page, 40); await page.setViewportSize(FOLD);
+  const tree = page.locator(S.tree); await expect(tree).toHaveClass(/kptu-follow-narrow/); await expect(page.locator(S.row).first()).toBeVisible();
+  const to = async y => { await page.evaluate(y => scrollTo({top: y, behavior: 'instant'}), y); await settle(page); return tree.evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }); };
+  await expect.poll(() => range(page)).toBeGreaterThan(600); await settle(page);
+  // 창 높이를 줄인 직후엔 하단바 높이 값이 다시 서는 중일 수 있다 — 칸 아래 끝이 떠 있는 줄 위로 잡힌 뒤부터 본다.
+  await expect.poll(async () => { const b = await laidOutBox(tree); return b.y + b.height - await dockTop(page); }).toBeLessThanOrEqual(0); await settle(page);
+  const all = await range(page), mid = await to(all - 200);
+  for (const gap of [60, 20, 0]) expect(await to(all - gap), `끝에서 ${gap}px`).toEqual(mid);
+  expect(await range(page), '화면 길이는 굴리는 동안 그대로').toBe(all);
+  // 나무 맨 아래 줄도 떠 있는 줄 위에 보이고, 오른쪽 마지막 줄은 [+] 위에 있다.
+  await tree.evaluate(e => { e.scrollTop = e.scrollHeight; }); await settle(page);
+  const dock = await dockTop(page), seen = await tree.evaluate(e => { const r = [...e.querySelectorAll('.ft-row,.nx-folder')].filter(x => x.getClientRects().length).at(-1).getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return {bottom: r.bottom, hit: e.contains(at)}; });
+  expect(seen.bottom).toBeLessThanOrEqual(dock); expect(seen.hit, '나무 맨 아래 줄이 잘리지 않음').toBe(true);
+  const last = await laidOutBox(page.locator(S.row).last()), floor = S.noPlus ? dock : (await laidOutBox(page.locator('#appView button.ds-new:visible').first())).y;
+  expect(last.y + last.height).toBeLessThanOrEqual(floor);
+  // 접으면 옮긴 여백이 남지 않고, 펴면 다시 제자리다.
+  const moved = () => page.evaluate(() => [...document.querySelectorAll('[data-follow-over],[data-follow-body]')].filter(e => e.getClientRects().length).length);
+  await page.setViewportSize({width: 884, height: 770}); await expect.poll(moved, 'PC 틀에서는 표시가 없다').toBe(0);
+  await page.setViewportSize(SHUT); await expect.poll(moved, '접은 폰에서는 표시가 없다').toBe(0);
+  await page.setViewportSize(FOLD); await expect.poll(moved).toBe(2);
+  await expect.poll(async () => { const end = await range(page); return (await to(end))[0]; }).toBe(mid[0]);
+});
+test('드라이브 한 칸 690: 하단바가 숨은 때(자판)에도 맨 끝에서 왼쪽 나무는 올라가지 않는다', async ({page}) => {
+  const S = LONG['드라이브 한 칸']; await S.open(page, 40); await page.setViewportSize(FOLD);
+  const tree = page.locator(S.tree), root = name => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  await expect(page.locator(S.row).first()).toBeVisible(); await expect.poll(() => range(page)).toBeGreaterThan(600);
+  // 떠 있는 줄이 비운 값 그대로 흉내 낸다(자판이 열리면 하단바·전환 줄 높이가 0).
+  await page.evaluate(() => { for (const v of ['--kptu-mobile-tab-height', '--kptu-switch-dock']) document.documentElement.style.setProperty(v, '0px', 'important'); dispatchEvent(new Event('resize')); });
+  await settle(page); expect(await root('--kptu-switch-dock')).toBe('0px');
+  const at = async gap => { await page.evaluate(g => scrollTo({top: document.documentElement.scrollHeight - innerHeight - g, behavior: 'instant'}), gap); await settle(page); return tree.evaluate(e => Math.round(e.getBoundingClientRect().top)); };
+  const mid = await at(200); expect(await at(0)).toBe(mid);
 });

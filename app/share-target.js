@@ -13,12 +13,13 @@ import {shareSummary, skippedText} from './share-intake-model.mjs';
 import {QUICK_DUES, quickDueDay, nextWeekDays, weekdayLabel, newTaskDue} from './task-due.mjs';
 import {dueInText} from './when-in-text.mjs'; // 요청 4814: 공유한 글 속 날짜 = 처음 기한
 import {notify} from './small-notice.js';
+import {dialogLeave} from './sheet-written.js';
 import {isPhotoItem, sharedPhotos, sharedPreview} from './photo-plant-share.mjs';
 import {word, APP_NAME} from './brand/brand.mjs';
 import {featureShown} from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): [식물에 넣기]는 생활(운영자 기능 키 life)이 있는 작업공간만
 import {LIFE_FEATURE} from './menu-model.mjs';
 
-let dialog = null, state = null, seq = 0, layer = null;
+let dialog = null, leaving = null, state = null, seq = 0, layer = null;
 const $ = sel => dialog.querySelector(sel);
 const WORDS = {note:{title:word`${APP_NAME} 노트`, saved:'노트에 넣었어요'}, task:{title:word`${APP_NAME} 할 일`, saved:'할 일에 넣었어요'}};
 
@@ -37,9 +38,12 @@ function ensureDialog() {
 <p class="share-target-what" data-st-what></p></div>
 <footer class="share-target-foot"><p class="status" data-st-status role="status" aria-live="polite"></p><button type="button" class="secondary" data-st-plant hidden>식물에 넣기</button><button type="button" class="primary" data-st-save>저장</button></footer>`;
   document.body.append(dialog);
-  dialog.addEventListener('cancel', e => { e.preventDefault(); if (!state?.saving) close(); });
+  // 고친 것이 있으면 뒤로가기·✕·바깥·Esc 모두 먼저 묻는다(요청 5553번). 받은 그대로면 묻지 않는다.
+  leaving = dialogLeave(dialog, {dirty: () => !!state && typed() !== state.start, busy: () => !!state?.saving, close});
+  dialog.addEventListener('cancel', e => { e.preventDefault(); leaving.leave(); });
   dialog.addEventListener('click', e => {
-    if (e.target === dialog || e.target.closest('[data-st-close]')) { if (!state?.saving) close(); return; }
+    if (e.target === dialog) return leaving.onBackdrop();
+    if (e.target.closest('[data-st-close]')) return leaving.leave();
     const due = e.target.closest('[data-st-due]');
     if (due) return pickDue(due.dataset.stDue);
     const day = e.target.closest('[data-st-day]');
@@ -54,6 +58,7 @@ function ensureDialog() {
 }
 
 const say = (text, error = false) => { const el = $('[data-st-status]'); el.textContent = text || ''; el.className = 'status' + (error ? ' error' : ''); };
+const typed = () => JSON.stringify([$('[data-st-title]').value, $('[data-st-extra]').value, $('[data-st-folder]').value, state.due]);
 function dropLayer() { const l = layer; layer = null; l?.close(); }
 function close() {
   dropLayer();
@@ -144,6 +149,7 @@ export function openShareTarget(share) {
   folder.hidden = kind !== 'note';
   folder.disabled = true;
   folder.value = '';
+  state.start = typed();
   $('[data-st-dues]').hidden = kind !== 'task';
   $('[data-st-week]').hidden = true;
   if (kind === 'task') paintDues();
@@ -153,7 +159,7 @@ export function openShareTarget(share) {
   btn.removeAttribute('aria-busy');
   say('');
   if (!dialog.open) dialog.showModal();
-  if (!layer) layer = window.KPTURouter?.layer?.open('share-target', {close:() => { if (state?.saving) return false; layer = null; close(); return true; }}) || null;
+  if (!layer) layer = window.KPTURouter?.layer?.open('share-target', {close: o => leaving.byLayer(o, () => { layer = null; })}) || null;
   if (kind === 'note') void paintFolders();
   title.focus({preventScroll:true});
 }

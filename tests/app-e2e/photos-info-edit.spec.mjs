@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { checkLeaveAsk } from './helpers/leave-ask.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { holdCell } from './helpers/photo-hold.mjs';
 // S48-60 PHOTO-정보고치기(요청함 11/03 00:29, 사용자 결정 E1·E2): 폰 앱 412(앱 다리 흉내 0.4.15 = 상태에 meta).
@@ -155,3 +156,18 @@ test("12장 '모두 −8시간' → 앱에 한 번, 순서 바뀜, 기록 12줄 
   expect(state.errors).toEqual([]);
 });
 
+// 요청 5553번: 정보 수정 창에서 고른 방법·적은 값이 있으면 닫기 전에 묻는다. 저절로 채워진 찍은 날만 있으면 묻지 않는다.
+for (const [width, part] of [[412, 'hours'], [690, 'place'], [1280, 'hours']]) test(`정보 수정 창 ${width}: ${part} 적고 닫으면 묻고, 연 그대로면 안 묻는다`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  const state = await fixture(page);
+  await page.locator('.mobile-tabs [data-menu-id="files"]:visible, #appView>.app-nav [data-view="photos"]:visible').first().click();
+  if (width <= 760) await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click();
+  await expect(page.locator('#photosView')).toBeVisible();
+  const d = page.locator('#photoInfoDialog'), [sel, text] = part === 'hours' ? ['[data-pi-h]', '8'] : ['[data-pi-place]', '37.5, 127'];
+  await checkLeaveAsk(page, { win: d, x: '[data-pi-close]', change: () => d.locator(sel).fill(text), kept: () => expect(d.locator(sel)).toHaveValue(text),
+    open: async () => {
+      await page.evaluate(async taken => { const m = await import('./photo-info-edit.js'); void m.openPhotoInfo(null, [{ kind: 'phone', id: '12', phoneId: '12', msId: '12', photoId: 'ph:12', name: 'a.jpg' }], { phone: { canMeta: () => true, metaRead: async () => ({ ok: true, items: [{ id: '12', taken, lat: null, lon: null, can: true }] }) } }); }, T0);
+      await expect(d.locator('[data-pi-date]')).not.toHaveValue('');
+    } });
+  expect(await sentOf(page, /^photos:meta:write:/)).toEqual([]); expect(state.errors).toEqual([]);
+});
