@@ -140,7 +140,11 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
   function keep(x) {
     const body = {t: x.t, type: x.type, no: x.no, ans: x.ans, qid: x.qid, q: x.q, text: x.text, start: x.r.start, end: x.r.end, pause: x.r.pause, cut: x.cut, g: x.g || null};
     x.key ||= `${body.t.toString(36)}-${x.no}-${Math.random().toString(36).slice(2, 6)}`;
-    x.saving = (x.saving || Promise.resolve()).then(async () => { const row = rows.get(x.key), next = row ? await putRow('speaking', row, body) : await addRow('speaking', x.key, body); rows.set(x.key, next); past = [{...body, row: next}, ...past.filter(p => p.row.item !== x.key)]; }).catch(() => notify('답 기록을 저장하지 못했어요'));
+    // 기록에는 곧바로 넣는다: 저장 답을 기다렸다 넣으면, 그 사이 [나가기]로 그린 처음 화면에는 방금 한 답이 없고 나중에도 나타나지 않는다. 저장이 안 되면 서버에 남은 대로 되돌린다.
+    const put = now => { past = [...(now ? [now] : []), ...past.filter(p => p.row.item !== x.key)]; };
+    put({...body, row: rows.get(x.key) || {item: x.key}});
+    x.saving = (x.saving || Promise.resolve()).then(async () => { const row = rows.get(x.key); rows.set(x.key, row ? await putRow('speaking', row, body) : await addRow('speaking', x.key, body)); })
+      .catch(() => { const row = rows.get(x.key); put(row && {...row.body, row}); notify('답 기록을 저장하지 못했어요'); if (loaded && !items.length) home(); });
     return x.saving;
   }
 

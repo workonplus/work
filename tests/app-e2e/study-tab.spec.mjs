@@ -174,6 +174,16 @@ test('날짜를 넘겨 [같은 문제 다시]를 하면 새 답은 그날 기록
   await st(page).locator('[data-st-quit]').click(); await expect(st(page).locator('details summary')).toHaveText([/^1월 5일 · 1문제/, /^1월 4일 · 1문제/]); expect(errors).toEqual([]);
 });
 
+for (const ok of [true, false]) test(`저장 답이 오기 전에 나가도 방금 한 답이 기록에 있다 · 답이 ${ok ? '오면 그대로' : '실패면 알리고 뺀다'}`, async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, {}, '?view=study&st=speak'), days = st(page).locator('details summary');
+  await st(page).locator('[data-st-kind="op"]').click(); let go; s.hold = new Promise(done => { go = done; }); s.fail = !ok;
+  await speakTo(page); await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample answer/); // 받아쓴 글이 보인 때 = 저장을 보낸 때
+  await st(page).locator('[data-st-quit]').click(); await expect(days).toHaveText([/^1월 4일 · 1문제/]); go();
+  if (ok) { await expect.poll(() => times(s)).toEqual([[11, DAY1]]); await expect(days).toHaveText([/^1월 4일 · 1문제/]); }
+  else { await expect(notice(page)).toContainText('답 기록을 저장하지 못했어요'); await expect(days).toHaveCount(0); }
+  expect(errors).toEqual([]);
+});
+
 test('저장이 안 되면 알리고 다시 저장하면 남는다', async ({ page }) => {
   const { s, row } = await open(page, PHONE); s.fail = true;
   await st(page).locator('[data-st-go]').click();
