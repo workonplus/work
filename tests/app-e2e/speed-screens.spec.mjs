@@ -81,7 +81,8 @@ const bodyOf = r => { try { return JSON.parse(r.body || 'null') || {}; } catch {
 // 노트(note)·주간 보고(weekly)는 이 PR에서 줄이지 못했다(다른 작업이 고치는 파일) — 지금 값을 한도로 두어 더 늘지만 않게 한다.
 // 주간 보고는 세는 구간에 걸리는 읽기가 때에 따라 60~63개로 흔들려 여유를 둔다(줄이면 한도도 줄인다).
 // 업무 자료 18 → 20(요청 5422): 첫 화면 몫 2개를 먼저 묻고, 목록 쪽을 처음부터 다섯 개씩 함께 묻는다(운영 약 4,800줄 = 다섯 쪽이라 운영에서는 쪽 수가 같다. 이 자료 2,300줄에서는 빈 쪽이 는다).
-const LIMIT = {note: [55, 5], basket: [9, 0], calendar: [9, 0], tasks: [4, 0], diary: [5, 0], habits: [5, 0], wardrobe: [3, 0], plants: [1, 0], library: [20, 0], files: [8, 0], photos: [2, 0],
+// 노트 55 → 56(요청 4954): 연결 줄 앞에 판 물음 하나(약 0.3KB)가 늘었다. 그 판이 같으면 다시 들어올 때마다 받던 연결 줄 12번(약 92KB)을 받지 않는다.
+const LIMIT = {note: [56, 5], basket: [9, 0], calendar: [9, 0], tasks: [4, 0], diary: [5, 0], habits: [5, 0], wardrobe: [3, 0], plants: [1, 0], library: [20, 0], files: [8, 0], photos: [2, 0],
   team: [30, 0], meetings: [10, 0], weekly: [66, 10], outside: [12, 1], reading: [4, 0]};
 for (const view of Object.keys(LIMIT)) test(`${view}: 처음 열어 조용해질 때까지 보낸 요청이 한도 안이고 같은 읽기가 늘지 않는다`, async ({ page }) => {
   const {log, errors} = await start(page, {ahead: false});
