@@ -1,5 +1,5 @@
 /* 주소 개편 ② E1: '아스날' 화면(#arsenalView). Web2 기준 콤팩트·톤다운(색은 theme-tokens.css 토큰만), 작은 버튼 32px(누르는 범위 44px).
-   PC(761px~)는 목록 1/3 · 리뷰 2/3, 폰은 목록 → 리뷰 한 칸(#arsenalRoot[data-open]). */
+   PC(761px~)는 목록 1/3 · 리뷰 2/3, 펼친 폴드는 경기를 연 동안 두 칸, 폰은 목록 → 리뷰 한 칸(#arsenalRoot[data-open]). */
 #appView #arsenalView .ars{ display:flex; flex-direction:column; gap:6px; min-width:0; font-size:var(--ds-text-row,14px); color:var(--kptu-ink); }
 #appView #arsenalView .ars-bar{ position:sticky; top:var(--kptu-stick-top,0px); z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 0; background:var(--kptu-bg); }
 #appView #arsenalView .ars-filter{ min-height:0; height:var(--ds-compact-height,32px); margin:0; padding:0 8px; font-size:var(--ds-compact-text,13px); color:var(--kptu-ink); background:var(--kptu-surface);
@@ -8,6 +8,11 @@
 #appView #arsenalView .ars-count{ font-size:var(--ds-text-meta,12px); color:var(--kptu-muted); white-space:nowrap; }
 #appView #arsenalView .ars-body{ display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-width:0; }
 #appView #arsenalView .ars[data-open="true"] .ars-list,#appView #arsenalView .ars:not([data-open="true"]) .ars-detail{ display:none; }
+/* 펼친 폴드(600~760px, docs/design/approved/fold-690-life-two.md): 경기를 누르면 왼쪽 목록 | 오른쪽 리뷰, 누르기 전과 닫은 뒤는 목록이 화면을 다 쓴다. */
+@media(min-width:600px) and (max-width:760px){
+  #appView #arsenalView .ars[data-open="true"] .ars-body{ --ds-split-list-min:200px; --ds-split-detail-min:300px; grid-template-columns:minmax(0,var(--ds-split-list)) minmax(0,var(--ds-split-detail)); align-items:start; }
+  #appView #arsenalView .ars[data-open="true"] .ars-list{ display:block; }
+}
 @media(min-width:761px){
   /* UI-칸폭끌기전수: 목록 | 리뷰 경계를 끌어 폭 조절(split-resize.js가 --ds-split-list·detail에 fr 값을 넣음, 기본 1:2). */
   #appView #arsenalView .ars-body{ grid-template-columns:minmax(0,var(--ds-split-list)) minmax(0,var(--ds-split-detail)); align-items:start; }

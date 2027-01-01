@@ -15,8 +15,8 @@ export function foldSpot({query, box, text, key}) {
     if (split !== !!query?.matches) return; // 폭은 바뀌었는데 아직 새 모양을 그리기 전 — 앞 모양에서 적은 자리를 지킨다
     const id = key(), body = id && text();
     if (!body || !body.getClientRects().length) return;
-    const {top, height} = frame(scroller()), line = top + height * LINE;
-    kept = {id, spot: body.getBoundingClientRect().top >= top ? null : spotAtLine(body, line)}; // 글 첫머리가 보이면 spot 없음 = 맨 위
+    const at = scroller(), {top, height} = frame(at), line = top + height * LINE;
+    kept = {id, spot: (body === at ? !at.scrollTop : body.getBoundingClientRect().top >= top) ? null : spotAtLine(body, line)}; // 글 첫머리가 보이면 spot 없음 = 맨 위
   }
   document.addEventListener('scrollend', e => { if (e.target === document || e.target === box()) keep(); }, {capture: true, passive: true});
   return {

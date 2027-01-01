@@ -59,7 +59,8 @@
 #appView .lw button.lw-open:focus-visible{ outline:none; }
 .lw-open:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lw-detail{ box-sizing:border-box; min-width:0; padding:0 var(--ds-gap-pane) var(--ds-gap-pane); }
-@media (max-width:760px){ .lw.has-detail .lw-list{ display:none; } .lw-detail{ flex:1 1 0; } }
+@media (max-width:760px){ .lw-detail{ flex:1 1 0; } }
+@media (max-width:599px){ .lw.has-detail .lw-list{ display:none; } }
 @media (min-width:761px){ .lw-detail{ flex:0 0 min(420px,45%); position:sticky; top:var(--kptu-stick-top,0px); max-height:calc(100dvh - var(--kptu-stick-top,0px)); overflow:auto; overscroll-behavior:contain; border-left:var(--ds-line-width) solid var(--ds-line); } }
 .lw-top{ display:flex; align-items:center; min-height:var(--ds-bar-touch); margin:0 calc(var(--ds-gap-bar) * -1); }
 .lw-top-name{ flex:1; }
@@ -518,7 +519,7 @@
 .lp-ask-bar{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); }
 .lp-ask-bar .lp-ask-acts{ gap:var(--ds-gap-pane); }
 
-/* 생활 두 칸(.lw = 옷장·식물 공통 틀): PC(761px~)에서 한 개를 열어 정말 두 칸일 때만(.has-detail) 목록 칸과 상세 칸이 각자 따로 굴러간다. 그때 틀은 머리 줄 아래 남은 높이를 채우고 페이지 전체는 굴러가지 않는다.
+/* 생활 두 칸(.lw = 옷장·식물 공통 틀): PC(761px~)에서 한 개를 열어 정말 두 칸일 때만(.has-detail, 펼친 폴드는 아래 절) 목록 칸과 상세 칸이 각자 따로 굴러간다. 그때 틀은 머리 줄 아래 남은 높이를 채우고 페이지 전체는 굴러가지 않는다.
    한 칸인 화면(목록만·오늘 코디·폰)은 그대로 페이지가 굴러간다. */
 @media (min-width:761px){
   #appView :is(#wardrobeView,#plantsView) .life-body:has(> .lw.has-detail){ padding-bottom:0; }
@@ -526,7 +527,17 @@
   .lw.has-detail .lw-list{ overflow-y:auto; overscroll-behavior:contain; }
   .lw.has-detail .lw-detail{ position:static; max-height:none; overflow-y:auto; overscroll-behavior:contain; }
 }
-@media (min-width:761px){
+/* 펼친 폴드(600~760px, 폰 틀 — docs/design/approved/fold-690-life-two.md): 하나를 열면 왼쪽에 목록(그림 칸 두 줄)이 남는다. 두 칸의 높이·굴러가기는 공용 follow-pane.js의 폰 틀 길, [+]는 목록 칸 오른쪽 아래(--lw-list-end는 life-split.js). */
+@media (min-width:600px) and (max-width:760px){
+  #appView :is(#wardrobeView,#plantsView) .life-body:has(> .lw.has-detail){ padding-bottom:0; }
+  .lw.has-detail{ --ds-split-list-min:200px; --ds-split-detail-min:300px; align-items:start; }
+  .lw.has-detail .lw-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .lw.has-detail .lw-detail{ padding-inline:var(--ds-gap-bar); }
+  .lw.has-detail .lw-list button.ds-new:not(#_ #_ #_){ right:calc(var(--lw-list-end,0px) + var(--ds-gap-bar)); }
+  .lw.has-detail .lw-list .lo-swap-head{ flex-wrap:wrap; } /* 좁은 목록 칸에서 [코디로 저장]이 칸 밖으로 잘리지 않게 */
+  .lw.has-detail .lw-list::after{ content:""; display:block; height:var(--ds-new-room,0px); }
+}
+@media (min-width:600px){
   /* 한 개를 고르면 상세는 넓게·목록은 좁게(기본 1:2, 경계를 끌어 바꿈 — life-split.js가 --ds-split-list·detail에 fr 값을 넣는다). */
   .lw.has-detail{ display:grid; grid-template-columns:minmax(var(--ds-split-list-min),var(--ds-split-list)) minmax(0,var(--ds-split-detail)); column-gap:var(--ds-gap-pane); }
   .lw.has-detail .lw-list,.lw.has-detail .lw-detail{ min-width:0; }
