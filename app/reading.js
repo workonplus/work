@@ -13,7 +13,7 @@
 //   ② [삭제]는 News 줄 ★ 끄기와 같은 dropSaved(서버 함수 app_reading_keep — 이 줄을 지우고 News 쪽 표시도 끔, 5초 [되돌리기]). 이름은 똑같이 '삭제'.
 //   키가 없거나 답을 모르면 News 쪽 길은 부르지 않는다(연결된 줄도 이 화면 보기로 열고, 삭제는 읽을 거리 지우기).
 // - S68-33 READ-글자크기(사용자 11/23 02:30 "+ - 버튼 텍스트 크기"): 글 보기 머리 단추줄 끝 [−][+] — 공용 text-size.js(News 글 상세와 같은 다섯 단계·서버 값 news_font).
-import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, realTitle, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, oldNoteText, pastedBody} from './reading-model.mjs';
+import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, realTitle, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, notePlace, lockedRow, noteText, oldNoteText, pastedBody} from './reading-model.mjs';
 import {createEditBack} from './edit-back.js';
 import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, hiddenBody, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems, patchItem} from './reading-data.js';
 import {OUTSIDE, OUTSIDE_NAME, ALL, NAME_MAX, FOLDER_DEPTH_LIMIT, keepFolder, folderOfRow, inFolder, folderTreeRows, sortFolders, nextSort, folderName, nameTaken, parentOf, childrenOf, moveBlocked, canMakeIn} from './reading-folders-model.mjs';
@@ -59,6 +59,7 @@ import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
 import {foldSpot} from './fold-spot.js';
 import {registerScreenFind, refreshScreenFind, finderOf, toolsBox} from './screen-find.js';
+import {noteShut, unknownNoteShut, lockReady, askNoteLock} from './source-lock.js'; // SEC-기능PIN잠금: 직접 쓴 글의 노트가 잠근 폴더에 있나
 import {freshRead, quickAct, isPending, touched} from './quick-act.js'; // UI-바로반영(이슈 3885): 저장 빼기 등 누른 뜻이 서버에 들어간 뒤에 목록을 읽는다
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -114,7 +115,10 @@ function setFolder(v) {
 }
 const folderNow = () => (state.foldersReady ? keepFolder(state.folder, state.folders) : '');
 const folderById = id => state.folders.find(f => f.id === id) || null;
+// 직접 쓴 글은 노트가 본문이라 그 노트의 폴더가 잠겼으면 이 화면에서도 가린다: 목록은 '잠김' 줄(누르면 그 자리 PIN 창), 찾기에는 걸리지 않고, 열린 글은 닫는다. 그릴 때마다 묻는다.
+const shut = row => isNoteRow(row) && (place => (place ? noteShut(place) : unknownNoteShut()))(notePlace(row));
 const entriesNow = () => entriesOf(state.rows);
+const masked = e => (shut(e.row) ? {...e, row: lockedRow(e.row), locked: true} : e);
 // S70-57(사용자 11/26 "메뉴별 검색창은 '<메뉴>에서 찾기'로 통일 / 검색창은 하나로만"): 맨 위 칸이 '저장한 글에서 찾기' — 지금 탭 목록을
 // 제목·매체로 거른다. 이 화면 메모리만(서버 검색 없음).
 let findText = '', findQuery = '';
@@ -170,7 +174,7 @@ async function load() {
   // V91-TT2(저장한 글 첫 열기 깜박임): 줄은 사본 제목 맞춤(matchTitles)까지 마친 뒤 한 번에 state에 넣는다 — 영어 제목이 먼저 그려졌다가 한국어로 바뀌지 않게.
   // UI-바로반영(이슈 3885): 읽기부터 제목 맞춤까지를 freshRead 한 번으로 — 그 사이 [읽음]을 누르거나 글을 열면(열면 읽음) 다시 읽어, 옛 줄이 방금 바꾼 표시를 덮지 않게.
   let listed = null;
-  try { listed = await freshRead(async () => { const rows = await listItems(); await news; if (rows && state.newsOn) await matchTitles(rows); return rows; }); } catch { /* 아래에서 실패로 */ }
+  try { listed = await freshRead(async () => { const rows = await listItems(); await news; await lockReady(); if (rows && state.newsOn) await matchTitles(rows); return rows; }); } catch { /* 아래에서 실패로 */ }
   const got = await folders;
   if (scope === state.scope && run >= loadedRun) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
   await news;
@@ -263,8 +267,9 @@ function pressAdd() {
 function rowEl(e) {
   const row = e.row, l = lineOf(row);
   const r = el('div', 'rd-row');
-  r.dataset.rdOpen = row.id; r.dataset.rdPick = row.id; r.tabIndex = 0; r.setAttribute('role', 'button');
-  if (state.foldersReady) r.draggable = true; // S70-83: PC 마우스로 끌어 왼쪽 위 폴더 줄에 놓기(손가락 꾹 누르기는 고르기 그대로 — 폰은 ⋯ [폴더로 옮기기])
+  r.dataset.rdOpen = row.id; r.tabIndex = 0; r.setAttribute('role', 'button');
+  if (e.locked) { r.dataset.rdLocked = ''; r.dataset.lockHere = 'notes'; } else r.dataset.rdPick = row.id; // 잠긴 줄: 메뉴·고르기·밀기·끌기 없음(다른 잠긴 노트 줄과 같음)
+  if (state.foldersReady && !e.locked) r.draggable = true; // S70-83: PC 마우스로 끌어 왼쪽 위 폴더 줄에 놓기(손가락 꾹 누르기는 고르기 그대로 — 폰은 ⋯ [폴더로 옮기기])
   if (state.open === row.id) r.classList.add('is-open');
   if (l.unread) r.classList.add('is-unread');
   const dot = el('span', 'rd-dot'); dot.setAttribute('aria-hidden', 'true');
@@ -273,7 +278,7 @@ function rowEl(e) {
   r.append(dot, title, meta);
   // PCM5(2026-12-09 사용자 결정 대안 ①, C11): 줄 ⋯는 판정 한 곳(rowDotsShown)이 그릴 때만 — 넓은 화면은 ⋯ 없이 줄 우클릭·Shift+F10(rowContext)
   // 또는 손가락 꾹 눌러 고른 뒤 고르기 막대 [메뉴](touchPath: 폰은 오른쪽 밀기, 넓은 화면은 꾹 누르기 = 고르기 — bindRowHold).
-  if (rowDotsShown({touchPath: true})) {
+  if (!e.locked && rowDotsShown({touchPath: true})) {
     const more = btn('rd-more icon-btn', '⋯', {rdMore: row.id}); more.setAttribute('aria-label', '저장한 글 메뉴: ' + l.title); more.setAttribute('aria-expanded', 'false');
     r.append(more);
   }
@@ -345,7 +350,7 @@ function paintList() {
     parts.unshift(switchHost);
   }
   parts.push(folderBoxEl(entries));
-  const shown = ranked(shownEntries(), e => { const l = lineOf(e.row); return [l.title, l.site]; });
+  const shown = ranked(findQuery ? shownEntries().filter(e => !e.locked) : shownEntries(), e => { const l = lineOf(e.row); return [l.title, l.site]; });
   const list = el('div', 'rd-rows');
   list.dataset.rdRows = '1';
   for (const e of shown) list.append(rowEl(e));
@@ -360,7 +365,7 @@ function paintList() {
 }
 
 // 지금 보기 탭 + 고른 폴더에 드는 글(keep: 열어 둔 줄은 [안 읽음]에서 그 자리에 남김 — filterEntries 규칙).
-const shownEntries = (keep = state.open || '') => { const sel = folderNow(); return filterEntries(entriesNow(), state.filter, keep).filter(e => inFolder(e.row, sel, state.folders)); };
+const shownEntries = (keep = state.open || '') => { const sel = folderNow(); return filterEntries(entriesNow(), state.filter, keep).filter(e => inFolder(e.row, sel, state.folders)).map(masked); };
 
 // ---------- S70-83 READ-저장한글폴더: 폴더 나무 ----------
 // 왼쪽 목록 위 공용 폴더 상자·나무([파일]·노트·자료실과 같은 folder-tree-ui.mjs 상자·줄·꺾쇠 — 모양은 folder-tree.css 한 곳).
@@ -411,7 +416,7 @@ function pickFolder(key) {
   setFolder(next);
   drawList();
   // 두 칸에서 열린 글이 고른 폴더 밖이면 그 폴더 맨 위 글로 바꾼다(목록과 오른쪽 칸이 어긋나지 않게).
-  if (split() && state.open && !shownEntries('').some(e => e.key === state.open)) { const first = shownEntries('')[0]; if (first) void openItem(first.key, {auto: true}); else closeDetail(); }
+  if (split() && state.open && !shownEntries('').some(e => e.key === state.open)) { const first = shownEntries('').find(e => !e.locked); if (first) void openItem(first.key, {auto: true}); else closeDetail(); }
 }
 // 폰 이름 누르기: 다른 폴더 = 그 폴더 글 + 펼치기(하위가 있으면), 고른 폴더 = 접기·펼치기만. 누른 줄에 초점을 둔다.
 function phonePress(key) {
@@ -627,7 +632,7 @@ const notePainter = () => Promise.all([import('./note-read-body.js'), import('./
 async function takeNote(full) {
   const paint = await notePainter(), {title, raw_text} = full.note || {}, note = {attachments: [], ...full.note, id: full.note_id, raw_text: raw_text || ''};
   if (noteMarkdown(note) && !paint.hasDoc(note)) await (await import('./markdown-view.js')).preloadMarkdown(); // 기호 글자가 먼저 보였다 바뀌지 않게
-  return {note: {...note, paint}, row: {...full, note: full.note && {title, raw_text}}};
+  return {note: {...note, paint}, row: {...full, note: full.note && {title, raw_text, folder_id: full.note.metadata?.folder_id ?? null, folder: full.note.metadata?.folder ?? null}}};
 }
 const emptyBody = own => (own ? '쓴 글이 없어요.' : '받아 둔 원문이 없어요. 원래 페이지에서 읽어 주세요.');
 const escText = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -681,6 +686,7 @@ function openLayer(id) {
 // step = 이 화면 안에서 다른 창의 줄이 열어 달라고 한 글: 화면이 저절로 연 글 위에서도 한 걸음을 쌓는다(뒤로 한 번 = 누르던 창).
 async function openItem(id, {highlight = null, auto = false, picked = false, step = false} = {}) {
   if (!isId(id)) return;
+  if (shut(rowOf(id))) { if (!auto) askNoteLock(); return; }
   const had = state.open;
   if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; void editBack.off({scroll: false}); }
   state.open = id; state.body = null; state.bodyFor = null; state.note = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
@@ -691,7 +697,8 @@ async function openItem(id, {highlight = null, auto = false, picked = false, ste
   if (picked && split() && had !== id) window.KPTURouter?.pick?.record?.('reading', {read: id}, {fromNone: step || !had});
   if (!auto) void markOpened(id);
   try {
-    const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id, {whole: true}), got = full && isNoteRow(full) ? await takeNote(full) : null; if (state.open !== id) return;
+    const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id, {whole: true}), got = full && isNoteRow(full) ? await takeNote(full) : null; await lockReady(); if (state.open !== id) return;
+    if (shut(full)) { closeDetail(); if (!auto) askNoteLock(); return; }
     state.body = isNoteRow(full || rowOf(id)) ? noteText(full || rowOf(id)) : full?.body || ''; state.bodyFor = id; state.note = got?.note || null; // 직접 쓴 글은 노트가 본문
     if (full) adopt(rowOf(id), got?.row || full, {mark});
   }
@@ -705,7 +712,7 @@ function paintDetail() {
   detailBox ||= view()?.querySelector('[data-rd-detail]');
   const box = detailBox, listBox = view()?.querySelector('[data-rd-list]');
   if (!box) return;
-  const row = state.open ? rowOf(state.open) : null;
+  const now = state.open ? rowOf(state.open) : null, row = now && !shut(now) ? now : null;
   if (!row) { notePane = null; headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
   view()?.classList.add('rd-reading');
   if (listBox) listBox.hidden = !split();
@@ -859,8 +866,8 @@ function mountSplit() {
 function autoOpenTop() {
   if (!split() || !here() || !state.loaded || state.open) return;
   const f = keepFilter(state.filter);
-  const kept = window.KPTURouter?.place?.('reading')?.read, first = shownEntries('')[0];
-  if (kept && rowOf(kept)) void openItem(kept, {auto: true}); // 새로고침: 주소에 남은 글
+  const kept = window.KPTURouter?.place?.('reading')?.read, first = shownEntries('').find(e => !e.locked);
+  if (kept && rowOf(kept) && !shut(rowOf(kept))) void openItem(kept, {auto: true}); // 새로고침: 주소에 남은 글
   else if (first) void openItem(first.key, {auto: true});
 }
 // ‹ › 가 고른 글의 칸에 닿으면 그 글을 다시 연다. 없어진 글·'글 없음' 칸이면 지금 모양 그대로(목록만 또는 저절로 연 글).
@@ -1262,8 +1269,8 @@ function bind() {
   bindSelectZone(detailBox, {zone: '[data-rd-prose]', source: () => sourceOf(rowOf(state.open)), onNote: noteFromSelection, marks: markActions}); // S70-80: 형광펜 켬, V89-HL2: [밑줄 저장] 없앰·[메모]
   onHighlights(() => { if (window.KPTURouter?.current === 'reading') draw(); });
   onCounts(() => { if (window.KPTURouter?.current === 'reading') draw(); }); // 메모 줄 '연결 N'
-  // 노트 폴더 잠금이 풀리거나 잠기면 [밑줄] 탭의 노트 밑줄이 바뀐다(노트 › 밑줄과 같게).
-  window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTURouter?.current === 'reading') drawList(); });
+  // 노트 폴더 잠금이 풀리거나 잠기면 직접 쓴 글 줄이 바뀐다. 열어 둔 글이 잠기면 닫는다(다른 화면에 있어도 — 돌아왔을 때 남지 않게).
+  window.addEventListener('kptu:feature-lock-changed', () => { const on = window.KPTURouter?.current === 'reading'; if (state.open && shut(rowOf(state.open))) closeDetail({fromBack: !on}); else if (on) drawList(); });
   // 원문 받는 중·끝(폰 공유로 넣은 줄 포함)은 이 화면에 있을 때 다시 그린다. 다른 화면에서 넣은 줄은 이 화면에 들어올 때 다시 읽는다(refresh).
   // TRASH-저장한글: 나무 '휴지통' 줄 우클릭 [휴지통 비우기](C15)는 휴지통 창 모듈이 받는다 — 아직 부르지 않았으면 불러서 같은 요청을 다시 보낸다.
   document.addEventListener('kptu:trash-empty', e => {

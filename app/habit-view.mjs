@@ -87,7 +87,7 @@ const longDay = (d, today) => (d.slice(0, 4) === today.slice(0, 4) ? md(d) : `${
 export function noteLineHtml(H, n, today, id) {
   const old = (H.old[n.day] || []).join(', '), known = !!H.notes, line = n.id ? n.line || '사진' : '';
   const say = `${+n.day.slice(5, 7)}월 ${+n.day.slice(8)}일 내용`;
-  return `<button type="button" class="row-act hv-note" data-hv-note="${n.day}" data-hv-note-id="${esc(n.id)}" data-repeat-track="${esc(id)}" aria-label="${say}${line ? `: ${esc(line)}` : known ? ' 적기' : ''}"><b>${longDay(n.day, today)}</b><span${line ? '' : ' class="hv-off"'}>${line ? esc(line) : old ? esc(old) : known ? '내용 적기' : H.notesFail ? '불러오지 못했어요' : waitInlineHtml()}</span></button>`;
+  return `<button type="button" class="row-act hv-note" data-hv-note="${n.day}" data-hv-note-id="${esc(n.id)}" data-repeat-track="${esc(id)}"${n.locked ? ' data-hv-locked data-lock-here="notes"' : ''} aria-label="${say}${line ? `: ${esc(line)}` : known ? ' 적기' : ''}"><b>${longDay(n.day, today)}</b><span${line ? '' : ' class="hv-off"'}>${line ? esc(line) : old ? esc(old) : known ? '내용 적기' : H.notesFail ? '불러오지 못했어요' : waitInlineHtml()}</span></button>`;
 }
 // 카드의 5주 달력 바로 아래 한 줄: 마지막에 누른 날(처음엔 오늘)의 내용.
 const dayNote = (H, today, id) => { const day = H.noteDay || today, n = (H.notes || []).find(x => x.day === day); return `<div class="hv-notes" data-hv-notes>${noteLineHtml(H, n || {id: '', day, line: ''}, today, id)}</div>`; };

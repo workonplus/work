@@ -331,6 +331,9 @@ async function lockBoot(page, width, { pin = '1234', folders = [F_LOCK], feature
       if (name === 'app_lock_check') return route.fulfill({ json: { ok: route.request().postDataJSON().p_pin === pin, left: 5, blocked_until: null } });
       return route.fulfill({ status: 404, json: {} });
     });
+    // 저장한 글 줄이 가리키는 노트(직접 쓴 글이면 번호) — 이 자료의 글은 모두 주소로 넣은 글이다.
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_reading_items' && (u.searchParams.get('select') || '').startsWith('ref:'), route =>
+      route.fulfill({ json: new URL(route.request().url()).searchParams.get('id').slice(4, -1).split(',').map(ref => ({ ref, note_id: null })) }));
     await page.route(u => u.origin === SB && ['/rest/v1/app_notes', '/rest/v1/app_meetings', '/rest/v1/app_feed_items'].includes(u.pathname), route => {
       const u = new URL(route.request().url()), q = u.searchParams;
       if (route.request().method() !== 'GET') return route.fallback();
