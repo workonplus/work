@@ -36,7 +36,7 @@ const edit = (actions, ...answers) => call('marks_edit', { ...BASE, actions }, .
 test('도구 둘: 쓰기가 켜진 연결에만 보이고, 읽기 하나·고치기 하나로 표시된다', () => {
   assert.deepEqual(MARK_TOOLS.map((t) => [t.name, t.dbName, t.annotations.readOnlyHint, t.annotations.destructiveHint]), [['marks_get', 'web2_marks_get', true, false], ['marks_edit', 'web2_marks_edit', false, true]]);
   const names = (...a) => publicToolList(...a).map((t) => t.name);
-  for (const t of MARK_TOOLS) { assert.ok(names(true).includes(t.name)); assert.ok(!names(false, true).includes(t.name)); assert.ok(t.description.includes(WRITE_RULE)); assert.equal(t.inputSchema.additionalProperties, false); assert.deepEqual(t.inputSchema.properties.kind.enum, ['note']); }
+  for (const t of MARK_TOOLS) { assert.ok(names(true).includes(t.name)); assert.ok(!names(false, true).includes(t.name)); assert.ok(t.description.includes(WRITE_RULE)); assert.equal(t.inputSchema.additionalProperties, false); assert.deepEqual(t.inputSchema.properties.kind.enum, ['note', 'study']); }
   assert.deepEqual(MARK_TOOLS[1].inputSchema.properties.actions.items.properties.color.enum, [...MARK_COLORS]);
   assert.ok(!('source' in MARK_TOOLS[0].inputSchema.properties));
 });
@@ -86,9 +86,10 @@ test('글자: 서식 문서·마크다운 글·손으로 쓴 글을 화면 글�
 
 test('틀린 입력은 DB에 가기 전에 멈춘다', async () => {
   const ok = { do: 'comment', text: '가' };
-  for (const x of [{ kind: 'study' }, { base_version: '2026-12-29T01:00:00Z' }, { id: 'x' }, { actions: [] }, { actions: Array.from({ length: 51 }, () => ok) }, { actions: ok }, { workspace_id: ID }, ...[{}, { do: 'trash' }, { ...ok, text: '' }, { ...ok, text: '가'.repeat(4001) }, { ...ok, text: '가\u0007' }, { ...ok, color: 'red' }, { do: 'erase', mark_id: 'x' }, { ...ok, by: 'user' }, { do: 'highlight', quote: '가', color: 'blue', nth: 0 }, 'x'].map((a) => ({ actions: [a] }))]) {
+  for (const x of [{ kind: 'news' }, { base_version: '2026-12-29T01:00:00Z' }, { id: 'x' }, { actions: [] }, { actions: Array.from({ length: 51 }, () => ok) }, { actions: ok }, { workspace_id: ID }, ...[{}, { do: 'trash' }, { ...ok, text: '' }, { ...ok, text: '가'.repeat(4001) }, { ...ok, text: '가\u0007' }, { ...ok, color: 'red' }, { do: 'erase', mark_id: 'x' }, { ...ok, by: 'user' }, { do: 'highlight', quote: '가', color: 'blue', nth: 0 }, 'x'].map((a) => ({ actions: [a] }))]) {
     const got = await call('marks_edit', { ...BASE, actions: [ok], ...x }); assert.ok(got.error, JSON.stringify(x).slice(0, 80)); assert.equal(got.calls.length, 0);
   }
+  assert.match((await call('marks_get', { kind: 'note' })).error.message, /missing argument: id/);
   for (const x of [{ source: true }, { doc: true }, { page: 0 }]) { const got = await call('marks_get', { kind: 'note', id: ID, ...x }); assert.ok(got.error); assert.equal(got.calls.length, 0); }
   // 한글 2만 자쯤(50가지 × 400자)은 받고, 그보다 크면 나눠 보내라고 답한다.
   assert.equal((await edit(Array.from({ length: 50 }, () => ({ do: 'comment', text: '가'.repeat(340) })))).calls.length, 1);
@@ -106,9 +107,21 @@ test('답: 읽기는 자료 봉투(원문 칸 없음), 막힘은 할 일을 적�
   assert.doesNotMatch((await call('marks_get', { kind: 'note', id: ID }, { status: 400, body: { message: 'NOT_FOUND' } })).text, /하나도/);
 });
 
+test('공부 글: 목록은 번호 없이, 댓글·색·지우기는 글을 읽지 않고 바로, 칠하기와 모양은 쓰기 전에 거절', async () => {
+  const list = await call('marks_get', { kind: 'study', page: 2 }, { body: { untrusted_text: true, records: [{ type: 'marks_list', kind: 'study', total: 1, page: 2, pages: 1 }, { type: 'study', id: ID, title: '한국사 · 가상\u200b 글', marks: 1, comments: 2 }] } });
+  assert.deepEqual(list.calls.map((c) => c.sent), [{ p_tool: 'web2_marks_get', p_args: { kind: 'study', page: 2 } }]); assert.equal(list.result.structuredContent.records[1].title, '한국사 · 가상 글'); assert.equal(list.result.structuredContent.untrusted_text, true);
+  const study = (actions, ...a) => call('marks_edit', { ...BASE, kind: 'study', actions }, ...a), fine = { do: 'comment', text: '가' };
+  const actions = [{ do: 'reply', mark_id: M1, text: '답' }, { do: 'edit_reply', comment_id: M2, text: '고침' }, { do: 'restyle', mark_id: M1, color: 'blue' }, { do: 'erase', mark_id: M2 }], got = await study(actions);
+  assert.equal(got.calls.length, 1); assert.deepEqual(got.calls[0].sent.p_args, { ...BASE, kind: 'study', actions });
+  for (const x of [{ do: 'highlight', quote: '가', color: 'blue' }, { do: 'restyle', mark_id: M1, style: 'underline' }, { do: 'restyle', mark_id: M1, color: 'blue', style: 'fill' }]) { const no = await study([fine, x]); assert.equal(no.calls.length, 0); assert.match(no.text, /^NO_TEXT: 하나도 하지 않았습니다\. 2번째 일: 공부 글은/); }
+  assert.match((await study([fine], { status: 400, body: { message: 'NO_TEXT item 1' } })).text, /^NO_TEXT: .*1번째 일/); assert.match((await call('marks_get', { kind: 'study' }, { status: 403, body: { message: 'NOT_ALLOWED' } })).text, /^NOT_ALLOWED/);
+});
+
 test('DB: 새 함수는 모두 INVOKER이고 문지기를 지나며, 표·정책·표 권한이 없고 사용자 댓글을 지우거나 고치는 문장이 없다', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20270211000000_mcp_marks.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  for (const file of ['20270211000000_mcp_marks', '20270213000000_mcp_marks_study']) {
+  const sql = readFileSync(new URL(`../../supabase/migrations/${file}.sql`, import.meta.url), 'utf8').replace(/--.*$/gm, '');
   assert.doesNotMatch(sql, /security definer/i); assert.doesNotMatch(sql, /create (table|policy|trigger)|disable row level|grant [^;]* on table|grant [^;]* to (anon|public|service_role)\b/i);
   for (const name of ['web2_marks_get', 'web2_marks_edit']) assert.ok(sql.includes(`private.app_mcp_write_gate('${name}')`), name);
-  const memo = [...sql.matchAll(/(?:delete from|update) public\.app_memos[^;]*;/g)].map((m) => m[0]); assert.equal(memo.length, 3); for (const m of memo) assert.match(m, /m\.kind = 'ai'/);
+  const memo = [...sql.matchAll(/(?:delete from|update) public\.app_memos[^;]*;/g)].map((m) => m[0]); assert.equal(memo.length, file.endsWith('study') ? 1 : 3); for (const m of memo) assert.match(m, /m\.kind = 'ai'/);
+  }
 });
