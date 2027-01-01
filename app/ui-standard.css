@@ -139,7 +139,7 @@
 
 
 /* 글 본문을 읽거나 쓰는 칸은 15px. */
-#appView #basketView .basket-read-text,#appView #basketView .basket-editor textarea{ font-size:var(--ds-text-read); }
+#appView :is(#basketView .basket-read-text,.note-read-text),#appView #basketView .basket-editor textarea{ font-size:var(--ds-text-read); }
 
 /* 읽기 화면의 상태 줄은 보조 정보 크기, 본문 속 링크는 테마 링크 색. */
 #appView #basketView [data-basket-detail] > [data-basket-state]{ font-size:var(--ds-text-section); color:var(--kptu-muted); }

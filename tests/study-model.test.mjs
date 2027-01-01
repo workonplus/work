@@ -94,3 +94,16 @@ test('진도 줄의 노트 폴더 칸: 폴더 번호·마지막 과·읽은 날�
   assert.deepEqual(M.cleanState({lib: {folder: F, last: N, read: {[N]: 20457, x: 1, [F]: '어제'}, name: '가상 폴더'}}).lib, {folder: F, last: N, read: {[N]: 20457}});
   assert.deepEqual(M.cleanLib({folder: '가상 폴더', last: 3, read: []}), {folder: '', last: '', read: {}});
 });
+
+test('과목 폴더 저절로 잇기: 과목 폴더가 모인 곳이 하나이고 그 과목 폴더가 하나뿐일 때만, 애매하면 잇지 않는다', () => {
+  const f = (id, name, parent_id = null) => ({id, name, parent_id}), home = [f('home', '가상 공부'), f('h', '한국사 가상', 'home'), f('p', '식물보호 가상 노트', 'home'), f('t', ' 텔레마케팅관리사 가상', 'home')];
+  assert.equal(M.guessLibFolder(home, 'plant'), 'p'); assert.equal(M.guessLibFolder(home, 'history'), 'h'); assert.equal(M.guessLibFolder(home, 'tele'), 't');
+  assert.equal(M.guessLibFolder(home, 'ncs'), ''); assert.equal(M.guessLibFolder([], 'plant'), ''); assert.equal(M.guessLibFolder(null, 'plant'), '');
+  // 과목 폴더 하나만 덩그러니: 다른 뜻의 폴더일 수 있어 잇지 않는다.
+  assert.equal(M.guessLibFolder([f('x', '식물 사진')], 'plant'), ''); assert.equal(M.guessLibFolder([f('home', '가상'), f('p', '식물보호', 'home'), f('z', '가상 자료', 'home')], 'plant'), '');
+  // 같은 곳에 그 과목 폴더가 둘: 사용자가 고른다.
+  assert.equal(M.guessLibFolder([...home, f('p2', '식물 병 사진', 'home')], 'plant'), ''); assert.equal(M.guessLibFolder([...home, f('p2', '식물 병 사진', 'home')], 'history'), 'h');
+  // 모인 곳이 둘(같은 수): 어느 쪽인지 모른다. 다른 곳에 같은 이름이 더 있어도 모인 곳이 하나면 그곳 것.
+  assert.equal(M.guessLibFolder([...home, f('b', '가상 보관'), f('h2', '한국사 옛것', 'b'), f('p3', '식물보호 옛것', 'b'), f('t2', '텔레 옛것', 'b')], 'plant'), '');
+  assert.equal(M.guessLibFolder([...home, f('p4', '식물보호 따로')], 'plant'), 'p');
+});

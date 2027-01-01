@@ -3,7 +3,7 @@
 // 형광펜·밑줄·본문 속 댓글은 marks.js(출처 종류 note 그대로), 글 아래 댓글은 memo-thread.js, 수정은 노트 화면의 기존 길(source-open.js openNote)이다.
 // 목록은 제목만 받고(basket-data.js readFolderNoteTitles) 글은 연 노트만 받는다. 어느 폴더인지·읽은 과·마지막으로 읽던 과는 그 과목의 진도 줄(lib) 안이다. 기기 저장 없음.
 import {el, button} from './dom.js';
-import {noteShelf, notePlace, dayNo} from '../study-model.mjs';
+import {noteShelf, notePlace, dayNo, guessLibFolder} from '../study-model.mjs';
 import {paintRead, noteMemoCounts, freshMarks, onMemoChange, revealIn} from './marks.js';
 import {waitEl} from '../wait-state.js';
 
@@ -13,17 +13,20 @@ const parts = () => Promise.all([import('../basket-data.js'), import('../note-re
   .then(([data, body, view, doc, memo]) => ({readNoteDoc: data.readNoteDoc, prepareNoteText: body.prepareNoteText, paintNoteBody: body.paintNoteBody, paintNoteExtras: view.paintNoteExtras, hasDoc: doc.hasDoc, createMemoThread: memo.createMemoThread}));
 
 /** show·begin·quit·home은 그 과목 화면의 것(푸는 틀과 같은 나가기·뒤로가기 한 겹). label: 과목 이름(폴더 고르기 창 제목). */
-export function makeNotes(host, {box, today, show, begin, quit, home, notify, label, rt = window.KPTURuntime}) {
-  let folders = [], rows = [], state = 'none', query = '', hits = null, reading = null, seq = 0, thread = null, backTo = '', asked = 0;
+export function makeNotes(host, {topic, box, today, show, begin, quit, home, notify, label, rt = window.KPTURuntime}) {
+  let folders = [], rows = [], state = 'none', query = '', hits = null, reading = null, seq = 0, thread = null, backTo = '', asked = 0, again = '';
   const lib = () => box.value.lib, flat = () => noteShelf(rows).flatMap(g => g.rows);
 
   /** 이은 폴더와 그 아래 폴더의 노트 제목을 받는다. 이은 폴더가 없으면 묻지 않는다. */
   async function load() {
-    const id = lib().folder, my = ++asked; if (!id) { rows = []; state = 'none'; return; }
+    let id = lib().folder; const my = ++asked;
     try {
-      const [{readNoteFolders}, {folderSubtree}, {readFolderNoteTitles}] = await Promise.all([import('../note-folders-data.js'), import('../library-tree.js'), import('../basket-data.js')]);
+      const [{readNoteFolders}, {folderSubtree}, {readFolderNoteTitles}, {withoutLife}] = await Promise.all([import('../note-folders-data.js'), import('../library-tree.js'), import('../basket-data.js'), import('../life-folders.mjs')]);
       const got = await readNoteFolders(rt); if (my !== asked) return; if (!got.ready) throw new Error('STUDY_FOLDERS');
-      folders = got.folders; if (!folders.some(f => f.id === id)) { rows = []; state = 'gone'; return; }
+      folders = got.folders;
+      // 아직 잇지 않았으면: 과목 폴더가 모여 있는 곳에서 이 과목 폴더가 하나뿐일 때 저절로 잇는다(study-model guessLibFolder). 애매하면 [노트 폴더 선택] 한 줄.
+      if (!id) { id = guessLibFolder(withoutLife(folders), topic); if (!id) { rows = []; state = 'none'; return; } box.change(v => { if (!v.lib.folder) v.lib.folder = id; }, {now: true}); }
+      if (!folders.some(f => f.id === id)) { rows = []; state = 'gone'; return; }
       const list = await readFolderNoteTitles([...folderSubtree(folders, id)], {}, rt); if (my !== asked) return;
       rows = list; state = 'ok';
     } catch { if (my === asked) { rows = []; state = 'fail'; } }
@@ -54,7 +57,7 @@ export function makeNotes(host, {box, today, show, begin, quit, home, notify, la
   function section() {
     const head = (...right) => el('div', {class: 'st-line st-lib-head'}, el('h4', {}, '노트', state === 'ok' && rows.length > 0 && el('span', {class: 'st-dim', textContent: ` ${rows.filter(r => lib().read[r.id]).length}/${rows.length}`})), right);
     if (state === 'fail') return [head(button('다시', 'row-act', async () => { await load(); home(); }, {'data-st-lib-retry': ''})), el('p', {class: 'st-dim', textContent: '노트 목록을 불러오지 못했어요'})];
-    if (state !== 'ok') return [head(button('노트 폴더 고르기', 'row-act', e => choose(e.currentTarget), {'data-st-lib-pick': ''})), state === 'gone' && el('p', {class: 'st-dim', textContent: '이어 둔 폴더가 없어졌어요'})];
+    if (state !== 'ok') return [head(button('노트 폴더 선택', 'row-act', e => choose(e.currentTarget), {'data-st-lib-pick': ''})), state === 'gone' && el('p', {class: 'st-dim', textContent: '이어 둔 폴더가 없어졌어요'})];
     const change = button('폴더 바꾸기', 'row-act', e => choose(e.currentTarget), {'data-st-lib-pick': ''});
     if (query) {
       const counts = noteMemoCounts(), list = flat().filter(r => hits?.has(r.id));
@@ -89,7 +92,7 @@ export function makeNotes(host, {box, today, show, begin, quit, home, notify, la
   const side = cur => el('div', {class: 'st-set-src st-lib-side'}, shelf({cur, at: cur, pick: id => open(id)}));
   function frame(pane, id) {
     if (!WIDE.matches) return show(pane);
-    const was = host.querySelector(':scope > .st-lib');
+    const was = pane.isConnected ? null : host.querySelector(':scope > .st-lib'); // 같은 글을 다른 모양으로 옮길 때는 틀을 새로 짠다
     if (!was) { show(el('div', {class: 'st-set st-lib'}, side(id), el('div', {class: 'st-set-q'}, pane))); host.querySelector('.st-lib-side [aria-current="true"]')?.scrollIntoView({block: 'nearest'}); return; }
     // 두 칸: 왼쪽 목록은 그대로 두고(보던 자리·펼친 권) 오른쪽 글만 바꾼다.
     for (const b of was.querySelectorAll('[data-st-note-row]')) { const on = b.dataset.stNoteRow === id; b.setAttribute('aria-current', String(on)); if (on) { b.closest('details').open = true; b.scrollIntoView({block: 'nearest'}); } }
@@ -107,14 +110,14 @@ export function makeNotes(host, {box, today, show, begin, quit, home, notify, la
       el('div', {class: 'st-run-head'}, el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: `${notePlace(r) ? `${notePlace(r)} · ` : ''}${at + 1}/${list.length}`}),
         el('span', {class: 'st-lib-acts'}, button('수정', 'row-act', () => edit(id), {'data-st-note-edit': ''}), button('나가기', 'row-act', leave, {'data-st-quit': ''})))),
       body, el('div', {class: 'st-foot'}, button('이전 과', 'secondary', () => open(prev.id), {disabled: !prev, 'data-st-prev': ''}), button('다음 과', 'primary', () => open(next.id), {disabled: !next, 'data-st-next': ''})));
-    frame(pane, id);
+    reading.pane = pane; frame(pane, id);
     let note, p, ready;
     try { p = await parts(); [note] = await Promise.all([p.readNoteDoc(id, rt), freshMarks()]); ready = note && await p.prepareNoteText(note, {rt, from: {}}); }
     catch { if (my === seq) body.replaceChildren(el('p', {class: 'st-dim', textContent: '노트를 열지 못했어요'}), button('다시', 'secondary', () => open(id, {mark}))); return true; }
     if (my !== seq) return true;
     if (!note) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.'); await load(); if (my === seq) leave(); return false; }
     if (window.KPTUFeatureLock?.noteHidden?.(note)) { leave(); window.KPTUFeatureLock?.askHere?.({title: '노트 잠김'}); return false; }
-    const text = el('div', {class: 'basket-read-text line-w st-note-text', 'data-st-note': id, 'data-st-title': note.title || '노트', role: 'region', 'aria-label': '노트 본문'});
+    const text = el('div', {class: 'note-read-text line-w st-note-text', 'data-st-note': id, 'data-st-title': note.title || '노트', role: 'region', 'aria-label': '노트 본문'});
     const html = el('div', {class: 'basket-html-views', role: 'region', 'aria-label': 'HTML 첨부 화면'}), photos = el('div', {class: 'note-photos', role: 'region', 'aria-label': '사진'}), files = el('div', {class: 'note-files', role: 'region', 'aria-label': '첨부 파일'});
     const memos = el('section', {class: 'memo-th st-note-memos', 'aria-label': '댓글'});
     body.replaceChildren(el('h3', {class: 'st-title', textContent: note.title || '노트'}), text, html, photos, files, memos);
@@ -128,20 +131,22 @@ export function makeNotes(host, {box, today, show, begin, quit, home, notify, la
     for (const b of host.querySelectorAll(`.st-lib-side [data-st-note-row="${id}"] .st-num`)) b.classList.add('is-done');
     return true;
   }
-  // 수정은 노트 화면의 기존 길로(그 노트를 노트 화면에서 연다). 돌아오면 [이어서 읽기]가 이 과다.
-  async function edit(id) { const {openNote} = await import('../source-open.js'); void openNote(id, {rt}); }
+  // 수정은 노트 화면의 기존 길로(그 노트를 노트 화면에서 연다). 공부로 돌아오면 읽던 과를 다시 연다(고친 글을 새로 받는다).
+  async function edit(id) { const {openNote} = await import('../source-open.js'); again = id; if (await openNote(id, {rt}) === false) again = ''; }
+  /** 공부 칸에 다시 들어왔을 때: 수정하러 나갔던 과가 있으면 그 과를 다시 연다. */
+  async function resume() { const id = again; again = ''; if (id && !reading) { await load(); await open(id); } }
   // 댓글이 달리거나 지워지면 보이는 줄의 댓글 수만 고친다(줄을 다시 그리지 않는다).
   onMemoChange(() => { if (!host.isConnected) return; const counts = noteMemoCounts(); for (const b of host.querySelectorAll('[data-st-note-row]')) { const n = counts.get(b.dataset.stNoteRow), t = n ? `댓글 ${n}` : '', at = b.querySelector('[data-st-note-memos]'); if (at && at.textContent !== t) at.textContent = t; } });
-  // 폴드를 접거나 펴면(한 칸 ↔ 두 칸) 읽던 과를 그 모양으로 다시 연다.
-  WIDE.addEventListener('change', () => { if (reading && host.isConnected) void open(reading.id); });
-  return {load, section, settle, open, stop, find, get linked() { return state === 'ok'; }, get query() { return query; }, get reading() { return !!reading; }};
+  // 폴드를 접거나 펴면(한 칸 ↔ 두 칸) 읽던 글 칸을 그대로 새 틀로 옮긴다(다시 받지 않는다 — 읽던 글이 비었다 차지 않게).
+  WIDE.addEventListener('change', () => { if (reading?.pane && host.isConnected) frame(reading.pane, reading.id); });
+  return {load, section, settle, open, stop, find, resume, get linked() { return state === 'ok'; }, get query() { return query; }, get reading() { return !!reading; }};
 }
 
 /** 노트만 있는 과목(텔레마케팅)의 화면. 다른 과목과 같은 모양의 screen을 돌려준다. */
 export function mountNotesOnly(host, {box, today, onRun, notify, label}) {
   const show = (...kids) => { host.replaceChildren(...kids.flat(3).filter(Boolean)); host.closest('.st')?.scrollIntoView({block: 'start'}); };
   const quit = () => { lib.stop(); onRun(false); home(); };
-  const lib = makeNotes(host, {box, today, show, begin: () => onRun(true), quit, home: () => home(), notify, label});
+  const lib = makeNotes(host, {topic: 'tele', box, today, show, begin: () => onRun(true), quit, home: () => home(), notify, label});
   function home() { show(lib.section()); lib.settle(); }
-  return {home, stop: () => { lib.stop(); void box.flush(); }, ready: lib.load(), refresh: lib.load, notes: lib, leaveText: () => ''};
+  return {home, stop: () => { lib.stop(); void box.flush(); }, ready: lib.load(), refresh: lib.load, resume: lib.resume, notes: lib, leaveText: () => ''};
 }

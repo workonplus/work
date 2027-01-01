@@ -52,7 +52,7 @@ const routeStyles={
   plants:['./life.css','./life-plants-map.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   // GOALS-TAB: 생활 › 준비(생활 두 칸 틀 life.css + 이 칸의 줄 모양 goals.css)
   // STUDY-TAB: 생활 › 공부(한국사·영어 말하기)
-  study:['./life.css','./study.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  study:['./life.css','./study.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./markdown-view.css','./ed-doc.css','./memo-thread.css','./ui-standard.css'],
   goals:['./life.css','./goals.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   recs:['./recs.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   // OUTSIDE-글상세·관심환류 ③: Now 한 메뉴(사회운동·뉴스·보관·문장 찾기 탭 + 글 상세). 옛 news 화면은 Now [뉴스] 탭.

@@ -16,7 +16,7 @@ const tips = rows => el('dl', {class: 'st-kv is-year is-tips'}, rows.map(([k, li
 export function mountPlant(host, {box, today, askStudy, onRun, notify}) {
   const quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'plant'}), {show, begin, stop, quit, head, drill, day, read} = quiz;
   // 노트 폴더에 써 둔 학습 노트(notes.js): 퀴즈·카드 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
-  const lib = makeNotes(host, {box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '식물보호'});
+  const lib = makeNotes(host, {topic: 'plant', box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '식물보호'});
   const wait = () => due(box.value, day()).filter(id => Q.has(id));
   /** 오늘 복습할 것 먼저, 모자라면 덜 푼 것으로 채운다. */
   const pick = () => shuffle([...new Set([...wait(), ...least(box.value, ITEMS.map(x => x[0])).map(n => `q${n}`)])].slice(0, COUNT));
@@ -40,7 +40,7 @@ export function mountPlant(host, {box, today, askStudy, onRun, notify}) {
 
   // ---------- 처음 화면 ----------
   function home() {
-    if (lib.query) { show(lib.section()); return; } // 찾는 중에는 찾은 노트만
+    if (lib.query) { show(lib.section()); return; } // 찾기 칸에 글이 있으면 찾은 노트만
     const v = box.value, back = wait().length, know = ITEMS.filter(([n]) => v.box[`q${n}`]?.b > 0).length;
     show(el('div', {class: 'st-card'}, el('p', {}, el('b', {textContent: '병 이름 보고 병원체 맞히기'}), el('span', {class: 'st-dim is-block', textContent: back ? `오늘 복습할 것 ${back}개부터 나와요.` : '틀린 것은 내일, 맞힌 것은 며칠 뒤에 다시 나와요.'})),
       el('div', {class: 'st-row'}, button(`퀴즈 ${COUNT}문제`, 'primary', () => drill('퀴즈', pick()), {'data-st-go': ''}), button(`카드 ${COUNT}장`, 'secondary', () => cards(pick()), {'data-st-cards': ''}), button(`함정만 ${TRAPS.length}문제`, 'secondary', () => drill('함정', shuffle(TRAPS)), {'data-st-traps': ''})),
@@ -56,5 +56,5 @@ export function mountPlant(host, {box, today, askStudy, onRun, notify}) {
     if (name === 'tips' || name === 'twins') home(); else quiz.look(name.replace(/\.why$/, ''));
     return true;
   }
-  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, notes: lib, leaveText: quiz.leaveText};
+  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, resume: lib.resume, notes: lib, leaveText: quiz.leaveText};
 }

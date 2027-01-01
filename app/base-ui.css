@@ -665,3 +665,12 @@ html.anchored-drag-active,html.anchored-drag-active *{user-select:none;-webkit-u
 
 /* 요청 4944: 글 속 주소를 저절로 링크로 바꾼 것(video-embed.mjs autoLink). 긴 주소는 칸 안에서 접힌다(글자·주소는 그대로). */
 a.auto-link{color:var(--kptu-link);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+
+/* 노트 글 읽기(요청 5574번): 노트 화면의 읽는 글 칸(#basketView .basket-read-text)과 다른 화면에서 같은 노트를 읽는 칸(.note-read-text — 생활 › 공부)이 함께 쓰는 글 모양.
+   전에는 노트 화면 모양 파일(basket.css)에만 있어 다른 화면에서 읽으면 줄 간격·줄바꿈이 달랐다. 자리(여백·테두리·폭)는 화면마다 자기 파일에 둔다. */
+:is(#basketView .basket-read-text,.note-read-text){ font-size:15px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; color:var(--kptu-ink); }
+:is(#basketView .basket-read-text,.note-read-text).md-body{ white-space:normal; }
+#appView :is(#basketView .basket-read-text,.note-read-text).md-body :is(td,th){ overflow-wrap:normal; word-break:keep-all; }
+#appView :is(#basketView .basket-read-text,.note-read-text).md-body table{ -webkit-overflow-scrolling:touch; }
+/* 접는 줄(글 속 접기 포함)의 누르는 높이: 노트 화면 전체와 다른 화면의 노트 글 칸이 같다. */
+:is(#basketView,.note-read-text) details > summary{ min-height:44px; align-content:center; cursor:pointer; }

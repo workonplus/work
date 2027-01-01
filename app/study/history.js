@@ -34,7 +34,7 @@ export function mountHistory(host, {box, today, askStudy, onRun, notify}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, topic: 'history'}), {show, begin, stop, quit, head: headOf, item, drill, day, read} = quiz;
 
   // 노트 폴더에 써 둔 학습 노트(notes.js): 처음 화면 아래에 권·과 목록, 누르면 이 칸 안에서 읽는다.
-  const lib = makeNotes(host, {box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '한국사'});
+  const lib = makeNotes(host, {topic: 'history', box, today, show, begin, quit: () => { lib.stop(); quit(); }, home: () => home(), notify, label: '한국사'});
 
   // ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
   function spec(id) {
@@ -118,7 +118,7 @@ export function mountHistory(host, {box, today, askStudy, onRun, notify}) {
 
   // ---------- 처음 화면 ----------
   function home() {
-    if (lib.query) { show(lib.section()); return; } // 찾는 중에는 찾은 노트만
+    if (lib.query) { show(lib.section()); return; } // 찾기 칸에 글이 있으면 찾은 노트만
     const v = s(), now = day(), n = nextLesson(v, LESSONS.length), left = LESSONS.filter((_, i) => !v.done[i]).length, wait = due(v, now).filter(known), cur = v.cur && LESSONS[v.cur.i] ? v.cur : null;
     const todayDone = Object.values(v.done).some(x => x.d === now), ready = learned(v, LESSONS);
     const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
@@ -146,5 +146,5 @@ export function mountHistory(host, {box, today, askStudy, onRun, notify}) {
     else if (name.startsWith('note-')) note(NOTES[n], n, true); else quiz.look(name.replace(/\.why$/, ''));
     return true;
   }
-  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, notes: lib, leaveText: quiz.leaveText};
+  return {home, stop() { lib.stop(); stop(); }, peek, ready: lib.load(), refresh: lib.load, resume: lib.resume, notes: lib, leaveText: quiz.leaveText};
 }

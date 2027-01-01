@@ -71,7 +71,8 @@ export function mountStudy(root, rt = window.KPTURuntime) {
     if (running && scope === now && !ask) { onRun(false); rest(); router()?.setPlace?.(VIEW, placeOf(tab)); return; }
     if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; tab = ''; scope = now; onRun(false); }
     if (ask && await asked()) return;
-    const st = router()?.place?.(VIEW)?.st; return open(PARTS[st] ? st : 'history');
+    const st = router()?.place?.(VIEW)?.st; await open(PARTS[st] ? st : 'history');
+    await parts[tab]?.screen.resume?.(); // 노트를 수정하러 나갔다 돌아왔으면 읽던 과로
   }
   // 화면을 떠나면 마이크·말소리·시계를 바로 멈추고 못 보낸 진도를 보낸다.
   const leave = () => { if (running) onRun(false); parts[tab]?.screen.stop(); };

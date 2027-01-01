@@ -4,8 +4,8 @@
 .st{ --st-ok:var(--ds-goal-ok-ink); --st-ok-bg:var(--ds-goal-ok-bg); --st-no:var(--ds-goal-over-ink); --st-no-bg:var(--ds-goal-over-bg); max-width:var(--ds-read-line-width); margin:0 auto; padding:0 var(--ds-gap-pane); word-break:keep-all; overflow-wrap:anywhere; scroll-margin-top:var(--kptu-stick-top,0px); }
 .st-top{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
 #appView .st [hidden]{ display:none; }
-.st p{ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; }
-.st h4{ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
+.st p:where(:not(.note-read-text p)){ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; } /* 공부 칸에서 읽는 노트의 글은 노트 글 모양 그대로(base-ui.css·ed-doc.css) */
+.st h4:where(:not(.note-read-text h4)){ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
 .st-title{ margin:0 0 8px; font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
 .st .st-dim{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .st .is-block{ display:block; }
@@ -112,8 +112,7 @@
 .st-lib-acts{ display:flex; align-items:center; gap:10px; }
 .st-note-row .st-num{ width:auto; min-width:2.6em; }
 #appView .st .st-lesson[aria-current="true"]{ background:var(--kptu-surface-subtle); font-weight:var(--ds-weight-medium); }
-.st-note-text{ margin:0 0 12px; font-size:var(--ds-text-read); line-height:1.7; color:var(--kptu-ink); overflow-wrap:anywhere; }
-.st-note-text:not(.md-body):not(:has(> .ed-doc)){ white-space:pre-wrap; }
+.st-note-text{ margin:0 0 12px; }
 .st-note-memos{ margin-top:16px; }
 @media (min-width:600px){
   .st-set.st-lib{ grid-template-columns:minmax(0,15em) minmax(0,1fr); }
