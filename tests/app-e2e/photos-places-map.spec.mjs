@@ -193,7 +193,7 @@ test.describe('폰 앱', () => {
     await page.goBack();
     // 줄을 눌렀으니 그 도시 세 자리의 점이 따로따로, 장소 판에 가리지 않고 모두 보인다.
     const city = page.locator('[data-fake-mark][aria-label^="오슬로, 노르웨이"]'); await expect(city).toHaveCount(3); await expect.poll(async () => (await fakeDots(page)).filter(d => d.label.startsWith('오슬로')).map(d => Number(d.n)).sort((a, b) => a - b)).toEqual([1, 3, 9]);
-    const map = await c.root.locator('.photos-pl-canvas').boundingBox(), sheet = c.root.locator('[data-pl-sheet]'), low = (await sheet.boundingBox()).y;
+    const sheet = c.root.locator('[data-pl-sheet]'), map = await laidOutBox(c.root.locator('.photos-pl-canvas')), low = (await laidOutBox(sheet)).y;
     for (const b of await city.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }))) { expect(b[0]).toBeGreaterThanOrEqual(map.x); expect(b[1]).toBeLessThanOrEqual(map.x + map.width); expect(b[2]).toBeGreaterThanOrEqual(map.y); expect(b[3]).toBeLessThanOrEqual(low); }
     await shot(page, 'merged-row-412'); expect(await sumDots(page)).toBe(16);
     // 점 하나 = 그 자리 9장만(이름은 목록과 같음), 모두 보기도 9장. 지도는 움직이지 않는다.

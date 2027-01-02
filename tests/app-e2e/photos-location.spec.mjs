@@ -20,7 +20,7 @@ function photos(big = 70) {
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},30%,74%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},24%,48%)"/></svg>`; };
 const shot = async (page, name) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
 
-async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = []} = {}) {
+async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = [], names = NAMES} = {}) {
   const db = new Map(Object.entries(mine)), sent = [], seen = {reads: [], gets: []};
   const rowNow = x => { const m = db.get(x[0]); return old ? x.slice(0, 10) : x[4] === null && m ? [...x.slice(0, 4), m[0], m[1], ...x.slice(6, 10), true] : x; };
   const {state} = await phonePhotosFixture(page, {app, can: {places: true}, before: async () => {
@@ -28,7 +28,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES.filter(f => f !== 'full_app'), 'full_app']}));
     await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_photo_place'), r => {
       const fn = new URL(r.request().url()).pathname.split('/').pop(), body = r.request().postDataJSON() || {};
-      if (fn === 'app_photo_place_names_read') return r.fulfill({json: {names: Object.entries(NAMES).map(([c, n]) => [c, n, null]), left: 200}});
+      if (fn === 'app_photo_place_names_read') return r.fulfill({json: {names: Object.entries(names).map(([c, n]) => [c, n, null]), left: 200}});
       seen.reads.push(body); const rows = points.map(rowNow).filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 5000);
       return r.fulfill({json: {on: true, none: body.p_after ? null : points.map(rowNow).filter(x => x[4] === null).length, next: from + 5000 < rows.length ? part.at(-1)[0] : null, rows: part}});
     });
@@ -171,6 +171,15 @@ test.describe('PC 1280', () => {
     await own.last().click({button: 'right'}); await expect(page.locator('#photosPhotoMenu')).toBeVisible(); await expect(page.locator('#photosPhotoMenu').getByRole('button', {name: /위치/})).toHaveCount(0); await page.locator('#photosPhotoMenu').getByRole('button', {name: '선택', exact: true}).click(); await c.root.locator('[data-photos-sel] [data-photos-sel-all]').click();
     await c.root.locator('[data-photos-act-more]').click(); await page.getByRole('button', {name: '위치 지우기'}).or(page.getByRole('menuitem', {name: '위치 지우기'})).filter({visible: true}).first().click(); await expect(c.note).toContainText('2장의 위치를 지웠어요'); await expect(own).toHaveCount(3); expect(c.db.size).toBe(0);
     await c.root.locator('[data-photos-place-back]').click(); await expect(c.go).toHaveText('위치 없는 사진 136장'); expect(c.state.errors).toEqual([]);
+  });
+
+  test('지도 점으로 연 격자는 위치를 지운 뒤에도 그 자리 사진만(같은 이름의 다른 자리가 섞이지 않음), 목록 줄은 합친 장수', async ({page}) => {
+    const same = Object.fromEntries(Object.keys(NAMES).map(k => [k, '가상시 한동네'])), c = await start(page, 1280, {mine: {L2: A, L3: A}, names: same}), row = c.root.locator('[data-pl-place]'), own = c.root.locator('[data-photos-open]');
+    await expect(row).toHaveCount(1); await expect(row.locator('.photos-pl-n')).toHaveText('7장'); await row.click();
+    await page.locator('[data-fake-mark][aria-label="가상시 한동네, 사진 5장"]').click(); await expect(row).toHaveAttribute('aria-current', /.*/); await c.root.locator('[data-pl-all]').click(); await expect(own).toHaveCount(5);
+    await own.first().click({button: 'right'}); await page.locator('#photosPhotoMenu').getByRole('button', {name: '선택', exact: true}).click(); await c.root.locator('[data-photos-sel] [data-photos-sel-all]').click();
+    await c.root.locator('[data-photos-act-more]').click(); await page.getByRole('button', {name: '위치 지우기'}).or(page.getByRole('menuitem', {name: '위치 지우기'})).filter({visible: true}).first().click(); await expect(c.note).toContainText('2장의 위치를 지웠어요'); await expect(own).toHaveCount(3);
+    await c.root.locator('[data-photos-place-back]').click(); await expect(row.locator('.photos-pl-n')).toHaveText('5장'); expect(c.state.errors).toEqual([]);
   });
 
   test('그사이 원본 위치가 생긴 사진은 빼고 모두 넣는다 · 중간에 끊기면 들어간 장수만 말하고 되돌리기도 그것만', async ({page}) => {
