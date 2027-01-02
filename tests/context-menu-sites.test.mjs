@@ -18,6 +18,7 @@ const KNOWN = [
   'reading.js' /* S68-09 READ-읽을거리함: 읽을 거리 줄 ⋯([읽음]·[사업에 연결]·[원문 다시 가져오기]·[삭제]) — 공통 우클릭이 그 줄 ⋯을 연다(tests/app-e2e/reading.spec.mjs) */,
   'suborganizations.js', 'task-due.mjs' /* LOOK-다섯가지 ①: 할 일 한 줄 부품(할 일·조직·사업·회의 줄의 ⋮ — 그 줄들은 이미 아래 화면들이 본다) */, 'task-files.js' /* DESIGN-단추정리 ①: 할 일 수정 창 첨부 줄 끝 ⋯([내려받기]·[교체]·[빼기], data-ctx="off" — 창 안 칸이라 우클릭 메뉴 없음) */, 'task-inline.js', 'task-workflow.js', 'telegram-feed.js', 'workplace-detail.js',
   'memo-thread.js' /* MTL1: 글 아래 '메모 n' 칸 메모 줄 꼬리 ⋯(좁은 터치 화면만, [댓글 수정]·[복사]·[댓글 삭제]) — 우클릭·Shift+F10·꾹 누르기는 그 부품이 직접(row-menu.js bindRowMenuInput, tests/app-e2e/memo-row-full-width.spec.mjs) */,
+  'photo-pick.js' /* 이슈 5644 사진 고르기 창 머리 ⋯(크기·가져올 곳·이 기기의 파일) — 줄이 아니라 창 하나의 메뉴다. 사진 칸 우클릭은 [크게 보기](tests/app-e2e/photo-pick.spec.mjs) */,
   'note-photos.js' /* NOTE-사진만보기: 사진만 있는 노트 읽기 화면 사진 아래 '이름 · 크기 ⋯'(첨부 ⋯와 같은 메뉴) — PC 우클릭은 공용 context-menu.js가 그 사진의 ⋯을 연다(tests/app-e2e/note-photo-only.spec.mjs) */,
   'files-trash.js' /* PHONE-폴더휴지통: [파일] 이 폰 휴지통 시트 줄 ⋯([원래 자리로 복구]·[영구 삭제] 시트 안 펼침, data-ctx="off" — 맨 위 겹 시트 안 줄이라 우클릭 메뉴 없음, tests/app-e2e/files-phone-app-trash.spec.mjs) */,
   'tg-room-settings.js' /* 요청 5420 내 프로필 › 텔레그램 방·이름의 방·사람 줄 ⋯ — 줄 누르기·우클릭·꾹 누르기가 같은 메뉴(row-menu.js bindRowMenuInput, tests/app-e2e/tg-room-settings.spec.mjs) */,

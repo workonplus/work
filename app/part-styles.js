@@ -37,6 +37,7 @@ export const PART_STYLES = Object.freeze({
   'photo-places': ['./photo-places.css'],
   'photo-noloc': ['./photo-noloc.css'],
   'photo-place-pick': ['./photo-noloc.css'],
+  'photo-pick': ['./photo-pick.css'],
   'photo-plant': ['./life.css'],
   'marquee-select': ['./marquee-select.css'],
   'folder-dest-sheet': ['./folder-tree.css', './folder-dest-sheet.css'],

@@ -11,7 +11,7 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {seoulParts, seoulDate, addSeoulDays, seoulDateKey, formatSeoulTime} from './meeting-time.js';
 import {readDiaryMonth, readDiaryDay, readDiaryById, returnDiaryDay, createDiary, saveDiaryText, removeDiaryPhoto, removeDiaryPhotos, moveDiaryDay, pruneDiaryPhotos, dropEmptyDiary, uploadDiaryPhoto, shrinkPhoto, diaryUploadText, photoElement,
   diaryPhotos, diaryCover, diaryText, takeRequestedDay, takeRequestedWrite, todayKey, ownerScope, validateDiaryText, DIARY_MAX_PHOTOS, DIARY_COMMENT_MAX,
-  photoComments, cleanComments, saveDiaryComments, diaryPhotoUrl, bodyPhotoIds, HOLD_TEXT} from './diary-data.js';
+  photoComments, cleanComments, saveDiaryComments, saveDiaryOrigins, diaryPhotoUrl, bodyPhotoIds, HOLD_TEXT} from './diary-data.js';
 import {SIZE_BUTTONS, WIDE_QUERY, currentCols, isWide, paintGrid, paintButtons, changeCols, attachPinch} from './photo-grid-size.js';
 import {putBack, stripFailText} from './photo-viewer-model.mjs';
 import {pairUp, twinCopies, localFirst} from './photo-sources-model.mjs';
@@ -40,6 +40,7 @@ import {createDiaryList} from './diary-list.js';
 import {inDiaryPhoto} from './diary-list-model.mjs';
 import {viewPrefs} from './view-prefs.js';
 import {iconHtml} from './tree-icons.js';
+import {picksInApp} from './photo-pick-open.js'; // 사진 단추: 앱 안 사진 고르기 창(photo-pick.js)을 열지 기본 창을 열지
 import {photoContextLine} from './diary-context-model.mjs';
 // OD-연결아이콘: 원드라이브 연결 표시는 [오늘] 오른쪽 아이콘 하나 + 드롭다운(공용 부품, 사진 메뉴도 같은 부품).
 import {odLinkButtonHtml, paintOdLink, createOdLinkMenu} from './od-link.js';
@@ -977,7 +978,7 @@ function renderEditor(message = '') {
     if (entry.body) return; // S67-20: 글 안 사진은 글 칸 위 올리는 줄(편집기)에만 보인다
     const cell = document.createElement('div'); cell.className = 'diary-thumb-cell';
     const item = document.createElement('div'); item.className = 'diary-thumb' + (entry.up ? '' : ' pending'); item.dataset.diaryPending = String(i);
-    const img = document.createElement('img'); img.alt = entry.file.name; img.src = entry.url; item.append(img, inlineButton(entry.up?.drive_file_id || '', entry.file.name));
+    let img = entry.view; if (!img) { img = document.createElement('img'); img.alt = entry.file.name; img.src = entry.url; } item.append(img, inlineButton(entry.up?.drive_file_id || '', entry.file.name));
     const out = document.createElement('button'); out.type = 'button'; out.className = 'icon-btn'; out.dataset.diaryUnpick = String(i);
     out.setAttribute('aria-label', `${entry.file.name} 선택 취소`); out.textContent = '×'; item.append(out);
     cell.append(item, commentInput(entry.comment, entry.file.name, 'data-diary-pending-comment', String(i))); thumbs.append(cell);
@@ -1124,7 +1125,7 @@ function sendBehind(session, list) {
     entry.failed = ''; entry.behind = true;
     if (entry === session.current) continue; // 요청 3665 ②: [저장]이 기다리지 않은, 지금 가는 한 장은 이미 막대가 있다
     for (const job of uploadJobs()) if (job.file === entry.file && job.phase === 'failed') job.cancel();
-    entry.job = trackUpload({file:entry.file, name:entry.file.name, size:entry.file.size, waiting:true, group});
+    entry.job = trackUpload({file:entry.file, name:entry.file.name, size:entry.size || entry.file.size, waiting:true, group});
   }
   session.hold = false;
   pumpUploads(session);
@@ -1143,6 +1144,7 @@ async function finishBehind(session) {
       fresh = await readDiaryById(session.row.id, rt);
       try {
         if (fresh && Object.keys(comments).length) fresh = await saveDiaryComments(fresh, {...photoComments(fresh), ...comments}, rt, {strict:true});
+        if (fresh) fresh = await saveDiaryOrigins(fresh, originsOf(done), rt);
         // 요청 3665 ②: 사진만 남긴 새 일기를 첫 사진이 붙기 전에 저장했으면 자리 지킴 글(공백 하나)이 남아 있다 — 사진이 붙었으니 지운다.
         if (fresh && fresh.raw_text === HOLD_TEXT && fresh.attachments?.length && !fresh.doc) fresh = await saveDiaryText(fresh, '', rt, {strict:true});
         break;
@@ -1185,17 +1187,17 @@ async function runUploads(session) {
     const queue = session.pending.filter(entry => !entry.up && !entry.failed), entry = queue[0];
     if (!entry) return;
     // 다음 사진은 미리 줄여 둔다(줄이는 동안 실패는 그 사진 차례에 알린다).
-    for (const next of queue.slice(0, UPLOAD_AHEAD)) if (!next.photo) { next.photo = shrinkPhoto(next.file); next.photo.catch(() => {}); }
+    for (const next of queue.slice(0, UPLOAD_AHEAD)) if (!next.photo) { next.photo = next.take ? next.take().then(shrinkPhoto) : shrinkPhoto(next.file); next.photo.catch(() => {}); }
     if (!session.row && !await makeRow(session)) return;
     if (session.hold) return;
     if (!alive() || !session.pending.includes(entry)) continue;
     session.current = entry;
     // 차례가 오면 바로 막대를 보인다(줄이기가 남아 있어도 0%부터). 창을 닫은 뒤 뒤에서 올리는 사진은 미리 만든 '대기' 표시를 쓴다(묶음 %가 끝까지 한 방향).
-    const job = entry.job || trackUpload({file:entry.file, name:entry.file.name, size:entry.file.size});
+    const job = entry.job || trackUpload({file:entry.file, name:entry.file.name, size:entry.size || entry.file.size});
     entry.job = null; job.start?.();
     if (edit === session) paintPendingUploads();
     try {
-      const sent = await uploadDiaryPhoto(session.row, entry.photo, {rt, isCurrent:alive, source:entry.file, job});
+      const sent = await uploadDiaryPhoto(session.row, entry.photo, {rt, isCurrent:alive, source:entry.file, job, taken:entry.take ? entry.taken : undefined});
       session.row = {...session.row, attachments:sent.attachments};
       if (!sent.added) throw Object.assign(new Error(), {code:'note_save_result_unknown'});
       entry.up = sent.added;
@@ -1323,6 +1325,20 @@ async function askCloseEditor(anchor) {
   // 묻는 동안 저장이 시작됐거나 다른 일기로 바뀌었으면 닫지 않는다.
   if (edit !== open || edit.busy) return;
   closeEditor({force:true});
+}
+// 고른 사진의 원본 식별값 {올라간 파일 id: 'phone:…'}. 일기에 적어 두면 사진 고르기 창이 '넣음'으로 보인다.
+const originsOf = list => Object.fromEntries(list.filter(entry => entry.up && entry.origin).map(entry => [entry.up.drive_file_id, entry.origin]));
+// 사진 단추: 앱 안 사진 고르기 창(photo-pick.js, 그날 사진부터)을 연다. 사진 화면이 없는 계정·가져올 곳이 없을 때는 전처럼 기본 창.
+async function choosePhotos(button) {
+  if (!picksInApp(rt, {drive:odRead && !od.failed ? !!(od.connected && od.folder) : null})) { editor.querySelector('[data-diary-input]')?.click(); return; }
+  const session = edit;
+  let got;
+  try { got = await import('./diary-photo-pick.js').then(m => m.pickForDiary({session, day:session.toDay || session.day, room:DIARY_MAX_PHOTOS - usedSlots(session), trigger:button, rt})); }
+  catch { if (edit === session) setEditorStatus('사진 선택 창을 열지 못했어요. 다시 눌러 주세요.'); return; }
+  if (!got || edit !== session || session.busy) return;
+  session.pending.push(...got.entries.slice(0, Math.max(0, DIARY_MAX_PHOTOS - usedSlots(session))));
+  if (got.files.length) return pick(got.files);
+  renderEditor(); pumpUploads(session);
 }
 async function pick(files) {
   const open = edit;
@@ -1526,6 +1542,7 @@ async function save() {
         if (to && fresh && fresh.journal_day !== to) fresh = await moveDiaryDay(fresh, to, rt);
         if (fresh && fresh.journal_day !== day) { session.movedFrom ||= day; movedRow(fresh, day); day = session.day = fresh.journal_day; session.toDay = session.freeDay = null; }
         if (fresh) fresh = await saveDiaryComments(fresh, comments, rt, {strict:true});
+        if (fresh) fresh = await saveDiaryOrigins(fresh, originsOf([...savedUp]), rt);
         break;
       } catch (error) {
         // 요청 3665 ②: 글은 그대로인데 판만 옮겨졌으면(기다리지 않은 사진이 그사이 저장됨) 다시 읽어 저장한다(최대 3번). 다른 곳에서 글이 바뀐 것은 멈춘다.
@@ -1760,7 +1777,7 @@ root.addEventListener('click', event => {
   if (button.matches('[data-diary-head-more]')) return toggleEditorMenu(button);
   if (button.matches('[data-diary-delete]')) return removeDiary(edit ? edit.row : rows.get(selected));
   if (button.matches('[data-diary-editor-close]')) return askCloseEditor(button);
-  if (button.matches('[data-diary-pick]')) return editor.querySelector('[data-diary-input]')?.click();
+  if (button.matches('[data-diary-pick]')) return choosePhotos(button);
   if (button.matches('[data-diary-unpick]')) { const entry = edit.pending[Number(button.dataset.diaryUnpick)]; if (entry && !edit.busy) dropEntry(edit, entry); return; }
   if (button.matches('[data-diary-remove]')) return removePhoto(button.dataset.diaryRemove, button);
   if (button.matches('[data-diary-save]')) return save();

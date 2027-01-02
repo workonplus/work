@@ -138,9 +138,9 @@ test('DIARY-넣은사진원본: 넣을 때 적은 원본 식별값으로 원드�
   }
   assert.equal(inDiaryPhoto({source:'onedrive', key:'OD1'}, null), false);
 });
-test('DIARY-넣은사진원본: originKey는 원드라이브·폰만, withOrigins는 다른 칸을 지키며 더한다', () => {
+test('DIARY-넣은사진원본: originKey는 사진 출처 셋만, withOrigins는 다른 칸을 지키며 더한다', () => {
   assert.equal(originKey('onedrive', 'X'), 'onedrive:X'); assert.equal(originKey('phone', 'ms:5'), 'phone:ms:5');
-  assert.equal(originKey('upload', 'X'), ''); assert.equal(originKey('gdrive', 'X'), ''); assert.equal(originKey('onedrive', ''), '');
+  assert.equal(originKey('upload', 'X'), ''); assert.equal(originKey('gdrive', 'gd:X'), 'gdrive:gd:X'); assert.equal(originKey('other', 'X'), ''); assert.equal(originKey('onedrive', ''), '');
   const meta = {starred_at:'t', photo_comments:{a:'c'}, photo_origins:{a:'onedrive:1'}};
   assert.deepEqual(withOrigins(meta, {b:'phone:ms:2', c:'bad', d:'upload:x'}), {starred_at:'t', photo_comments:{a:'c'}, photo_origins:{a:'onedrive:1', b:'phone:ms:2'}});
   assert.deepEqual(withOrigins(null, {a:'onedrive:1'}), {photo_origins:{a:'onedrive:1'}});
