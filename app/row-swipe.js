@@ -158,13 +158,35 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   let inPane = false;
   function seatBar() {
     const b = ensureBar(), pane = select.seat?.() || (root.matches('.kptu-follow-pane') ? root : null);
-    if (!pane) { inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); return b; }
-    if (pane.firstElementChild === b) return b;
+    if (!pane) { const y = document.scrollingElement.scrollTop; inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); overlay(b, root, null, y); return b; }
+    if (pane.firstElementChild === b) { overlay(b, pane, pane, pane.scrollTop); return b; }
     // 내려 둔 목록이면 보던 줄이 그 자리에 있게 막대가 더한 높이만큼 더 내린다(다시 앉히는 때는 스크롤 값에 이미 들어 있다).
     const y = pane.scrollTop, was = pane.scrollHeight, again = inPane;
-    pane.prepend(b); inPane = true;
+    pane.prepend(b); inPane = true; overlay(b, pane, pane, y);
     if (y) pane.scrollTop = again ? y : y + pane.scrollHeight - was;
     return b;
+  }
+  // 막대는 흐름에서 자리를 차지하지 않는다(요청 5553번: 맨 위에서 고르면 줄이 막대만큼 내려갔다): 첫 줄 위의 머리 자리(거르기·묶음 이름)에 겹쳐 서고,
+  // 그 자리가 막대보다 낮으면 모자란 만큼만 목록 위로 올라선다. 따로 구르는 칸 안은 위로 나갈 수 없으므로 자리가 모자라면 전처럼 흐름 안에 선다.
+  function overlay(b, box, pane, y) { // y = 막대를 앉히기 전의 굴린 자리
+    const first = [...root.querySelectorAll(row)].find(el => el.getClientRects().length), high = b.offsetHeight, at = el => el.getBoundingClientRect().top;
+    const put = (up, down) => { b.style.setProperty('--row-pick-up', `${up}px`); b.style.setProperty('--row-pick-down', `${down}px`); };
+    const room = first ? at(first) - at(box) + (pane ? box.scrollTop : 0) : 0;
+    if (!first || (pane && room < high)) { put(0, 0); return; }
+    const scroller = pane || document.scrollingElement; scroller.style.overflowAnchor = 'none'; // 재는 사이 브라우저가 굴린 자리를 맞추려 들지 않게
+    b.style.position = 'absolute'; const bare = at(first); // 막대가 없을 때의 줄 자리
+    b.style.position = 'relative'; // 붙어 있는(sticky) 동안에도 제자리를 잰다
+    let up = 0, down = -high; put(up, down);
+    // 머리 한 줄(묶음 이름)뿐이거나 그보다 좁으면 첫 줄 바로 위에 맞춘다 — 목록 맨 위에 맞추면 막대 아래로 머리 글자가 조금 비어져 나온다.
+    // 이웃 여백과 겹치거나(collapse) 틈(gap)이 있는 칸은 값대로 움직이지 않아 잰 만큼 고친다(보통 한두 번이면 맞는다).
+    for (let n = 0; n < 4; n++) {
+      const off = at(first) - bare, lift = room < high * 1.5 ? Math.round(bare - high - at(b)) : 0;
+      if (Math.abs(off) < .5 && !lift) break;
+      up += lift; down -= off + lift; put(up, down);
+    }
+    const off = at(first) - bare; if (off) put(up, down - off);
+    b.style.position = ''; if (scroller.scrollTop !== y) scroller.scrollTop = y;
+    scroller.style.overflowAnchor = '';
   }
   function paintPick() {
     const on = picking();

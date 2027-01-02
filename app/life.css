@@ -213,6 +213,8 @@
 /* 세 벌을 나란히 두는 것은 넓은 화면에서 이 칸도 넓을 때만. 코디를 열어 목록 칸이 좁아지면(펼친 폴드·884 두 칸) 폰처럼 한 벌씩 넘긴다 — 셋으로 나누면 옷 이름이 한 글자로 잘린다. */
 @media (min-width:600px){
   @container lo-home (min-width:320px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
+  /* 세 벌이 나란한데 칸이 좁으면(두 칸에서 목록을 넓혔을 때·1280 두 칸) 옷 이름은 반 줄이 아니라 한 줄을 쓰고 길면 줄을 바꾼다 — 반 줄이면 '가상…'으로 잘렸다(요청 5553번). */
+  @container lo-home (min-width:320px) and (max-width:559.98px){ .lo-look-name > span{ max-width:100%; } .lo-look-name .lw-t{ white-space:normal; word-break:keep-all; overflow-wrap:anywhere; } }
   @container lo-home (max-width:319.98px){ .lo-home .lo-swap-head{ flex-wrap:wrap; justify-content:flex-end; } } /* [코디로 저장]이 칸 밖으로 잘리지 않게 */
 }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }

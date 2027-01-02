@@ -593,6 +593,9 @@
   // unsaved-input question), and openFrom goes on only once it is closed. back() (the caller's reopener) opens it again when one Back
   // returns to the entry the line was on (or at once when the step could not be taken), so one Back = that window, at that place.
   const returns=new Map();
+  // 돌아온 자리는 한 번 쓰면 지우되, 그 위 칸(열었던 화면)으로 [앞으로] 다시 가면 되살린다 — 몇 번을 오가도 뒤로 = 누른 자리(요청 5553번:
+  // 두 번째 뒤로부터 읽던 노트를 지나가 글이 닫힌 목록이 나왔다). 열쇠 = 위 칸. 그 칸이 없어지면(다른 길로 감) 다시 닿을 일이 없다.
+  const returned=new Map();
   function windowHere(){
     const id=history.state?.kptuOverlay,w=id&&document.getElementById(id);
     return w&&!w.classList.contains('hidden')&&w.dataset.kptuHistoryOpen==='1'?w:null;
@@ -621,10 +624,16 @@
     keepReturn(key,api.current,back);const mine=returns.get(key);
     return ()=>{if(returns.get(key)===mine)returns.delete(key)};
   }
+  function forwardAgain(){
+    const key=here()?.key,was=key&&returned.get(key);
+    if(was){returned.delete(key);keepReturn(was.key,was.kept.view,was.kept.back)}
+  }
   function returnHere(){
     const key=here()?.key,kept=key&&returns.get(key);
     if(!kept||api.current!==kept.view)return;
     returns.delete(key);
+    const above=entryAt(here().index+1)?.key;
+    if(above){returned.delete(above);returned.set(above,{key,kept});while(returned.size>50)returned.delete(returned.keys().next().value)}
     if(!kept.back)return;
     // After every popstate listener (a window opened inside the dispatch would be taken by a later listener for one Back closes).
     requestAnimationFrame(()=>{if(here()?.key!==key||api.current!==kept.view)return;try{kept.back()}catch(err){console.error('return reopen',err)}});
@@ -1119,11 +1128,12 @@
     if(stayOnAsk(event)){traverseDelta=0;return}
     onTraversal(leftWindow);
     traverseDelta=0;
+    forwardAgain();
     returnHere();
     movedSoon();
   });
   window.addEventListener('kptu:session-changed',e=>{
-    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();pickSteps.clear();movedSoon();return}
+    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();returned.clear();pickSteps.clear();movedSoon();return}
     if(appReady())restoreFromUrl('session');
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});

@@ -37,7 +37,7 @@
 @media(prefers-reduced-motion:reduce){ .row-swipe-row{ transition:none; } }
 /* 여러 개 고르기 막대(오른쪽 밀기, S70-64): 모양은 공용 고르기 막대(base-ui.css .kptu-selbar — [✕] 'n개 선택됨' · [전체 선택] · … · [삭제] 맨 끝, 한 줄).
    여기서는 목록 위에 붙어 따라오는 자리만 정한다(하단바·하단 칩과 겹치지 않게 위쪽). 단추 모양은 base-ui.css 한 곳(앱 화면 밖 창 — 사업 관리 휴지통 창 — 도 같은 규칙). */
-.row-swipe-pickbar:not([hidden]){ margin:2px 0 4px; } /* 위에 붙기는 공용 base-ui.css(SELBAR112) */
+.row-swipe-pickbar:not([hidden]){ margin:var(--row-pick-up,0px) 0 var(--row-pick-down,0px); } /* 위에 붙기는 공용 base-ui.css(SELBAR112). 위·아래 값은 row-swipe.js overlay(줄을 밀지 않는 자리) */
 .kptu-follow-pane .row-swipe-pickbar{ --kptu-stick-top:0px; flex:none; } /* 두 칸 화면: 따로 굴러가는 목록 칸 안 맨 위에 붙는다 */
 [data-row-picking] [data-row-swipe-act]{ display:none; }
 /* HOME-읽을거리평가(사용자 2026-11-28 07:04): 평가 칸 하나 = 위 [좋아요]·아래 [별로예요] 두 단추를 포갠 칸(그림만, 테두리 없음).
