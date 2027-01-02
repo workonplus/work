@@ -196,8 +196,8 @@
     layer.index=entry?.index;layer.key=entry?.key;
     keepReopen(layer);
   }
-  function keepReopen(layer){
-    const key=window.navigation?.currentEntry?.key;
+  // key: 새로고침 뒤 이어받은 겹은 지금 칸이 아니라 제 칸(겹이 둘이면 아래 겹은 아래 칸)에 적는다 — 지금 칸에 적으면 위 겹이 덮어써 아래 것이 다시 열리지 않는다.
+  function keepReopen(layer,key=window.navigation?.currentEntry?.key){
     if(!key||typeof layer.reopen!=='function')return;
     reopeners.delete(key);reopeners.set(key,{name:layer.name,view:api.current,reopen:layer.reopen});
     while(reopeners.size>100)reopeners.delete(reopeners.keys().next().value);
@@ -223,7 +223,7 @@
     const at=adopt&&entry?entryAt(entry.index-(chain.length-1-pos)):null;
     const layer={name,close,reopen,picks:!!picks,index:at?at.index:undefined,key:at?at.key:undefined};
     layers.push(layer);
-    if(adopt)keepReopen(layer);else if(releasing)deferred.push(layer);else pushLayer(layer);
+    if(adopt)keepReopen(layer,layer.key);else if(releasing)deferred.push(layer);else pushLayer(layer);
     return {close:()=>releaseLayer(layer)};
   }
   // UI-뒤로가기겹규칙: close() returns a promise that settles once the layer's history.back() has arrived, so an owner that closes
@@ -378,11 +378,16 @@
   // NAV-PC앞뒤통일: going forward onto an entry whose layer was closed by back opens that layer again (its owner's reopen), the
   // reverse of back. Back over such an entry (left by a tab change) still passes it over. A window entry (.modal, kptuOverlay of
   // mobile-modal-history.js) whose window is closed is passed over going forward too: the window is not reopened by forward.
+  let passingGone=false;
   function skipStaleLayer(){
+    const wasPassing=passingGone;passingGone=false;
     if(!traverseDelta)return;
     const top=topOf(history.state);
     if(top&&!layers.some(layer=>layer.name===top)){
       if(traverseDelta>0&&reopenHere(top))return;
+      // 다시 열 것이 없어졌다(지운 경조사·식물 등 — reopen이 false): 그 칸과 그 위에 남은 칸(지울 때 연 메뉴)을 지나가고, 더 갈 칸이 없으면
+      // 온 칸으로 돌아간다. 빈 칸에 서면 다음 뒤로가기가 헛돈다.
+      if(traverseDelta>0&&(reopenGone||wasPassing)){if(canForward()){passingGone=true;history.forward()}else history.back();return}
       // S71-76 NAV-뒤로가기직전화면: Back onto the entry a line was pressed on before openFrom stepped to another screen (kept in
       // returns) opens that entry's layer again (its owner's reopen — e.g. the phone note folder '저장한 글'), not passed over:
       // the screen before is the layer the line was on, not the one under it.
@@ -393,10 +398,12 @@
     const overlay=history.state?.kptuOverlay;
     if(overlay&&traverseDelta>0&&!overlayOpen(overlay)&&canForward())history.forward();
   }
+  let reopenGone=false;
   function reopenHere(name){
+    reopenGone=false;
     const kept=reopeners.get(window.navigation?.currentEntry?.key);
     if(!kept||kept.name!==name||kept.view!==api.current)return false;
-    try{kept.reopen()}catch(err){console.error('layer reopen',name,err)}
+    try{reopenGone=kept.reopen()===false}catch(err){console.error('layer reopen',name,err)}
     return layers.some(layer=>layer.name===name);
   }
   function overlayOpen(id){
@@ -593,6 +600,9 @@
   // unsaved-input question), and openFrom goes on only once it is closed. back() (the caller's reopener) opens it again when one Back
   // returns to the entry the line was on (or at once when the step could not be taken), so one Back = that window, at that place.
   const returns=new Map();
+  // 돌아온 자리는 한 번 쓰면 지우되, 그 위 칸(열었던 화면)으로 [앞으로] 다시 가면 되살린다 — 몇 번을 오가도 뒤로 = 누른 자리(요청 5553번:
+  // 두 번째 뒤로부터 읽던 노트를 지나가 글이 닫힌 목록이 나왔다). 열쇠 = 위 칸. 그 칸이 없어지면(다른 길로 감) 다시 닿을 일이 없다.
+  const returned=new Map();
   function windowHere(){
     const id=history.state?.kptuOverlay,w=id&&document.getElementById(id);
     return w&&!w.classList.contains('hidden')&&w.dataset.kptuHistoryOpen==='1'?w:null;
@@ -621,10 +631,16 @@
     keepReturn(key,api.current,back);const mine=returns.get(key);
     return ()=>{if(returns.get(key)===mine)returns.delete(key)};
   }
+  function forwardAgain(){
+    const key=here()?.key,was=key&&returned.get(key);
+    if(was){returned.delete(key);keepReturn(was.key,was.kept.view,was.kept.back)}
+  }
   function returnHere(){
     const key=here()?.key,kept=key&&returns.get(key);
     if(!kept||api.current!==kept.view)return;
     returns.delete(key);
+    const above=entryAt(here().index+1)?.key;
+    if(above){returned.delete(above);returned.set(above,{key,kept});while(returned.size>50)returned.delete(returned.keys().next().value)}
     if(!kept.back)return;
     // After every popstate listener (a window opened inside the dispatch would be taken by a later listener for one Back closes).
     requestAnimationFrame(()=>{if(here()?.key!==key||api.current!==kept.view)return;try{kept.back()}catch(err){console.error('return reopen',err)}});
@@ -1119,11 +1135,12 @@
     if(stayOnAsk(event)){traverseDelta=0;return}
     onTraversal(leftWindow);
     traverseDelta=0;
+    forwardAgain();
     returnHere();
     movedSoon();
   });
   window.addEventListener('kptu:session-changed',e=>{
-    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();pickSteps.clear();movedSoon();return}
+    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();returned.clear();pickSteps.clear();movedSoon();return}
     if(appReady())restoreFromUrl('session');
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
