@@ -1,10 +1,10 @@
 begin;
 -- PHOTO-사람 없는 사진(이슈 5625번): 지운 사진의 얼굴은 모든 칸과 장수에서 빼고, 번호가 바뀐 사진은 찾아 잇는다. 설계 docs/design/photo-people-moved.md.
 -- 적용은 커맨드센터가 docs/ops-db-workflow.md "승인 한 번 흐름"(시험 적용 먼저)으로만 한다. 이 브랜치는 적용 직전 정지.
--- 순서: 20261225000000_photo_people_find·20270113000000_photo_people_small 뒤. 화면보다 먼저든 나중이든 된다(답에 marks가 없으면 화면은 예전처럼 거른다).
+-- 순서: 20270217000000_photo_words_shown(번호는 뒤지만 먼저 적용한다) → 이것 → 20270216000000_photo_people_snooze. 20261225000000·20270113000000은 이미 적용돼 있어야 한다. 화면보다 먼저든 나중이든 된다(답에 marks가 없으면 화면은 예전처럼 거른다).
 -- 무엇:
 --  1) app_photo_faces 칸 셋: gone_at(없어진 것을 안 때), moved_key(이어 준 새 사진 열쇠), photo_sig(파일 이름·크기의 지문 — 이름 자체는 두지 않는다).
---  2) 읽기 함수 셋(목록·찾기·함께 찍은 사람)이 gone_at이 있는 줄을 뺀다. 얼굴 줄은 지우지 않는다.
+--  2) 읽기 함수 셋(목록·찾기·함께 찍은 사람)이 gone_at이 있는 줄을 뺀다. 이름과 낱말로 함께 찾을 때는 사진 찾기와 같은 규칙(app_photo_word_shown)으로 믿을 수 없는 자동 말을 쓰지 않는다. 얼굴 줄은 지우지 않는다.
 --  3) app_photo_people_phone(): 폰이 있는지 볼 폰 사진 번호. 4) app_photo_people_sync(): '없어짐' 표시·되살리기·잇기를 한 번에.
 --  5) private 함수 둘: 부른 사람이 주인인 작업공간의 원드라이브 색인에서 사진 번호·지문·날만 읽는다.
 -- 잇는 기준(한 장으로 확실할 때만, 둘 이상이면 잇지 않음): ① 이름·크기가 같은 파일(sameMedia와 같은 뜻) ② 같은 날 얼굴 상자가 모두 똑같은 사진 ③ 같은 날 상자가 거의 같고 나중에 들어온 하나뿐인 사진.
@@ -20,6 +20,8 @@ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20270215000000')
      or (select count(*) from supabase_migrations.schema_migrations where (version = '20261224230000' and name = 'photo_people_list')
            or (version = '20261225000000' and name = 'photo_people_find') or (version = '20270113000000' and name = 'photo_people_small') or (version = '20261028220000' and name = 'photo_menu_index')) <> 4
+     or (select count(*) from supabase_migrations.schema_migrations where version = '20270217000000' and name = 'photo_words_shown') <> 1
+     or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.app_photo_word_shown(public.app_photo_words)') and has_function_privilege('authenticated', p.oid, 'execute'))
      or exists (select 1 from pg_attribute where attrelid = 'public.app_photo_faces'::regclass and attname in ('gone_at', 'moved_key', 'photo_sig') and not attisdropped)
      or exists (select 1 from pg_proc where proname in ('app_photo_people_sync', 'app_photo_people_phone', 'app_photo_people_drive', 'app_photo_people_drive_ready'))
      or (select count(*) from pg_proc p where not p.prosecdef and ((p.oid = to_regprocedure('public.app_photo_people_list()') and md5(p.prosrc) = 'ae246d6fcba2063cd9f377663c7722e1') or (p.oid = to_regprocedure('public.app_photo_people_find(jsonb,text[],date,date,integer)') and md5(p.prosrc) = '2c725ac69676661da98fdf06aa5454b5') or (p.oid = to_regprocedure('public.app_photo_people_with(uuid)') and md5(p.prosrc) = 'e19a13a2e7ac12b8c24403326008e194'))) <> 3
@@ -120,7 +122,7 @@ begin
     select h.source, h.item_key from (
         select pw.source, pw.item_key, q.w from q cross join lateral (
           select x.source, x.item_key from public.app_photo_words x
-           where x.workspace_id = any(v_ws) and x.hidden_at is null and x.word_key ~>=~ q.w and x.word_key ~<~ q.hi and x.word_key like q.p || '%' offset 0) pw
+           where x.workspace_id = any(v_ws) and x.hidden_at is null and x.word_key ~>=~ q.w and x.word_key ~<~ q.hi and x.word_key like q.p || '%' and public.app_photo_word_shown(x) offset 0) pw
         union all
         select ti.source, ti.item_key, q.w from public.app_photo_tags tg join q on lower(tg.name) like '%' || q.p || '%'
           join public.app_photo_tag_items ti on ti.tag_id = tg.id and ti.workspace_id = tg.workspace_id where tg.workspace_id = any(v_ws)) h

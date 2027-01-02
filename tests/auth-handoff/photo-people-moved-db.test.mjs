@@ -13,6 +13,7 @@ import {createServer} from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import {trackPool,closePool} from './pg-close.mjs';
+import {WORD_SHOWN,WORD_SHOWN_APPLIED} from './photo-word-shown-fixture.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
@@ -43,14 +44,13 @@ const sameAsProduction=`
     with check (private.app_is_workspace_owner(workspace_id) and private.app_workspace_has_feature(workspace_id, 'photo_people'));`;
 
 
-const drive=`
+const drive=`${WORD_SHOWN}
   create table public.app_onedrive_connections(workspace_id uuid primary key,index_done_at timestamptz);
   create table public.app_onedrive_folders(workspace_id uuid not null,item_id text not null,parent_id text,enabled boolean not null default true,role text,primary key(workspace_id,item_id));
   create table public.app_onedrive_photos(workspace_id uuid not null,item_id text not null,parent_id text not null,name text not null,taken_day date not null,size_bytes bigint,kind text not null default 'photo',trashed_at timestamptz,primary key(workspace_id,item_id));
   alter table public.app_onedrive_connections enable row level security;alter table public.app_onedrive_folders enable row level security;alter table public.app_onedrive_photos enable row level security;
   revoke all on public.app_onedrive_connections,public.app_onedrive_folders,public.app_onedrive_photos from public,anon,authenticated;
   insert into supabase_migrations.schema_migrations(version,name) values ('20261028220000','photo_menu_index'),('20261209010000','photo_find_fast');
-  create table public.app_photo_words(workspace_id uuid,source text,item_key text,hidden_at timestamptz,word_key text);alter table public.app_photo_words enable row level security;
   create table public.app_photo_tags(id uuid,workspace_id uuid,name text);alter table public.app_photo_tags enable row level security;
   create table public.app_photo_tag_items(tag_id uuid,workspace_id uuid,source text,item_key text);alter table public.app_photo_tag_items enable row level security;
   grant select on public.app_photo_words,public.app_photo_tags,public.app_photo_tag_items to authenticated;`;
@@ -94,6 +94,7 @@ test('photo people moved: marks, revives and links photos, drive index only when
   await t.test('plan and flow: passes the workflow rules, dry-run leaves nothing, rollback returns',async()=>{
    const plan=prepareMigration({mode:'apply',version:STEM.slice(0,14),runId:'1',root});assert.equal(plan.flow,'full');
    const summary=await read('docs/'+STEM+'.summary.md');for(const w of ['무엇이 바뀌나','잘못되면','되돌리는 법'])assert.match(summary,new RegExp('^'+w+':','m'));
+   assert.equal((await run(STEM,'dry-run','9')).ok,false,'찾는 말 거르기(20270217000000)가 먼저');await pool.query(WORD_SHOWN_APPLIED);
    const snap=await read('docs/'+STEM+'.snapshot.sql'),before=(await pool.query(snap)).rows;
    for(const r of await readOnly(await read('docs/'+STEM+'.precheck.sql')))assert.equal(r.value,'예',r.item);
    const dry=await run(STEM,'dry-run','1');assert.equal(dry.ok,true,dry.summary);assert.deepEqual((await pool.query(snap)).rows,before);
@@ -118,6 +119,16 @@ test('photo people moved: marks, revives and links photos, drive index only when
    assert.deepEqual((await phone()).gone,[1,3,6]);assert.deepEqual(await sync(['ms:1'],[]),{gone:0,back:0,moved:0},'이미 아는 것은 다시 세지 않는다');
    assert.deepEqual(await sync([],['ms:1','ms:3','ms:6']),{gone:0,back:4,moved:0});
    assert.deepEqual(await list(),before);assert.equal(JSON.stringify(await rows('select id,state,person_id,cluster_id,cand_person_id from public.app_photo_faces order by id')),all);await wipe();
+  });
+
+  await t.test('name + word: words that are not shown do not match, words the user added do',async()=>{
+   const a=await person('가짜사람1');for(const k of [1,2,3,4,5])await face('ms:'+k,B1,'auto',{p:a,day:'2026-03-0'+k});
+   await pool.query(`create policy words_test on public.app_photo_words for select to authenticated using (workspace_id='${WS_A}');
+     insert into public.app_photo_words(workspace_id,source,item_key,word_key,origin,label,score) values
+      ('${WS_A}','phone','ms:1','바다','auto','clip:v1:scene-1',0.4),('${WS_A}','phone','ms:2','바다','auto','mlkit:sea',0.9),('${WS_A}','phone','ms:3','바다','auto','clip:v1:scene-1',0.004),('${WS_A}','phone','ms:4','바다','me',null,null)`);
+   const find=words=>owner(c=>c.query('select public.app_photo_people_find($1,$2,null,null,100) v',[JSON.stringify([[a]]),words])).then(r=>r.rows[0].v.items.map(x=>x.k).sort());
+   assert.deepEqual(await find(['바다']),['ms:1','ms:4']);assert.equal((await find([])).length,5,'낱말이 없으면 그대로');
+   await pool.query('drop policy words_test on public.app_photo_words;delete from public.app_photo_words');await wipe();
   });
 
   await t.test('moved on the phone: same boxes carry the name, the nots, the cover; nothing is counted twice',async()=>{
