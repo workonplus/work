@@ -30,7 +30,7 @@ import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 �
 // - [앨범]: #태그(app_photo_tags·app_photo_tag_items, owner RLS, 원드라이브 파일은 그대로). 카드(대표 사진·#이름·장수)·+ 새 앨범, 카드 ⋯ = 이름 바꾸기·지우기.
 //   고른 사진 [# 앨범]으로 넣고, 앨범 안에서는 [앨범에서 빼기]. 앨범 사진 목록은 그 앨범 사진 id를 서버 library에 보내 색인에 있는 것만 그린다.
 import {odStatusCached, odPhotoElement, odDelete, odDeleteMany, forgetOdPhoto, odErrorText, odSync, odSyncDelay, odLibrary, odMonths, odDays, odMediaUrl,
-  odTrashList, odTrashRestore, odTrashPurge, odPhotoBlob, readOdStars, readPhoneStars, addStar, removeStar, starKey, takenLabel, takeOdReturn,
+  odTrashList, odTrashRestore, odTrashPurge, readOdStars, readPhoneStars, addStar, removeStar, starKey, takenLabel, takeOdReturn,
   odCopyCheck, odTrashLog, odKeptList, odKeptDrop} from './diary-onedrive.js';
 import {keptItems, keptFilter, keptInFolder, keptMerge, deletePlan, deleteChoices, keepLogRows, keptIdsFor, twinPairs, knownPairs, settlePairs, heldOut, nearWindows, readNear, DEL_CHECK_MS, backupSplit, gateText} from './photo-keep-model.mjs';
 import {phonePhotos} from './phone-photos.js';
@@ -45,12 +45,14 @@ import {connectNoteFor, connectText, cloudNoneHtml} from './connect-note.mjs'; /
 //   [사진]에 섞이고(거르기 '전체'·'동영상'만 — ★·스크린샷·달력·빠른 이동 막대·앨범은 아직 원드라이브·폰만), [폴더]는 '구글 드라이브' 묶음(맨 위부터 한 층씩, 스위치·⋯).
 //   사진 이름 바꾸기·옮기기·지우기(드라이브 휴지통)는 사진 ⋯(PC 우클릭)·고른 사진 아래 줄에서, 지우기는 확인 창 한 번. 권한이 없으면 칩·목록 위에 '권한 없음 · [구글 드라이브 다시 연결]'.
 import {gdStatus, gdFolders, gdFolderToggle, gdSync, gdList, gdRename, gdTrash, gdFolderCreate, gdReconnect,
-  gdThumbBlob, gdMediaBlob, gdPhotoElement, gdForget, gdClear, gdContentFind, gdDescGet} from './gdrive-photos.js';
+  gdMediaBlob, gdForget, gdClear, gdContentFind, gdDescGet} from './gdrive-photos.js';
 import {ownerScope} from './diary-data.js';
 import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사진으로: 홈 '오늘 사진'이 보낸 "그날·그 사진" 요청
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 우클릭·Shift+F10 자리
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
+import {photoCell, photoDayHead, photoPicture} from './photo-cells.js';
+import {photoItemFile} from './photo-files.js';
 import {createFirstPage, swapHead, askThumbUrls, AHEAD_THUMBS} from './photos-first-page.mjs';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
@@ -61,8 +63,7 @@ import {createPlacesLink, MAP_TAB, NOLOC_TAB, inPlaces} from './photos-places-li
 import {ALIKE_FILTER} from './photo-alike-groups-model.mjs';
 import {LIFE_FEATURE} from './menu-model.mjs';
 import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged, photoStripPlantsChanged, photoStripSpotChanged} from './photo-strip.js';
-import {UNDO_MS, shareFileName, stripFailText} from './photo-viewer-model.mjs';
-import {photoFile} from './photo-share.js';
+import {UNDO_MS, stripFailText} from './photo-viewer-model.mjs';
 import {shareFrom, wideShare} from './share-menu.js';
 import {PHOTO_ACT_TEXT, PHOTO_MENUS, PHOTO_BAR_MENUS, SEND_NOTE, diaryDoneText, releaseAfter, FOLDER_DELETE_OFF, folderDeleteOff, photoOffWhy} from './photo-menu-items.mjs';
 import {openBarMenu} from './photo-bar-menu.js'; // PHOTO-아래줄정돈(S49-34): [더보기] 글자 메뉴
@@ -1092,8 +1093,7 @@ function srcNotes() {
 const cellLabel = (item, on) => `${dayHead(item.day)} ${item.video ? '동영상' : '사진'}${on ? ', 별표' : ''}${marks() && item.source !== 'onedrive' ? `, ${SOURCE_TEXT[item.source]}` : ''}${wordOnly(item) ? `, ${WORD_MARK_TEXT}` : contentOnly(item) ? `, ${CONTENT_MARK_TEXT}` : ''}${burstMap?.get(item.id)?.leader === item.id ? `, 연속 사진 ${burstMap.get(item.id).size}장 묶음` : ''}`;
 const WORD_MARK_TEXT = '찾는 말로 찾음';
 const CONTENT_MARK_TEXT = '설명으로 찾음';
-const photoEl = (item, size, opts = {}) => (item.kind === 'phone' ? phone.element(item, size, opts)
-  : item.kind === 'gdrive' ? gdPhotoElement(item, size, {...opts, rt, owner}) : odPhotoElement(item, size, {...opts, rt}));
+const photoEl = (item, size, opts = {}) => photoPicture(item, size, {...opts, rt, owner});
 function srcMark(b, item) { const m = document.createElement('span'); m.className = 'photos-src-mark'; m.dataset.src = item.source; m.setAttribute('aria-hidden', 'true'); m.innerHTML = MARK_SVG[item.source] || ''; b.append(m); b.classList.add('has-src'); }
 // 찾은 사진을 보이는 동안 구글 드라이브 답이 늦게 왔다: 그린 칸은 그대로 두고 목록 위 안내와 출처 표시만 맞춘 뒤 새 칸을 더한다.
 function joinDrive(list) {
@@ -1107,15 +1107,8 @@ function joinDrive(list) {
   if (marks()) list.querySelectorAll('[data-photos-open]').forEach(b => { const item = items[Number(b.dataset.photosOpen)]; if (item && !b.querySelector('.photos-src-mark')) srcMark(b, item); });
 }
 function cell(item, i) {
-  const on = isStarred(item);
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'diary-grid-item'; b.dataset.photosOpen = String(i); b.dataset.photosId = item.id;
-  b.setAttribute('aria-label', cellLabel(item, on));
-  b.append(photoEl(item, 'small', {label:''}));
-  const mark = document.createElement('span'); mark.className = 'diary-star-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = '★'; mark.hidden = !on;
-  const pick = document.createElement('span'); pick.className = 'photos-pick photo-pick-mark'; pick.setAttribute('aria-hidden', 'true');
-  b.append(mark, pick);
-  if (item.video) b.append(Object.assign(document.createElement('span'), {className:'photos-dur', textContent:`▶${durationLabel(item.duration_ms) ? ' ' + durationLabel(item.duration_ms) : ''}`}));
+  const on = isStarred(item), b = photoCell(item, {label:cellLabel(item, on), picture:photoEl(item, 'small', {label:''}), starred:on});
+  b.dataset.photosOpen = String(i);
   if (item.kept) b.dataset.photosKept = '';
   if (marks() || item.kept) srcMark(b, item);
   // S71-21: 이름이 아니라 설명 낱말로만 걸린 칸. 화면 읽기 프로그램은 칸 이름(cellLabel)으로 듣는다.
@@ -1128,12 +1121,6 @@ function newGrid() {
   grid.className = 'diary-grid photos-grid'; grid.dataset.diaryGrid = '';
   sizer.paintGrid(grid); attachPinch(grid, stageChanged, dir => changeStage(dir), {onEnd: stageEnd});
   return grid;
-}
-function dayHeadEl(day, n) {
-  const head = document.createElement('div');
-  head.className = 'photos-day'; head.dataset.photosDay = day;
-  head.innerHTML = `<b>${esc(dayHead(day) || '날짜 없음')}</b><span data-photos-day-n>· ${n}장</span><button type="button" class="photos-day-pick" data-photos-day-pick="${esc(day)}" aria-label="${esc(dayHead(day))} 모두 선택" hidden></button>`;
-  return head;
 }
 // PHOTOFIND: 찾은 사진은 끝까지(수천 장) 이어지므로 날 머리줄·격자를 BLOCK_CELLS장쯤마다 묶음 칸(data-photos-block)에 담고, 다 찬 묶음은 잰 높이를 적어
 // 화면 밖이면 브라우저가 그리지도 계산하지도 않게 한다(content-visibility, photos.css). 높이가 그대로라 자리가 튀지 않는다. 찾기가 아닌 목록은 예전 모양 그대로.
@@ -1201,7 +1188,7 @@ function paintListNow({full = false} = {}) {
       const last = photoQ ? list.lastElementChild : list, lastHead = last?.lastElementChild?.previousElementSibling;
       let grid;
       if (lastHead?.dataset.photosDay === group.day) grid = last.lastElementChild;
-      else { grid = newGrid(); tailOf(list).append(dayHeadEl(group.day, 0), grid); }
+      else { grid = newGrid(); tailOf(list).append(photoDayHead(group.day, 0), grid); }
       for (const [item, k] of shown) grid.append(cell(item, k));
     }
   } else {
@@ -1238,7 +1225,7 @@ function insertCells(list, show) {
     for (const group of groupByDay(show)) {
       let grid = have.get(group.items.find(it => have.has(it.id))?.id)?.parentElement;
       if (!grid) {
-        const head = dayHeadEl(group.day, 0); grid = newGrid();
+        const head = photoDayHead(group.day, 0); grid = newGrid();
         if (!prevGrid) (photoQ ? list.firstElementChild || tailOf(list) : list).prepend(head, grid);
         else if (photoQ && prevGrid === list.lastElementChild?.lastElementChild) tailOf(list).append(head, grid);
         else { unpark(prevGrid); prevGrid.after(head, grid); }
@@ -2558,10 +2545,7 @@ async function pickedFiles(list) {
   return shareReady.files;
 }
 // 사진 한 장의 큰 그림 파일(공유·일기·업데이트가 같이 쓴다). 받지 못하면 null.
-async function itemFile(item) {
-  const blob = item.kind === 'phone' ? await phone.blob(item, 'large') : item.kind === 'gdrive' ? await gdThumbBlob(rt, item.gdId, 'large') : await odPhotoBlob(rt, item.id, 'large');
-  return blob ? photoFile(blob, shareFileName(item, blob.type)) : null;
-}
+const itemFile = item => photoItemFile(rt, item);
 // S48-56 PHOTO-업데이트·일기로(요청함 11/03 00:36·10:46): 사진(동영상 빼고 20장까지) → [일기에 넣기] 찍은 날 일기(여러 날이면 날별로, 먼저 표로 묻기).
 // 사진 원본·이 화면은 그대로(복사). 저장 길은 일기(diary-send.js). SHARE-노트로(2026-11-28): 옛 [업데이트로 보내기](잊지 말기)는 없앴다.
 // S49-9 PHOTO-보낸뒤선택풀기(요청함 11/03 17:07): 고른 사진에서 보냈으면(fromPick) 다 들어간 뒤 고르기를 끝내고 알림 한 줄

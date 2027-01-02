@@ -120,16 +120,20 @@ function documentPhotoBox({file, getUrl, driveHref = '', preview = null}) {
 
 // ACT-사진 3단계: 사업 보고 사진 줄이 쓰는 같은 크게 보기. nav = {count, index, item(i) → {file, getUrl, driveHref}} 이 있으면 좌우 버튼과 ←/→ 키로 넘기고,
 // actions(item) → [{label, href?} | {label, run}] 이 있으면 ⋯ 메뉴(Drive에서 열기·내려받기·지우기)가 생긴다. run()이 true를 주면(지웠다) 크게 보기를 닫는다.
+// pick(선택, 사진 고르기 창 photo-pick.js) = {at(항목) → 고른 차례(0 = 안 고름, null = 고를 수 없음), toggle(항목)} 이 있으면 위 줄에 [선택] 단추가 생긴다.
 // 항목에 make()가 있으면(노트 첨부 사진 — openPhotoView) 그것이 {shown, box}를 만든다. 없으면 getUrl로 자료 사진 칸을 만든다.
 const boxOf = x => (typeof x?.make === 'function' ? x.make() : documentPhotoBox(x));
-export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = null, make = null, trigger = null, nav = null, actions = null}) {
+export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = null, make = null, trigger = null, nav = null, actions = null, pick = null}) {
   if (!file || (typeof getUrl !== 'function' && typeof make !== 'function') || current) return false;
   const first = boxOf({file, getUrl, driveHref, preview, make});
   if (!showPhotoBox(first.shown, first.box, trigger)) return false;
-  if (!nav && !actions) return true;
+  if (!nav && !actions && !pick) return true;
   const {box} = current, stage = box.querySelector('.basket-photo-stage'), bar = box.querySelector('.basket-photo-bar');
   const nameEl = box.querySelector('.basket-photo-name'), close = box.querySelector('[data-basket-photo-close]');
   let index = nav ? nav.index : 0, item = nav ? nav.item(index) : {file, getUrl, driveHref};
+  const pickBtn = document.createElement('button'); pickBtn.type = 'button'; pickBtn.className = 'basket-photo-pick';
+  const paintPick = () => { const n = pick.at(item); pickBtn.disabled = n === null; pickBtn.setAttribute('aria-pressed', String(n > 0)); pickBtn.innerHTML = n === null ? '넣음' : `선택 <i>${n || ''}</i>`; };
+  if (pick) { pickBtn.addEventListener('click', () => { pick.toggle(item); paintPick(); }); bar.insertBefore(pickBtn, close); }
   const countEl = document.createElement('span'); countEl.className = 'basket-photo-count';
   const more = document.createElement('details'); more.className = 'basket-photo-more';
   const prev = document.createElement('button'), next = document.createElement('button');
@@ -175,6 +179,7 @@ export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = n
     stage.querySelectorAll('.diary-photo').forEach(el => el.remove());
     stage.prepend(made.box); nameEl.textContent = made.shown; box.setAttribute('aria-label', made.shown);
     if (nav) { countEl.textContent = `${index + 1}/${nav.count}`; prev.disabled = index <= 0; next.disabled = index >= nav.count - 1; prev.hidden = next.hidden = nav.count <= 1; }
+    if (pick) paintPick();
     paintMenu();
     keepFocus();
   };

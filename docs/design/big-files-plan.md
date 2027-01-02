@@ -86,6 +86,7 @@
 - 뗀 덩어리: [사람] 한 사람 화면의 고르기 막대 칸(그리기·누르기) → `app/photos-people-link.js` `bar`(2027-01-02).
 - 뗀 덩어리: 사진 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 이름과 새 폴더 → `app/photo-moves.js`(2026-12-28). 자료(나무·목록)와 그리기는 `photos.js`에 남는다.
 - 뗀 덩어리: 꾹 누르기·끌어 고르기 손짓 → `app/photo-grid-drag.js`(2027-01-02, 다른 사진 격자도 같이 쓴다). 무엇이 골라지는지와 그리기는 `photos.js`에 남는다.
+- 뗀 덩어리: 사진 칸·날짜 머리·출처별 그림 고르기 → `app/photo-cells.js`, 고른 사진 → 파일 → `app/photo-files.js`(2027-01-02, 사진 고르기 창 `app/photo-pick.js`도 같이 쓴다). 별표·출처 표시 판정과 그리기는 `photos.js`에 남는다.
 - 처음부터 새 파일에 쓴 것: [지도](세계 지도, 처음에는 [달력] '장소') → `app/photos-places-link.js`(잇기)·`app/photo-places*.js`(2026-12-30, #5455). `photos.js`에는 부르는 줄만 있다.
 - 뗀 덩어리: 첫 쪽을 먼저 묻고 들고 있기·새로 확인·그림 주소 미리 묻기 → `app/photos-first-page.mjs`(2026-12-29). 목록 상태와 그리기는 `photos.js`에 남는다.
 
