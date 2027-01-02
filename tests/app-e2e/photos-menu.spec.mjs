@@ -366,8 +366,12 @@ test('사진 메뉴: 꾹 누른 손가락 그대로 아래로 끌면 이어 선�
   await finger('pointermove', 6, { id: 7, dx: 0.5 });
   await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('6개 선택됨');
   await finger('pointerup', 6, { id: 7 });
+  // 고르는 중 안 고른 칸을 꾹 누른 채 둘째 손가락을 대도 그 칸은 고른 채다.
+  await finger('pointerdown', 4, { id: 8 }); await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('7개 선택됨');
+  await page.evaluate(() => { const el = document.querySelectorAll('#photosRoot [data-photos-open]')[1], r = el.getBoundingClientRect(), o = { pointerId: 9, isPrimary: false, pointerType: 'touch', clientX: r.left + 9, clientY: r.top + 9, bubbles: true, cancelable: true }; for (const t of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(t, o)); });
+  await finger('pointerup', 4, { id: 8 }); await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('7개 선택됨');
   await expect(root(page).locator('[data-diary-viewer]')).toHaveCount(0);
-  await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('6개 선택됨');
+  await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('7개 선택됨');
   expect(f.errors).toEqual([]);
 });
 
