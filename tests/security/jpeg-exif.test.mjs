@@ -102,3 +102,30 @@ test('read the first part only: Exif found before the cut; cut inside Exif is no
  assert.equal(readJpegMeta(full.subarray(0,40),true).ok,true);
  assert.equal(readJpegMeta(full.subarray(0,40),false).reason,'not_jpeg');
 });
+
+// PHOTO-위치넣기(이슈 5619): EXIF가 없는 사진에는 부르는 쪽이 addExif를 켰을 때만 빈 조각을 끼우고 적는다(Edge 함수는 켜지 않음).
+test('no Exif part: one is put in only when the caller asks, after JFIF, and the rest stays byte for byte',()=>{
+ for(const app0 of [true,false]){
+  const src=jpeg(null,{app0}),at=app0?20:2;
+  assert.equal(writeJpegMeta(src,{loc:{lat:35.1,lon:129.04}}).reason,'no_exif');
+  const r=writeJpegMeta(src,{loc:{lat:35.1,lon:129.04}},{addExif:true});
+  assert.equal(r.ok,true,r.reason);assert.equal(r.after.lat,35.1);assert.equal(r.after.taken,null);
+  const added=r.bytes.length-src.length;
+  assert.deepEqual(r.bytes.slice(0,at),src.slice(0,at));
+  assert.deepEqual([...r.bytes.slice(at,at+2)],[0xff,0xe1]);
+  assert.deepEqual(r.bytes.slice(at+added),src.slice(at));
+  assert.equal(writeJpegMeta(r.bytes,{loc:null}).after.lat,null);
+ }
+ assert.equal(writeJpegMeta(jpeg(null,{xmp:'<x exif:GPSLatitude="37,33N"/>'}),{loc:{lat:1,lon:1}},{addExif:true}).reason,'xmp_location');
+});
+
+// PC 도우미의 C# 부품(basket-pc JpegExif.cs)이 견주는 자료가 지금 이 부품의 결과와 같다. 다르면 node scripts/build-jpeg-exif-parity.mjs로 다시 만들고 C#도 맞춘다.
+test('the shared samples for the PC program are what this part makes now',async()=>{
+ const {readFile}=await import('node:fs/promises'),{inflateRawSync}=await import('node:zlib'),{createHash}=await import('node:crypto');
+ const {buildParity,PARITY_FILE}=await import('../../scripts/build-jpeg-exif-parity.mjs');
+ const saved=JSON.parse(await readFile(PARITY_FILE,'utf8')),now=buildParity();
+ const plain=p=>p.inputs.map(([name,packed,sha])=>{assert.equal(createHash('sha256').update(inflateRawSync(Buffer.from(packed,'base64'))).digest('hex'),sha);return [name,sha];});
+ assert.deepEqual(plain(saved),plain(now));
+ assert.deepEqual(saved.cases,JSON.parse(JSON.stringify(now.cases)));
+ assert.ok(saved.cases.length>1000);
+});
