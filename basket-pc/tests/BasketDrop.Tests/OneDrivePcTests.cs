@@ -81,12 +81,38 @@ public sealed class OneDrivePcTests : IDisposable
         Assert.Equal(number, CloudNumber(path));
         Assert.Equal((made, written), (File.GetCreationTimeUtc(path), File.GetLastWriteTimeUtc(path)));
 
+        // the copy is there until the cloud has the photo and the disk was read again
+        var vault = new PhotoVault(Path.Combine(_root, "own"));
+        var w = new PhotoPlaceWriter(new PcFiles(null), new Pc(_home), vault);
+        Assert.Empty(w.LookAtUploads().Uploaded);
+        Assert.Equal(photo, vault.Original(vault.Copies(CopyStage.Waiting).Single()));
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.Equal(0, CfSetInSyncState(file.SafeFileHandle, 1, 0, IntPtr.Zero)); // as OneDrive does after its upload
+        Assert.Single(w.LookAtUploads().Uploaded);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "own", "copies")));
+
         Assert.True(Handle(PhotoBench.Row("a.jpg", photo)).Undone);
         Assert.Equal(photo, File.ReadAllBytes(path));
         Assert.Equal((made, written), (File.GetCreationTimeUtc(path), File.GetLastWriteTimeUtc(path)));
 
         pc.FreeUpSpace(path);
         Assert.Equal(0x100000, (int)File.GetAttributes(path) & 0x180000); // "online only" is asked for, "always keep" is off
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    [InlineData(1024 * 1024)]
+    [InlineData(3 * 1024 * 1024 + 5)]
+    public void The_disk_is_read_past_the_memory_of_Windows_whatever_the_size(int size)
+    {
+        var bytes = new byte[size];
+        new Random(size).NextBytes(bytes);
+        var path = Path.Combine(_root, "x.bin");
+        File.WriteAllBytes(path, bytes);
+        Assert.Equal(PhotoVault.Hash(bytes), PhotoVault.HashFromDisk(path));
     }
 
     [Fact]
@@ -152,6 +178,9 @@ public sealed class OneDrivePcTests : IDisposable
     private static extern int CfConvertToPlaceholder(SafeFileHandle file, byte[] identity, int length, int flags, IntPtr usn, IntPtr overlapped);
     [DllImport("cldapi.dll")]
     private static extern int CfGetPlaceholderInfo(SafeFileHandle file, int infoClass, byte[] info, int length, out int returned);
+
+    [DllImport("cldapi.dll")]
+    private static extern int CfSetInSyncState(SafeFileHandle file, int state, int flags, IntPtr usn);
 
     private void RegisterCloudFolder()
     {

@@ -8,10 +8,13 @@ public static class PhotoWhy
     public const string NotJpeg = "not_jpeg", NoExif = "no_exif", XmpLocation = "xmp_location", TooBig = "too_big",
         NoFile = "no_file", Changed = "changed", CheckFailed = "check_failed", WriteFailed = "write_failed";
 
+    /// <summary>Only for the result window (the server gets check_failed): the camera keeps another picture in the file whose place would be lost.</summary>
+    public const string Preview = "preview";
+
     public static readonly IReadOnlyList<string> All = new[] { NotJpeg, NoExif, XmpLocation, TooBig, NoFile, Changed, CheckFailed, WriteFailed };
 
     /// <summary>Known from the kind of photo, so it says nothing about this PC and does not count towards stopping.</summary>
-    public static bool IsExpected(string why) => why is NotJpeg or NoExif or XmpLocation or TooBig;
+    public static bool IsExpected(string why) => why is NotJpeg or NoExif or XmpLocation or TooBig or Preview;
 }
 
 /// <summary>What Windows and OneDrive know about a photo. The app asks Windows; the tests answer themselves.</summary>
@@ -40,38 +43,47 @@ public enum PhotoOutcome
     Skip,
     /// <summary>OneDrive is not working; no photo is tried.</summary>
     OneDriveOff,
-    /// <summary>A photo could not be put back. Nothing else may be written until it is.</summary>
+    /// <summary>A photo could not be put back yet. Nothing else may be written until it is.</summary>
     Broken,
 }
 
 /// <param name="Wrote">The file's bytes changed, so OneDrive has something to upload.</param>
 /// <param name="Undone">It is exactly the first file again.</param>
+/// <param name="Shown">A nearer reason for the result window; the server gets Why.</param>
 public sealed record PhotoResult(PhotoOutcome Outcome, string? Why = null, bool Wrote = false, bool Undone = false,
-    string? Path = null, bool CloudOnly = false, string? After = null);
+    string? Path = null, bool CloudOnly = false, string? Shown = null);
 
 /// <summary>Places in a write where the tests pull the plug.</summary>
-public enum PhotoStep { Kept, BackedUp, Chunk, Written, Verified, TimesSet }
+public enum PhotoStep { Kept, BackedUp, Chunk, Written, Verified, TimesSet, Closed, Confirmed }
+
+/// <summary>How a held copy was given back.</summary>
+public enum PhotoReturn { InPlace, NextToIt, InReturnedFolder, NoCopy, NotNow }
 
 /// <summary>
 /// '사진 위치 적기' for one photo (docs/design/photo-location.md 3절, 여덟 단계). The only code in this program that changes a
 /// file that already exists, and it can change one thing: the place inside a JPG under the OneDrive folder. Whatever the server
 /// sends, the path is built here from plain names, every folder on the way is checked on disk (<see cref="PcFiles"/>: no
-/// links, no hidden or system folders), and the new bytes are made here from the file itself.
+/// links, no hidden or system folders), and the new bytes are made here from the file itself. A place the camera or another
+/// program wrote is never replaced and never taken out.
 /// </summary>
 public sealed class PhotoPlaceWriter
 {
     public const long MaxPhotoBytes = 200L * 1024 * 1024;
     private const int Block = 512, Chunk = 64 * 1024;
     private const int DownloadTries = 3;
+    /// <summary>How long a photo that cannot be found is looked for before a person is asked.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromMinutes(10);
 
     private readonly IPcFiles _files;
     private readonly IOneDrivePc _pc;
     private readonly PhotoVault _vault;
     private readonly Action<PhotoStep>? _step;
+    private readonly Func<DateTimeOffset> _now;
     private readonly Dictionary<string, int> _downloads = new();
 
-    public PhotoPlaceWriter(IPcFiles files, IOneDrivePc pc, PhotoVault vault, Action<PhotoStep>? step = null)
+    public PhotoPlaceWriter(IPcFiles files, IOneDrivePc pc, PhotoVault vault, Action<PhotoStep>? step = null, Func<DateTimeOffset>? now = null)
     {
+        _now = now ?? (() => DateTimeOffset.UtcNow);
         _files = files;
         _pc = pc;
         _vault = vault;
@@ -121,15 +133,18 @@ public sealed class PhotoPlaceWriter
 
     // ---- one photo ----
 
-    public PhotoResult Handle(IReadOnlyList<string> roots, PhotoTodo row)
+    /// <param name="step">The size of the turn, kept with the copy.</param>
+    public PhotoResult Handle(IReadOnlyList<string> roots, PhotoTodo row, int step = 0, Guid turn = default)
     {
         if (Path.GetExtension(row.Name).ToLowerInvariant() is not (".jpg" or ".jpeg")) return new(PhotoOutcome.Fail, PhotoWhy.NotJpeg);
         if (Locate(roots, row) is not { } path) return new(PhotoOutcome.Fail, PhotoWhy.NoFile);
         var key = PhotoVault.KeyOf(row.Item);
+        var keep = _vault.Kept(key);
         var cloudOnly = false;
+        PhotoCopy? begun = null;
+        PhotoResult r;
         try
         {
-            var keep = _vault.Kept(key);
             var length = new FileInfo(path).Length;
             if (length > MaxPhotoBytes) return new(PhotoOutcome.Fail, PhotoWhy.TooBig);
             if (length != row.Size && keep == null) return new(PhotoOutcome.Fail, PhotoWhy.Changed); // told before anything is downloaded
@@ -137,11 +152,28 @@ public sealed class PhotoPlaceWriter
             cloudOnly = _pc.IsCloudOnly(path);
             if (cloudOnly && Download(path, key) is { } stop) return stop;
             using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0);
-            return Change(file, path, key, row, keep, cloudOnly) with { Path = path, CloudOnly = cloudOnly };
+            r = Change(file, path, key, row, keep, cloudOnly, step, turn, ref begun);
         }
-        catch (UnauthorizedAccessException) { return new(PhotoOutcome.Fail, PhotoWhy.WriteFailed, Path: path, CloudOnly: cloudOnly); }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(PhotoOutcome.Fail, PhotoWhy.NoFile); }
-        catch (IOException) { return new(PhotoOutcome.Skip, Path: path, CloudOnly: cloudOnly); } // open in another program; nothing was written
+        catch (Exception e) when (begun == null && e is UnauthorizedAccessException) { r = new(PhotoOutcome.Fail, PhotoWhy.WriteFailed); }
+        catch (Exception e) when (begun == null && e is FileNotFoundException or DirectoryNotFoundException) { return new(PhotoOutcome.Fail, PhotoWhy.NoFile); }
+        catch (Exception e) when (begun == null && e is IOException) { r = new(PhotoOutcome.Skip); } // open in another program; nothing was written
+        if (begun != null && r.Outcome != PhotoOutcome.Broken) r = Confirm(begun, r);
+        return r with { Path = path, CloudOnly = cloudOnly };
+    }
+
+    /// <summary>
+    /// The file is closed: read it once more, from the disk this time. Only then is the write over; the copy stays until the
+    /// upload. When the note about that cannot be kept, the write still counts, and the next photo waits until it is settled.
+    /// </summary>
+    private PhotoResult Confirm(PhotoCopy copy, PhotoResult r)
+    {
+        _step?.Invoke(PhotoStep.Closed);
+        try { if (PhotoVault.HashFromDisk(copy.Path!) != copy.Expected) return new(PhotoOutcome.Broken); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(PhotoOutcome.Broken); }
+        _step?.Invoke(PhotoStep.Confirmed);
+        try { _vault.Put(copy with { Stage = CopyStage.Waiting }); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return r;
     }
 
     /// <summary>Reading a cloud-only file brings it to this PC. Read without locking it, because OneDrive is working on it.</summary>
@@ -163,65 +195,81 @@ public sealed class PhotoPlaceWriter
         }
     }
 
-    private PhotoResult Change(FileStream file, string path, string key, PhotoTodo row, PhotoKeep? keep, bool cloudOnly)
+    private static string PlaceHash(string key, double lat, double lon) =>
+        PhotoVault.Hash(System.Text.Encoding.UTF8.GetBytes(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{key} {lat:F5} {lon:F5}")));
+
+    private PhotoResult Change(FileStream file, string path, string key, PhotoTodo row, PhotoKeep? keep, bool cloudOnly, int step, Guid turn, ref PhotoCopy? begun)
     {
         if (_pc.Names(file.SafeFileHandle) != 1) return new(PhotoOutcome.Fail, PhotoWhy.NoFile);
         var now = ReadAll(file);
         var hash = PhotoVault.Hash(now);
 
-        // 2. the same file as in the list, or a version this program made from it (the list may not have caught up yet)
+        // 2. the same file as in the list (size and sha1, both), or a version this program made from it (the list may not have caught up yet)
         var ours = keep != null && (hash == keep.Before || keep.Afters.Contains(hash));
-        var listed = now.Length == row.Size && (row.Sha1 == null || Convert.ToHexString(SHA1.HashData(now)).Equals(row.Sha1, StringComparison.OrdinalIgnoreCase));
+        var listed = now.Length == row.Size && row.Sha1 != null && Convert.ToHexString(SHA1.HashData(now)).Equals(row.Sha1, StringComparison.OrdinalIgnoreCase);
         if (!listed && !ours) return new(PhotoOutcome.Fail, PhotoWhy.Changed);
 
         // 4. the new bytes, in memory
         var (meta, unreadable) = JpegExif.Read(now);
         if (meta == null) return new(PhotoOutcome.Fail, WhyOf(unreadable!));
         if (JpegExif.Span(now) is not { } span) return new(PhotoOutcome.Fail, PhotoWhy.NotJpeg);
-        var first = ours && keep!.Before != null ? JpegExif.Splice(now, span, keep.Part) : null;
-        if (first != null && PhotoVault.Hash(first) != keep!.Before) first = null;
+        var wanted = row.Lat is { } la && row.Lon is { } lo ? (la, lo) : ((double Lat, double Lon)?)null;
+        if (wanted is { } w ? JpegExif.Near(meta.Lat, w.Lat) && JpegExif.Near(meta.Lon, w.Lon) : meta.Lat == null && hash == (keep?.Before ?? hash)) return new(PhotoOutcome.Done);
+        // A place in a file nobody here made is the camera's or another program's: hands off, unless it is the very place written here before.
+        var place = meta.Lat is { } a && meta.Lon is { } o ? PlaceHash(key, a, o) : null;
+        if (!ours && place != null && keep?.Placed.Contains(place) != true) return new(PhotoOutcome.Fail, PhotoWhy.Changed);
+
+        var first = now;
+        if (ours)
+        {
+            first = JpegExif.Replace(now, keep!.Part);
+            if (first == null || PhotoVault.Hash(first) != keep.Before) throw new PhotoRecordException();
+        }
+        var mixed = ours ? keep!.Mixed : place != null;
         byte[] made;
         var undone = false;
-        if (row.Lat is { } lat && row.Lon is { } lon)
+        if (wanted == null && !mixed)
         {
-            if (JpegExif.Near(meta.Lat, lat) && JpegExif.Near(meta.Lon, lon)) return new(PhotoOutcome.Done);
-            var from = first ?? now;
-            var (bytes, fail) = JpegExif.WritePlace(from, (lat, lon), addExif: true);
-            if (bytes == null) return new(PhotoOutcome.Fail, WhyOf(fail!));
-            if (!OnlyThePlaceDiffers(from, bytes, (lat, lon))) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed);
-            made = bytes;
-        }
-        else if (first != null && hash != keep!.Before)
-        {
+            if (!ours) return new(PhotoOutcome.Done); // another program saved it without a place
             made = first;
             undone = true;
         }
         else
         {
-            if (meta.Lat == null) return new(PhotoOutcome.Done);
-            var (bytes, fail) = JpegExif.WritePlace(now, null, addExif: false);
+            var (bytes, fail) = JpegExif.WritePlace(first, wanted, addExif: true);
             if (bytes == null) return new(PhotoOutcome.Fail, WhyOf(fail!));
-            if (!OnlyThePlaceDiffers(now, bytes, null)) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed);
-            made = bytes;
+            var part = JpegExif.Span(bytes)!.Value;
+            // a longer or shorter Exif part moves every other picture in the file
+            if (part.Length != JpegExif.Span(first)!.Value.Length && JpegExif.NotePointsOutside(first)) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed, Shown: PhotoWhy.Preview);
+            if (JpegExif.Replace(first, bytes.AsSpan(part.Start, part.Length).ToArray()) is not { } whole) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed, Shown: PhotoWhy.Preview);
+            if (!OnlyThePlaceDiffers(first, whole, wanted)) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed);
+            made = whole;
         }
         // 5. against the file as it is on the disk right now
         if (!JpegExif.SameOutsideExif(now, made) || JpegExif.Span(made) is not { } madeSpan) return new(PhotoOutcome.Fail, PhotoWhy.CheckFailed);
         var after = PhotoVault.Hash(made);
+        if (after == hash) return new(PhotoOutcome.Done);
 
-        // 6. what is needed to go back, on the disk first. A file that already had a place nobody here wrote has no known first version.
+        // 6. what is needed to go back, on the disk first
         if (!undone)
-            _vault.SaveKeep(key, first != null ? keep! with { Afters = keep.Afters.Append(after).ToList() }
-                : meta.Lat == null ? new PhotoKeep(hash, new[] { after }, span.Start, now.AsSpan(span.Start, span.Length).ToArray())
-                : new PhotoKeep(null, new[] { hash, after }, span.Start, Array.Empty<byte>()));
+        {
+            var placed = (keep?.Placed ?? Array.Empty<string>()).ToList();
+            if (wanted is { } to) placed.Add(PlaceHash(key, to.Lat, to.Lon));
+            _vault.SaveKeep(key, ours ? keep! with { Afters = keep.Afters.Append(after).ToList(), Placed = placed }
+                : new PhotoKeep(hash, new[] { after }, now.AsSpan(span.Start, span.Length).ToArray(), placed, mixed), keep);
+        }
         _step?.Invoke(PhotoStep.Kept);
-        var journal = new PhotoJournal(key, path, hash, after, span.Start, span.Length, made.AsSpan(madeSpan.Start, madeSpan.Length).ToArray(),
-            File.GetCreationTimeUtc(file.SafeFileHandle), File.GetLastWriteTimeUtc(file.SafeFileHandle), cloudOnly);
-        try { _vault.Begin(journal, now); }
+        var number = _vault.NextNumber();
+        var copy = new PhotoCopy($"{key}-{number}", path, hash, after, after, made.AsSpan(madeSpan.Start, madeSpan.Length).ToArray(),
+            File.GetCreationTimeUtc(file.SafeFileHandle), File.GetLastWriteTimeUtc(file.SafeFileHandle), cloudOnly, step, turn, number, CopyStage.Writing);
+        try { _vault.Begin(copy, now); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _vault.Finish(key); // the photo has not been touched
+            try { _vault.Delete(copy); } // the photo has not been touched
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
             return new(PhotoOutcome.Fail, PhotoWhy.WriteFailed);
         }
+        begun = copy;
         _step?.Invoke(PhotoStep.BackedUp);
 
         // 7. into the same file, 8. read again
@@ -239,18 +287,17 @@ public sealed class PhotoPlaceWriter
             {
                 Overwrite(file, now, 0);
                 if (PhotoVault.Hash(ReadAll(file)) != hash) return new(PhotoOutcome.Broken);
-                SetTimes(file, journal);
+                SetTimes(file, copy);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(PhotoOutcome.Broken); }
-            _vault.Finish(key);
-            return new(PhotoOutcome.Fail, PhotoWhy.WriteFailed, Wrote: true, After: hash);
+            begun = copy with { Expected = hash };
+            return new(PhotoOutcome.Fail, PhotoWhy.WriteFailed, Wrote: true);
         }
         _step?.Invoke(PhotoStep.Verified);
-        try { SetTimes(file, journal); }
+        try { SetTimes(file, copy); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the photo is right; only its date is new
         _step?.Invoke(PhotoStep.TimesSet);
-        _vault.Finish(key);
-        return new(PhotoOutcome.Done, Wrote: true, Undone: undone, After: after);
+        return new(PhotoOutcome.Done, Wrote: true, Undone: undone);
     }
 
     private static string WhyOf(string fail) => fail switch
@@ -299,52 +346,165 @@ public sealed class PhotoPlaceWriter
         file.Flush(true);
     }
 
-    private static void SetTimes(FileStream file, PhotoJournal journal)
+    private static void SetTimes(FileStream file, PhotoCopy copy)
     {
-        File.SetCreationTimeUtc(file.SafeFileHandle, journal.CreatedUtc);
-        File.SetLastWriteTimeUtc(file.SafeFileHandle, journal.WrittenUtc);
+        File.SetCreationTimeUtc(file.SafeFileHandle, copy.CreatedUtc);
+        File.SetLastWriteTimeUtc(file.SafeFileHandle, copy.WrittenUtc);
     }
 
     // ---- after the program or the PC went off in the middle ----
 
     /// <summary>
-    /// Finishes every write that began: a complete one is kept, a half one becomes the first file again. A file that is
-    /// neither was changed by somebody else since; it is left alone and the copy is kept aside.
+    /// Settles every write that began: a complete one is kept, a half one becomes the first file again. A file that is neither
+    /// was changed by somebody else since; it is left alone and the copy is held for a person. A photo that cannot be found is
+    /// looked for again for a while first.
     /// </summary>
-    /// <returns>What happened to each, and false in Clear while a photo cannot be looked at yet (then nothing new may be written).</returns>
-    public (IReadOnlyList<PhotoResult> Settled, int Held, bool Clear) Recover(string? home)
+    /// <returns>How many were settled and newly held, and false in Clear while one cannot be settled yet (then nothing new may be written).</returns>
+    public (int Settled, int Held, bool Clear) Recover(string? home)
     {
-        var settled = new List<PhotoResult>();
-        var held = 0;
-        foreach (var (key, journal, original) in _vault.Unfinished())
+        int settled = 0, held = 0;
+        foreach (var copy in _vault.Copies(CopyStage.Writing))
         {
-            if (journal == null || original == null) { _vault.Hold(key); held++; continue; }
             if (home == null || _files.Find(home) is not (PcLookup.Ok, PcItemKind.Folder, { } top)) return (settled, held, false);
-            var inside = journal.Path.StartsWith(top.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            if (!inside || FindAgain(journal.Path) is not { } path) { _vault.Hold(key); held++; continue; }
+            if (!Inside(top, copy.Path!)) { Hold(copy); held++; continue; }
+            if (FindAgain(copy.Path!) is not { } path)
+            {
+                if (!StillMissing(copy)) return (settled, held, false);
+                Hold(copy);
+                held++;
+                continue;
+            }
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0);
-                var now = file.Length <= MaxPhotoBytes + Chunk ? ReadAll(file) : Array.Empty<byte>();
-                var hash = PhotoVault.Hash(now);
-                if (hash != journal.After && hash != journal.Before)
-                {
-                    var made = JpegExif.Splice(original, new ExifSpan(journal.Start, journal.OldLength), journal.NewPart);
-                    if (!IsHalfWritten(now, original, made)) { file.Dispose(); _vault.Hold(key); held++; continue; }
-                    Overwrite(file, original, 0);
-                    hash = PhotoVault.Hash(ReadAll(file));
-                    if (hash != journal.Before) return (settled, held, false);
-                }
-                SetTimes(file, journal);
-                _vault.Finish(key);
-                settled.Add(new PhotoResult(PhotoOutcome.Done, Wrote: true, Path: path, CloudOnly: journal.CloudOnly, After: hash));
+                if (PutBack(copy, path, evenWhenWhole: false) is not { } hash) { Hold(copy); held++; continue; }
+                if (PhotoVault.HashFromDisk(path) != hash) return (settled, held, false);
+                _vault.Put(copy with { Expected = hash, Stage = CopyStage.Waiting, MissingSince = null });
+                settled++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (settled, held, false); }
         }
         return (settled, held, true);
     }
 
+    private static bool Inside(string top, string path) =>
+        path.StartsWith(top.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private void Hold(PhotoCopy copy) => _vault.Put(copy with { Stage = CopyStage.Held });
+
+    /// <summary>True when it has been missing long enough to ask a person. The first time is written down.</summary>
+    private bool StillMissing(PhotoCopy copy)
+    {
+        if (copy.MissingSince is { } since && since <= _now()) return _now() - since > Patience;
+        _vault.Put(copy with { MissingSince = _now() });
+        return false;
+    }
+
+    /// <summary>
+    /// The hash the file has afterwards: After or Before, or null when it is somebody else's and was not touched.
+    /// <paramref name="evenWhenWhole"/>: also a complete write becomes the first file again.
+    /// </summary>
+    private string? PutBack(PhotoCopy copy, string path, bool evenWhenWhole)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0);
+        var now = file.Length <= MaxPhotoBytes + Chunk ? ReadAll(file) : Array.Empty<byte>();
+        var hash = PhotoVault.Hash(now);
+        if (hash == copy.Before || (hash == copy.After && !evenWhenWhole)) { SetTimes(file, copy); return hash; }
+        if (_vault.Original(copy) is not { } original) return null;
+        if (hash != copy.After && (JpegExif.Replace(original, copy.NewPart) is not { } made || !IsHalfWritten(now, original, made))) return null;
+        Overwrite(file, original, 0);
+        if (PhotoVault.Hash(ReadAll(file)) != copy.Before) throw new IOException("not put back");
+        SetTimes(file, copy);
+        return copy.Before;
+    }
+
     private string? FindAgain(string path) => _files.Find(path) is (PcLookup.Ok, PcItemKind.File, { } full) ? full : null;
+
+    // ---- after the write: the upload ----
+
+    /// <summary>
+    /// Looks at the photos that wait for OneDrive. One that is uploaded is read once more from the disk: right = its copy has
+    /// done its work (deleted in the turn for all, kept for a person in the smaller turns), anything else = held for a person.
+    /// </summary>
+    public (IReadOnlyList<PhotoCopy> Uploaded, IReadOnlyList<PhotoCopy> Held, int Freed) LookAtUploads()
+    {
+        var uploaded = new List<PhotoCopy>();
+        var held = new List<PhotoCopy>();
+        var freed = 0;
+        foreach (var photo in _vault.Copies(CopyStage.Waiting).GroupBy(c => c.Path!, StringComparer.OrdinalIgnoreCase))
+        {
+            var copies = photo.ToList(); // in the order they were written: the first holds the oldest version, the last says what the file must be
+            var last = copies[^1];
+            try
+            {
+                if (!File.Exists(photo.Key))
+                {
+                    if (!StillMissing(last)) continue;
+                    HoldOldest(copies, held);
+                    continue;
+                }
+                if (last.MissingSince != null) { last = last with { MissingSince = null }; _vault.Put(last); copies[^1] = last; }
+                if (_pc.IsUploaded(photo.Key) != true) continue;
+                if (PhotoVault.HashFromDisk(photo.Key) != last.Expected) { HoldOldest(copies, held); continue; }
+                if (copies.Any(c => c.CloudOnly)) { _pc.FreeUpSpace(photo.Key); freed++; }
+                foreach (var c in copies)
+                {
+                    if (c.Step == 0) _vault.Delete(c);
+                    else _vault.Put(c with { Stage = CopyStage.Kept, MissingSince = null });
+                    uploaded.Add(c);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // looked at again next time
+        }
+        return (uploaded, held, freed);
+    }
+
+    private void HoldOldest(List<PhotoCopy> copies, List<PhotoCopy> held)
+    {
+        foreach (var c in copies.Skip(1)) _vault.Put(c with { Stage = CopyStage.Kept });
+        Hold(copies[0]);
+        held.Add(copies[0]);
+    }
+
+    // ---- a person decides about a held copy ----
+
+    /// <summary>
+    /// Gives the first file back. Into the photo itself only when its bytes are still ours (or half ours); otherwise as a new
+    /// file next to it, so nothing anybody else saved is lost.
+    /// </summary>
+    public (PhotoReturn How, string? Path) GiveBack(PhotoCopy copy)
+    {
+        try
+        {
+            var home = _pc.Home() is { } h && _files.Find(h) is (PcLookup.Ok, PcItemKind.Folder, { } top) ? top : null;
+            var known = home != null && copy.Path != null && Inside(home, copy.Path);
+            if (known && FindAgain(copy.Path!) is { } path && PutBack(copy, path, evenWhenWhole: true) is { } hash)
+            {
+                if (hash != copy.Before || PhotoVault.HashFromDisk(path) != hash) return (PhotoReturn.NotNow, null);
+                _vault.Put(copy with { Stage = CopyStage.Reviewed });
+                return (PhotoReturn.InPlace, path);
+            }
+            if (_vault.Original(copy) is not { } original) return (PhotoReturn.NoCopy, null);
+            var folder = known ? Path.GetDirectoryName(copy.Path)! : null;
+            if (folder == null || _files.Find(folder) is not (PcLookup.Ok, PcItemKind.Folder, _)) folder = null;
+            Directory.CreateDirectory(folder ?? _vault.ReturnedFolder);
+            var name = copy.Path == null ? "사진" : Path.GetFileNameWithoutExtension(copy.Path);
+            var end = copy.Path == null ? ".jpg" : Path.GetExtension(copy.Path);
+            for (var n = 1; ; n++)
+            {
+                var to = Path.Combine(folder ?? _vault.ReturnedFolder, $"{name} (처음 사진{(n == 1 ? "" : " " + n)}){end}");
+                if (File.Exists(to)) continue;
+                using (var file = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    file.Write(original);
+                    file.Flush(true);
+                }
+                if (PhotoVault.HashFromDisk(to) != copy.Before) return (PhotoReturn.NotNow, null);
+                _vault.Put(copy with { Stage = CopyStage.Reviewed });
+                return (folder == null ? PhotoReturn.InReturnedFolder : PhotoReturn.NextToIt, to);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (PhotoReturn.NotNow, null); }
+    }
 
     /// <summary>True when every block is the old file's, the new file's, or not written yet (zeros): only our own write leaves that.</summary>
     public static bool IsHalfWritten(byte[] now, byte[] old, byte[] made)

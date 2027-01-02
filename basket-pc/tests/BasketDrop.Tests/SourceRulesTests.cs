@@ -142,6 +142,13 @@ public class SourceRulesTests
             Sources().Where(f => File.ReadAllText(f).Contains("FileMode.Open, FileAccess.ReadWrite")).Select(Path.GetFileName));
         var writer = Read("BasketDrop.Core", "PhotoPlaceWriter.cs");
         foreach (var banned in new[] { "HttpClient", "ILog", "_log", "File.Move", "File.Delete", "File.Copy" }) Assert.DoesNotContain(banned, writer);
+        // A safety copy is deleted in one method only, and the menu's [사본 지우기] asks first.
+        var vault = Read("BasketDrop.Core", "PhotoVault.cs");
+        Assert.Single(Regex.Matches(vault, @"File\.Delete\("));
+        Assert.Equal(2, Regex.Matches(writer, @"_vault\.Delete\(").Count); // never begun; uploaded and right in the turn for all
+        Assert.Contains("writeThrough", vault);
+        Assert.Contains("(FileOptions)0x20000000", vault);
+        Assert.Matches(@"(?s)DeleteCopiesAsync\(\)\s*\{\s*if \(MessageBox\.Show\(", tray);
         foreach (var file in new[] { "PhotoPlacesRunner.cs", "PhotoVault.cs", "JpegExif.cs", "PhotoPlacesApi.cs" })
             Assert.DoesNotMatch(@"Log\.Write\([^)]*(Path|Name|Lat|Lon|Item)\b", Read("BasketDrop.Core", file));
         Assert.Contains("new { p_device = device, p_rows = new[] { new[] { row.Item, row.Rev, why == null ? \"done\" : \"fail\", why } } }", Read("BasketDrop.Core", "PhotoPlacesApi.cs"));

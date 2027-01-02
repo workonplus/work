@@ -412,13 +412,95 @@ public static class JpegExif
         return (made, null);
     }, why => (null, why));
 
+    // ---- files that hold more than one picture ----
+
+    /// <summary>
+    /// The second-picture list (MPF, CIPA DC-007): <c>At</c> is where the list starts, <c>SizeAt</c> where it keeps the first
+    /// picture's own size (-1 = not kept). That size counts the Exif part; the places of the other pictures count from the list itself.
+    /// </summary>
+    private readonly record struct Pictures(int At, int SizeAt, bool LittleEnd);
+
+    private static Pictures? FindPictures(ReadOnlySpan<byte> b)
+    {
+        for (var i = 2; i + 4 <= b.Length && b[i] == 0xff;)
+        {
+            var marker = b[i + 1];
+            if (marker == 0xff) { i++; continue; }
+            if (marker is 0xd9 or 0xda) break;
+            if (marker == 0x01 || marker is >= 0xd0 and <= 0xd7) { i += 2; continue; }
+            var len = (b[i + 2] << 8) | b[i + 3];
+            if (marker == 0xe2 && b.Slice(i + 4, len - 2).StartsWith("MPF\0"u8))
+            {
+                var at = i + 8;
+                var t = new Tiff(b.Slice(at, len - 6));
+                foreach (var e in t.Ifd(t.U32(4)).Entries)
+                    if (e.Tag == 0xb002 && e.Size >= 16)
+                        return new Pictures(i, t.U32(e.DataAt + 8) == 0 && t.U32(e.DataAt + 4) != 0 ? at + (int)e.DataAt + 4 : -1, b[at] == 'I');
+                return new Pictures(i, -1, true);
+            }
+            i += 2 + len;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The file with its Exif part replaced and, when a second-picture list follows it, the first picture's size in that list
+    /// counted again (without that a reader that believes the list loses the end of the picture). Doing it back gives the
+    /// first file again. Null = the list stands before the Exif part or cannot be read, so the other pictures would be lost.
+    /// </summary>
+    public static byte[]? Replace(byte[] file, byte[] part) => Guard<byte[]?>(() =>
+    {
+        if (Span(file) is not { } span) return null;
+        var grow = part.Length - span.Length;
+        var made = Splice(file, span, part);
+        if (grow == 0 || FindPictures(file) is not { } p) return made;
+        if (p.At < span.Start) return null;
+        if (p.SizeAt < 0) return made;
+        var at = made.AsSpan(p.SizeAt + grow, 4);
+        var size = (p.LittleEnd ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(at) : System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(at)) + (long)grow;
+        if (size is <= 0 or > uint.MaxValue) return null;
+        if (p.LittleEnd) System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(at, (uint)size);
+        else System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(at, (uint)size);
+        return made;
+    }, _ => null);
+
+    /// <summary>
+    /// True when the maker's note points at a picture kept behind the Exif part (some cameras keep a large preview there). The
+    /// note is not rewritten, so a longer Exif part would leave it pointing at the wrong bytes. The note's own layout is not
+    /// public, so this looks for the number itself: counted from the file, the Exif part or the note.
+    /// </summary>
+    public static bool NotePointsOutside(byte[] file) => Guard(() =>
+    {
+        if (FindSegments(file).Exif is not { } span) return false;
+        var t = new Tiff(Inside(file, span));
+        if (Get(t.Ifd(t.U32(4)).Entries, TagExif) is not { Size: 4 } x || Get(t.Ifd(t.U32(x.DataAt)).Entries, 0x927c) is not { Size: > 4 } note) return false;
+        var bytes = t.Buf.AsSpan((int)note.DataAt, (int)note.Size);
+        long tiffAt = span.Start + 10, noteAt = tiffAt + note.DataAt;
+        for (var from = span.Start + span.Length; ;)
+        {
+            var found = file.AsSpan(from).IndexOf(new byte[] { 0xff, 0xd8, 0xff });
+            if (found < 0) return false;
+            long picture = from + found;
+            for (var k = 0; k + 4 <= bytes.Length; k++)
+            {
+                if (IsBase(picture - System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[k..])) ||
+                    IsBase(picture - System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[k..]))) return true;
+            }
+            from = (int)picture + 3;
+        }
+        bool IsBase(long at) => at == 0 || at == tiffAt || (at >= noteAt - 12 && at <= noteAt + 32);
+    }, _ => true);
+
     // ---- what must not have changed ----
 
-    /// <summary>The bytes around the Exif part are the same ones (compared as a hash, like the design's check 5).</summary>
+    /// <summary>
+    /// The bytes around the Exif part are the same ones (compared as a hash, like the design's check 5). The one number that
+    /// must follow the Exif part's length, the first picture's size in a second-picture list, is compared as what it should be.
+    /// </summary>
     public static bool SameOutsideExif(byte[] a, byte[] b)
     {
         if (Span(a) is not { } x || Span(b) is not { } y || x.Start != y.Start) return false;
-        return Outside(a, x).AsSpan().SequenceEqual(Outside(b, y));
+        return Replace(a, b.AsSpan(y.Start, y.Length).ToArray()) is { } should && Outside(should, y).AsSpan().SequenceEqual(Outside(b, y));
     }
 
     private static byte[] Outside(byte[] file, ExifSpan span)
