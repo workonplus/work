@@ -26,9 +26,11 @@ const PH = [['11', 'IMG_11.jpg', T('2026-11-22'), '2026-11-22', ...C, 1100, 40, 
 const CELL = new Map([[A, 's3y0zhs'], [B, 's3y1p84'], [C, 's3y1p5s'], [FAR, 'q4x6qzt'], [FAR2, 'f2jcnh2']]);
 const cellOf = place => CELL.get(place);
 const NAMES = {[cellOf(A)]: '가상시 가상구 가짜동', [cellOf(B)]: '가상시 가상구 샘동', [cellOf(C)]: '가상시 보기구 물가동', [cellOf(FAR)]: '가짜시티, 가상나라', [cellOf(FAR2)]: '먼시티, 샘나라'};
+// 이슈 5627번: 같은 도시가 영어·한글로 섞이고 300m 넘게 떨어진 자리마다 줄이 따로 나오던 것.
+const MIXED = {known: [[cellOf(A), 'Oslo, 노르웨이', null], [cellOf(B), '오슬로, 노르웨이', null], [cellOf(FAR), 'Zzmaeul, 스위스', null]], answer: {...NAMES, [cellOf(C)]: 'Oslo, 노르웨이'}};
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},35%,72%)"/><circle cx="62" cy="26" r="10" fill="hsl(${(h + 40) % 360},60%,86%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},28%,45%)"/></svg>`; };
 
-async function start(page, width, {app = true, can = {places: true}, features = ['full_app'], config = {ok: true, on: true, names: true, key: 'synthetic-browser-key', map_id: 'DEMO_MAP_ID'}, known = [], phone = {loc: true, run: false, left: 0, rows: PH}, prefs: saved = null, mapFail = false, mapWait = null, slowNames = 0, points = OD, at = null} = {}) {
+async function start(page, width, {app = true, can = {places: true}, features = ['full_app'], config = {ok: true, on: true, names: true, key: 'synthetic-browser-key', map_id: 'DEMO_MAP_ID'}, known = [], phone = {loc: true, run: false, left: 0, rows: PH}, prefs: saved = null, mapFail = false, mapWait = null, slowNames = 0, nameWait = null, answer = NAMES, renameFail = [], points = OD, at = null} = {}) {
   const seen = {rpc: [], asked: [], renamed: [], names: known.map(k => [...k]), phone, reads: 0};
   let maps;
   const {state, prefs} = await phonePhotosFixture(page, {app, can, before: async () => {
@@ -43,14 +45,14 @@ async function start(page, width, {app = true, can = {places: true}, features = 
         const rows = points.filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 9); // 쪽을 나눠 준다(이어 받기)
         return r.fulfill({json: {on: true, none: body.p_after ? null : 2, next: from + 9 < rows.length ? part.at(-1)[0] : null, rows: part}});
       }
-      if (fn === 'app_photo_place_rename') { seen.renamed.push([body.p_cell, body.p_name]); return r.fulfill({json: body.p_name}); }
+      if (fn === 'app_photo_place_rename') { seen.renamed.push([body.p_cell, body.p_name]); if (renameFail.includes(body.p_cell)) return r.fulfill({status: 500, json: {}}); return r.fulfill({json: body.p_name}); }
       return r.fulfill({status: 404, json: {}});
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/photo-places', async r => {
       const body = r.request().postDataJSON();
       if (body.action === 'config') return config ? r.fulfill({json: config}) : r.fulfill({status: 404, json: {message: 'x'}});
-      seen.asked.push(body.cells); if (slowNames) await new Promise(ok => setTimeout(ok, slowNames));
-      return r.fulfill({json: {ok: true, on: true, names: body.cells.map(c => [c, NAMES[c] ?? '']), left: 100, stopped: false}});
+      seen.asked.push(body.cells); await nameWait; if (slowNames) await new Promise(ok => setTimeout(ok, slowNames));
+      return r.fulfill({json: {ok: true, on: true, names: body.cells.map(c => [c, answer[c] ?? '']), left: 100, stopped: false}});
     });
     await page.route(u => u.hostname === 'od-thumb.example.test', r => r.fulfill({contentType: 'image/svg+xml', headers: {'access-control-allow-origin': '*'}, body: svg(new URL(r.request().url()).pathname.split('/').pop())}));
     await page.route(u => u.pathname.includes('/__phone/') && u.pathname.includes('/thumb/'), r => r.fulfill({contentType: 'image/svg+xml', body: svg(new URL(r.request().url()).pathname)}));
@@ -180,6 +182,44 @@ test.describe('폰 앱', () => {
     expect(JSON.stringify([c.seen.asked, c.seen.rpc])).not.toMatch(/IMG_|20\.02|100\.5|"13"/);
   });
 
+  test('같은 도시는 목록에서 한글 한 줄, 지도 점은 자리마다 그대로(장수 합 같음). 줄 = 자리들이 모두 보이고 사진 전부, 점 = 그 자리 사진만. 표에 없는 마을은 받은 글자 그대로', async ({page}) => {
+    const c = await start(page, 412, {...MIXED, slowNames: 600}); await place(c); await openList(c);
+    await expect.poll(() => rows(c)).toEqual([['오슬로, 노르웨이', '13장'], ['Zzmaeul, 스위스', '2장'], ['먼시티, 샘나라', '1장']]);
+    await expect(c.root.locator('[data-pl-line]')).toContainText('장소 3곳'); await expect.poll(() => sumDots(page)).toBe(16);
+    expect([...c.seen.asked.flat()].sort(), '아는 칸은 다시 묻지 않는다').toEqual([cellOf(C), cellOf(FAR2)].sort());
+    await shot(page, 'merged-412');
+    await c.root.locator('[data-pl-place]').first().click(); await expect(c.root.locator('[data-pl-sheet]')).toContainText('13장 · 11월 10일~23일');
+    await c.root.locator('[data-pl-all]').click(); await expect(c.root.locator('[data-photos-open]')).toHaveCount(13); await expect(c.root.locator('.photos-pp-here')).toContainText('오슬로, 노르웨이 · 13장');
+    await page.goBack();
+    // 줄을 눌렀으니 그 도시 세 자리의 점이 따로따로, 장소 판에 가리지 않고 모두 보인다.
+    const city = page.locator('[data-fake-mark][aria-label^="오슬로, 노르웨이"]'); await expect(city).toHaveCount(3); await expect.poll(async () => (await fakeDots(page)).filter(d => d.label.startsWith('오슬로')).map(d => Number(d.n)).sort((a, b) => a - b)).toEqual([1, 3, 9]);
+    const sheet = c.root.locator('[data-pl-sheet]'), map = await laidOutBox(c.root.locator('.photos-pl-canvas')), low = (await laidOutBox(sheet)).y;
+    for (const b of await city.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }))) { expect(b[0]).toBeGreaterThanOrEqual(map.x); expect(b[1]).toBeLessThanOrEqual(map.x + map.width); expect(b[2]).toBeGreaterThanOrEqual(map.y); expect(b[3]).toBeLessThanOrEqual(low); }
+    await shot(page, 'merged-row-412'); expect(await sumDots(page)).toBe(16);
+    // 점 하나 = 그 자리 9장만(이름은 목록과 같음), 모두 보기도 9장. 지도는 움직이지 않는다.
+    const view = await fakeView(page); await page.locator('[data-fake-mark][aria-label="오슬로, 노르웨이, 사진 9장"]').click();
+    await expect(sheet).toContainText('9장 · 11월 10일~18일'); await expect(sheet.locator('b')).toHaveText('오슬로, 노르웨이'); expect(await fakeView(page)).toEqual(view);
+    await c.root.locator('[data-pl-all]').click(); await expect(c.root.locator('[data-photos-open]')).toHaveCount(9); await expect(c.root.locator('.photos-pp-here')).toContainText('오슬로, 노르웨이 · 9장');
+    expect(c.state.errors).toEqual([]);
+  });
+
+  test('처음 합쳐질 때 보던 줄이 그 자리에 있고 줄에 둔 초점이 이어진다', async ({page}) => {
+    // 60자리가 둘씩 같은 이름(약 1km 떨어짐). 둘 가운데 작은 쪽 줄을 보고 있다.
+    let free; const wait = new Promise(ok => { free = ok; }), points = [], answer = new Proxy({}, {get: (_, cell) => `가상동${latOf(cell)}, 가상나라`});
+    // 칸(지오해시) → 위도(정수로 반올림): 위도가 같은 두 자리가 같은 이름을 받는다.
+    const latOf = cell => { let lo = -90, hi = 90, lat = false; for (const ch of cell) for (let b = 4, v = '0123456789bcdefghjkmnpqrstuvwxyz'.indexOf(ch); b >= 0; b--) { if (lat) { const mid = (lo + hi) / 2; if ((v >> b) & 1) lo = mid; else hi = mid; } lat = !lat; } return Math.round((lo + hi) / 2); };
+    for (let i = 0; i < 60; i++) for (let k = 0; k < (i < 30 ? 2 : 1); k++) points.push(od(`M${i}-${k}`, '2026-11-10', 10 + (i % 30) * 2, i < 30 ? 30 : 30.01));
+    const c = await start(page, 412, {points, phone: {loc: true, run: false, left: 0, rows: []}, answer, nameWait: wait}); await place(c); await openList(c);
+    await expect(c.root.locator('[data-pl-place]')).toHaveCount(60); await expect.poll(() => c.seen.asked.length).toBeGreaterThan(0);
+    const cells = await c.root.locator('[data-pl-place]').evaluateAll(els => els.map(e => e.dataset.plPlace));
+    const spot = key => c.root.locator('.photos-pl-list').evaluate((l, k) => { const b = l.querySelector(`[data-pl-place="${k}"]`); return b && Math.round(b.getBoundingClientRect().top - l.getBoundingClientRect().top); }, key);
+    const pair = key => cells.find(x => latOf(x) === latOf(key));
+    const small = cells[45]; expect(pair(small)).not.toBe(small); await c.root.locator(`[data-pl-place="${small}"]`).focus(); await c.root.locator('.photos-pl-list').evaluate((l, k) => { l.scrollTop += l.querySelector(`[data-pl-place="${k}"]`).getBoundingClientRect().top - l.getBoundingClientRect().top - 100; }, small);
+    const top = await spot(small); expect(top).toBe(100);
+    free(); await expect(c.root.locator('[data-pl-place]')).toHaveCount(30);
+    const big = c.root.locator(`[data-pl-place="${pair(small)}"]`); await expect(big).toBeFocused(); expect(Math.abs(await spot(pair(small)) - top)).toBeLessThanOrEqual(1); expect(c.state.errors).toEqual([]);
+  });
+
   test('옛 앱(places 없음): 원드라이브만 보이고 깨지지 않는다', async ({page}) => {
     const c = await start(page, 412, {can: {}}); await place(c);
     await expect(c.root.locator('[data-pl-line]')).toContainText('장소 4곳 · 위치 없는 사진 2장'); await expect(c.root.locator('[data-pl-phone]')).toHaveCount(0); expect(c.seen.reads).toBe(0);
@@ -246,6 +286,29 @@ test.describe('PC', () => {
     await row.focus(); await page.keyboard.press('Shift+F10'); await expect(page.locator('#rowMenu')).toBeVisible(); await page.keyboard.press('Escape');
     expect(await c.root.locator('.photos-pl-canvas').evaluate(el => !el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})))).toBe(true);
     await expect(c.root.locator('.photos-pl-from')).toHaveText('Google Maps'); expect(c.state.errors).toEqual([]);
+  });
+
+  test('합친 줄의 이름을 바꾸면 안의 자리 모두에 붙어 한 줄로 남고 되돌리기도 모두, 일부가 저장되지 않으면 그렇게 말한다', async ({page}) => {
+    const fail = [], c = await start(page, 1280, {...MIXED, app: false, renameFail: fail}); await place(c); await expect.poll(async () => (await rows(c))[0]).toEqual(['오슬로, 노르웨이', '12장']);
+    const box = page.locator('#photosPlaceName'), row = c.root.locator('[data-pl-place]').first(), cells = [cellOf(A), cellOf(B), cellOf(C)].sort(), ask = async () => { await row.click({button: 'right'}); await page.locator('#rowMenu').getByRole('button', {name: '이름 바꾸기'}).click(); await box.locator('[data-pl-name]').fill('우리 여행'); await box.getByRole('button', {name: '저장'}).click(); };
+    await ask(); await expect.poll(async () => (await rows(c))[0]).toEqual(['우리 여행', '12장']); expect(c.seen.renamed.map(r => r[0]).sort()).toEqual(cells);
+    await page.getByRole('button', {name: '되돌리기'}).click(); await expect.poll(async () => (await rows(c))[0]).toEqual(['오슬로, 노르웨이', '12장']); expect(c.seen.renamed.slice(3).map(r => r[1])).toEqual([null, null, null]);
+    fail.push(cellOf(B)); await ask(); await expect(box).toContainText('저장하지 못했어요'); await expect.poll(async () => (await rows(c)).slice(0, 2)).toEqual([['우리 여행', '10장'], ['오슬로, 노르웨이', '2장']]);
+    fail.length = 0; await box.getByRole('button', {name: '저장'}).click(); await expect(box).toHaveCount(0); await expect.poll(async () => (await rows(c))[0]).toEqual(['우리 여행', '12장']);
+  });
+
+  test('이름을 받는 중에 연 줄 메뉴·이름 창도 저장할 때는 지금 줄: 그사이 합쳐진 자리 모두에 붙고 초점은 그 줄로 돌아온다', async ({page}) => {
+    for (const late of ['menu', 'window']) {
+      let free; const wait = new Promise(ok => { free = ok; }), c = await start(page, 1280, {app: false, known: [], answer: {...MIXED.answer, [cellOf(A)]: 'Oslo, 노르웨이', [cellOf(B)]: '오슬로, 노르웨이'}, nameWait: wait}); await place(c); const row = c.root.locator('[data-pl-place]');
+      await expect(row).toHaveCount(4); await row.first().click({button: 'right'}); const item = page.locator('#rowMenu').getByRole('button', {name: '이름 바꾸기'}), box = page.locator('#photosPlaceName'); await expect(item).toBeVisible();
+      if (late === 'window') { await item.click(); await expect(box).toBeVisible(); }
+      free(); await expect(row).toHaveCount(2);
+      if (late === 'menu') await item.click();
+      await box.locator('[data-pl-name]').fill('우리 여행'); await box.getByRole('button', {name: '저장'}).click(); await expect(box).toHaveCount(0);
+      await expect.poll(async () => (await rows(c))[0]).toEqual(['우리 여행', '12장']); await expect.poll(() => c.seen.renamed.map(r => r[0]).sort()).toEqual([cellOf(A), cellOf(B), cellOf(C)].sort());
+      await expect(row.first()).toBeFocused(); expect(c.state.errors).toEqual([]);
+      await page.goto('about:blank'); await page.unrouteAll({behavior: 'ignoreErrors'});
+    }
   });
 
   test('아직 켜지 않음: 지도 스크립트를 부르지 않고 한 줄 + 목록, 줄을 누르면 그 장소 사진 격자', async ({page}) => {
