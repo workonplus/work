@@ -1,0 +1,236 @@
+# 자동 찾는 말에서 빼는 낱말 — 설계 docs/design/photo-clip-words.md 15절
+# 기준: 글자를 빼고 사진 한 장의 겉모습(물건·옷·자세·자리)만 보고는 "맞다·아니다"를 가를 수 없는 말. 사람이 직접 붙인 말·사진 속 글자에서 읽은 말에는 쓰지 않는다.
+# 사전(ko-dict.tsv)은 줄 순서가 모델 준비물(words-mix.f16)과 묶여 있어 고치지 않고, 이 목록으로만 뺀다. 서버 함수의 목록과 같아야 한다(tests/photo-words-shown.test.mjs가 지킴).
+# 까닭 feel = 체감·날씨 소식은 사진에 안 보인다
+# 까닭 time = 하루 중 때·학교·직장 일과는 겉모습이 같다
+# 까닭 relation = 누구와 어떤 사이인지는 사진만으로 모른다
+# 까닭 role = 옷·도구로 가를 수 없는 직업·맡은 일
+# 까닭 purpose = 모인 까닭·행사 이름은 글자가 없으면 모른다
+# 까닭 work = 무엇을 하는 일인지 겉모습이 회의·걷기와 같다
+# 까닭 judge = 맛·평판·쓰임 같은 평가다
+# 까닭 shop = 간판 글자가 아니면 여느 사무실·건물과 같다(글자는 글자 인식이 읽는다)
+# 까닭 common = 거의 모든 사진에 들어맞아 찾는 데 쓸모가 없다
+# 칸(TAB 구분): id	ko	까닭	그 사진에서 대신 찾을 수 있는 말(;로 구분)
+weather-0044	바람	feel	깃발;억새
+weather-0045	바람 부는 날	feel	깃발;억새
+weather-0050	폭염	feel	햇살
+weather-0051	한파	feel	얼음;고드름
+weather-0052	더운 날	feel	햇살
+weather-0053	추운 날	feel	눈;얼음
+weather-0054	따뜻한 날	feel	맑은 날
+weather-0055	선선한 날	feel	맑은 날
+weather-0043	가뭄	feel	황무지
+weather-0040	장마	feel	비 오는 날
+weather-0007	황사	feel	안개
+weather-0010	태풍	feel	폭풍;비 오는 날
+weather-0018	늦가을	feel	가을;낙엽
+weather-0019	한겨울	feel	겨울;설경
+event-0092	연말 분위기	feel	크리스마스 조명
+scene-0199	휴식	feel	앉은 사람;소파
+weather-0021	정오	time	맑은 날
+food-0002	점심	time	한상차림;음식
+food-0003	저녁	time	한상차림;음식
+food-0004	아침	time	한상차림;음식
+food-0005	브런치	time	한상차림;음식
+food-0006	야식	time	음식
+food-0007	간식	time	과자;음식
+scene-0004	아침 식사	time	식사;상차림
+scene-0005	점심 식사	time	식사;상차림
+scene-0006	저녁 식사	time	식사;상차림
+scene-0240	점심 모임	time	단체 식사
+scene-0258	야근	time	사무실;컴퓨터 작업
+scene-0257	재택근무	time	컴퓨터 작업
+scene-0259	출근	time	걷는 사람;지하철 타기
+scene-0260	퇴근	time	걷는 사람;지하철 타기
+scene-0261	출근길	time	거리;인파
+scene-0262	퇴근길	time	거리;인파
+scene-0263	등교	time	학생들;학교
+scene-0264	하교	time	학생들;학교
+scene-0265	통학	time	학생들;통학버스
+scene-0266	조회	time	운동장;교실
+scene-0267	종례	time	교실
+scene-0268	쉬는 시간	time	교실
+scene-0269	자습	time	공부;교실
+scene-0270	야간 자율학습	time	공부;교실
+scene-0272	청소 시간	time	청소
+person-0009	부부	relation	커플;두 사람
+scene-0312	친구들	relation	여럿이 함께;단체 사진
+scene-0313	동료	relation	여럿이 함께;단체 사진
+scene-0245	친구 모임	relation	모임;단체 사진
+scene-0243	친목 모임	relation	모임;단체 사진
+scene-0244	가족 모임	relation	모임;가족 사진
+event-0180	가족 행사	relation	모임;가족 사진
+scene-0242	동창회	relation	모임;단체 사진
+event-0164	동문회	relation	모임;단체 사진
+scene-0246	동호회	relation	모임;단체 사진
+event-0045	상견례	relation	단체 식사;한정식
+event-0016	집들이	relation	모임;상차림
+animal-0037	유기견	relation	개;강아지
+animal-0038	들개	relation	개
+scene-0332	배우	role	연극;인물 사진
+scene-0330	가수	role	노래하는 사람;공연
+scene-0333	화가	role	그림 그리기
+scene-0334	사진가	role	사진 찍는 사람
+scene-0326	배달 기사	role	오토바이;배달
+scene-0327	택시 기사	role	택시;운전
+scene-0328	버스 기사	role	버스;운전
+scene-0315	선생님	role	칠판 수업;강의
+scene-0339	하객	role	결혼식
+scene-0340	참가자	role	사람들
+scene-0341	사회자	role	마이크;무대
+scene-0343	통역	role	마이크
+person-0005	청년	role	인물 사진
+person-0007	중년	role	인물 사진
+person-0006	어른	role	인물 사진
+event-0002	행사	purpose	단체 사진;무대
+event-0019	송별회	purpose	파티;단체 식사
+event-0020	환영회	purpose	파티;단체 식사
+event-0021	신년회	purpose	파티;단체 식사
+event-0022	송년회	purpose	파티;단체 식사
+event-0018	깜짝 파티	purpose	파티
+event-0028	개학식	purpose	강당;학생들
+event-0029	종업식	purpose	강당;학생들
+event-0030	수료식	purpose	졸업식;수료증
+event-0031	시업식	purpose	강당;학생들
+event-0036	학부모 참관	purpose	교실
+event-0044	약혼식	purpose	꽃다발;커플
+event-0047	신혼여행	purpose	커플;해변
+event-0048	결혼기념일	purpose	꽃다발;케이크
+event-0049	기념일	purpose	꽃다발;케이크
+event-0050	기념식	purpose	강당;무대
+event-0051	개관식	purpose	테이프 커팅
+event-0052	개업식	purpose	화환;테이프 커팅
+event-0053	준공식	purpose	테이프 커팅
+event-0054	착공식	purpose	테이프 커팅
+event-0057	수상	purpose	시상식;트로피
+event-0059	임명식	purpose	강당;꽃다발
+event-0060	취임식	purpose	강당;꽃다발
+event-0061	이임식	purpose	강당;꽃다발
+event-0062	창립 기념식	purpose	강당;무대
+event-0063	정기 총회	purpose	강당;회의
+event-0076	명절 귀향	purpose	고속도로;교통 체증
+event-0083	복날	purpose	삼계탕
+event-0081	단오	purpose	그네뛰기;창포
+event-0084	어버이날	purpose	카네이션
+event-0085	어린이날	purpose	놀이공원;선물
+event-0086	스승의 날	purpose	카네이션
+event-0087	발렌타인데이	purpose	초콜릿;하트
+event-0088	화이트데이	purpose	사탕;하트
+event-0038	졸업 공연	purpose	공연
+event-0096	지역 축제	purpose	축제
+event-0123	취업 박람회	purpose	박람회
+event-0147	콩쿠르	purpose	연주회
+event-0148	오디션	purpose	무대
+event-0149	장기자랑	purpose	공연;무대
+event-0152	경연대회	purpose	무대;시상식
+event-0153	대회	purpose	시상식
+event-0155	체육행사	purpose	운동회
+event-0156	친선 경기	purpose	경기장;축구
+event-0157	결승전	purpose	경기장
+sport-0161	이벤트 경기	purpose	경기장
+event-0160	개막식	purpose	무대;불꽃놀이
+event-0161	폐막식	purpose	무대;불꽃놀이
+event-0163	사은회	purpose	단체 식사
+event-0165	야유회	purpose	소풍;단체 사진
+event-0166	워크숍 행사	purpose	강의;단체 사진
+event-0167	수련회	purpose	단체 사진;캠핑
+event-0168	엠티	purpose	단체 사진;펜션
+event-0173	합숙	purpose	펜션
+event-0172	청소년 캠프	purpose	캠핑
+event-0174	공개 행사	purpose	무대
+event-0175	문화 행사	purpose	공연;무대
+event-0176	자선 행사	purpose	단체 사진
+event-0177	기부 행사	purpose	단체 사진
+event-0178	헌혈 행사	purpose	헌혈
+event-0179	건강 행사	purpose	체조;운동
+event-0181	마을 잔치	purpose	잔치
+event-0183	경로 잔치	purpose	잔치
+event-0184	동네 행사	purpose	무대;천막
+event-0185	지역 행사	purpose	무대;천막
+scene-0029	면접	work	회의;두 사람
+scene-0030	상담	work	회의;두 사람
+scene-0031	협상	work	회의;악수
+scene-0034	연수	work	강의
+scene-0247	반상회	work	회의
+scene-0248	총회	work	강당;회의
+scene-0249	이사회	work	회의;회의실
+scene-0250	간담회	work	회의;회의실
+scene-0251	공청회	work	회의;강당
+scene-0252	설명회	work	강의;발표
+scene-0253	교육 현장	work	강의;교실
+scene-0045	여행	work	풍경;캐리어
+scene-0047	해외여행	work	비행기;캐리어
+scene-0048	국내 여행	work	풍경;캐리어
+scene-0115	캠페인	work	피켓 들기;현수막
+scene-0116	홍보	work	현수막;전단 나눠주기
+scene-0113	모금	work	상자
+scene-0112	기부	work	상자
+scene-0109	자원봉사	work	쓰레기 줍기;안전 조끼
+scene-0276	조사	work	필기
+scene-0275	관찰	work	돋보기
+scene-0278	점검	work	안전모
+scene-0279	순찰	work	경찰차
+scene-0346	단체 행동	work	단체;군중
+scene-0349	단체 이동	work	단체;걷는 사람
+scene-0172	체험 학습	work	학생들;단체 사진
+scene-0171	견학	work	학생들;단체 사진
+scene-0169	현장학습	work	학생들;단체 사진
+scene-0170	수학여행	work	학생들;단체 사진
+scene-0178	운전 연습	work	운전
+scene-0152	숨바꼭질	work	아이들;아이와 놀기
+scene-0165	술래잡기	work	아이들;뛰는 사람
+food-0986	맛집	judge	식당
+food-0975	먹방	judge	식사
+food-1005	홈쿡	judge	요리;상차림
+food-1006	밀키트	judge	포장 음식
+food-0962	건강식품	judge	영양제;홍삼
+object-0712	기념품	judge	장식품
+object-0713	관광 기념품	judge	장식품
+place-0167	증권사	shop	사무실
+place-0168	보험사 사무실	shop	사무실
+place-0169	부동산 중개소	shop	사무실
+place-0170	여행사	shop	사무실
+place-0197	연구소	shop	실험실;건물
+place-0230	창업 공간	shop	사무실
+place-0229	공유 오피스	shop	사무실
+place-0207	검진센터	shop	병원
+place-0208	보건소	shop	병원;건물
+place-0199	동네 의원	shop	병원
+place-0209	요양원	shop	병실;건물
+place-0211	관공서	shop	건물
+place-0213	구청	shop	건물
+place-0214	주민센터	shop	건물
+place-0328	공회당	shop	건물
+place-0329	마을회관	shop	건물
+place-0330	경로당	shop	건물
+place-0331	복지관	shop	건물
+place-0332	문화센터	shop	건물
+place-0333	청소년 센터	shop	건물
+place-0334	체육센터	shop	체육관
+place-0215	도서벽지 분교	shop	학교
+place-0158	중고차 매매장	shop	주차장
+place-0396	무인 매장	shop	편의점
+place-0287	고시원	shop	방
+place-0288	쪽방	shop	방
+place-0252	민박	shop	방;시골 마을
+place-0407	임시 숙소	shop	방
+place-0289	임시 주택	shop	컨테이너 건물
+place-0420	홍보관	shop	전시관
+place-0421	체험관	shop	전시관
+place-0423	전망 좋은 방	shop	창가;전망
+place-0378	재개발 지역	shop	달동네;공사장
+color-0054	점	common	물방울무늬
+color-0055	선	common	줄무늬
+color-0056	직선	common	줄무늬
+color-0057	곡선	common	물결무늬
+color-0068	투명	common	유리잔
+color-0026	원색	common	알록달록
+color-0028	무채색	common	흑백 사진
+color-0033	단색	common	흰색;검은색
+color-0029	따뜻한 색	common	주황색
+color-0030	차가운 색	common	파란색
+color-0075	높은 대비	common	역광
+color-0074	밝은 사진	common	맑은 날
+color-0071	광각	common	파노라마
+weather-0020	낮	common	맑은 날
+scene-0290	낮 풍경	common	풍경;맑은 날
