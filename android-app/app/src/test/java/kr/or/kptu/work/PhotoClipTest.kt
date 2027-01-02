@@ -43,8 +43,15 @@ class PhotoClipTest {
         assertEquals(lock.dictCount, dict.size)
         assertTrue(dict.any { it.cat == "text" })
         for (e in dict) assertEquals(e.ko, PhotoWordsRules.tidyWord(e.ko))
-        // 고르기 값(설계 4-2, 측정 문턱 훑기 'fp16/mix/coco' t=0.001 → 사진당 약 7개): 사진당 최대 8개, 글자 낱말 최대 8개.
-        assertEquals(0.001f, lock.pick.threshold)
+        // 고르기 값(설계 15절, 공개 사진 2,000장으로 고른 문턱): 0.01 이상, 사진당 최대 8개, 글자 낱말 최대 8개.
+        assertEquals(0.01f, lock.pick.threshold)
+        // 고르기 값만 바뀌었으니 사진은 다시 훑되(2) 모델이 같은 닮은 사진 숫자 묶음은 다시 만들지 않는다(1).
+        assertEquals(2, lock.scanVersion)
+        assertEquals(1, lock.lookVersion)
+        // 붙이지 않을 낱말: 모두 사전에 있고, 글자 인식을 부르는 분류(text)는 빠지지 않는다.
+        val off = PhotoClipRules.off(File("../../app/photo-labels/ko-dict-off.tsv").readText(), dict)
+        assertTrue(off.size >= 200)
+        assertTrue(off.none { dict[it].cat == "text" })
         assertEquals(8, lock.pick.top)
         assertEquals(8, lock.ocrMax)
     }
@@ -129,7 +136,7 @@ class PhotoClipTest {
 
     private fun fakeLock(threshold: Float = 0.001f, top: Int = 3, near: Float = 0.9f, textTop: Int = 2, ocrMax: Int = 4, scan: Int = 7, count: Int = 5, dim: Int = 4) =
         PhotoClipRules.lock(
-            """{"scan_version":$scan,"method":"mix","dict_sha256":"$fakeSha","dict_count":$count,
+            """{"scan_version":$scan,"look_version":1,"method":"mix","dict_sha256":"$fakeSha","dict_count":$count,
             "pick":{"threshold":$threshold,"top":$top,"near":$near,"text_top":$textTop},"ocr":{"max":$ocrMax},
             "files":{"vision-fp16.onnx":{"sha256":"${"b".repeat(64)}","bytes":100},"words-mix.f16":{"sha256":"${"c".repeat(64)}","bytes":${count * dim * 2}},
             "manifest.json":{"sha256":"${"d".repeat(64)}","bytes":10}}}""",
@@ -157,6 +164,7 @@ class PhotoClipTest {
         assertTrue(runCatching { PhotoClipRules.lock(lockFile.readText().replace(Regex("\"sha256\": \"[0-9a-f]{64}\""), "\"sha256\": \"\"")) }.isFailure)
         assertTrue(runCatching { fakeLock(top = 11) }.isFailure)
         assertTrue(runCatching { fakeLock(threshold = 1.5f) }.isFailure)
+        assertTrue(runCatching { PhotoClipRules.lock(lockFile.readText().replace("\"look_version\": 1,", "")) }.isFailure)
     }
 
     @Test
@@ -247,6 +255,33 @@ class PhotoClipTest {
         val ws = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
         val body = PhotoWordsRules.body(ws, PhotoWordsRules.rows(9L, "2026-12-08", red + grey))
         assertTrue(PhotoWordsRules.allowedBody(body))
+    }
+
+    @Test
+    fun wordsThatAPhotoCannotShowAreLeftOutBeforePicking() {
+        val line = "food-0001\t가짜사과\twork\t가짜과일"
+        val off = PhotoClipRules.off("# 설명\n$line\n", fakeDict)
+        assertEquals(setOf(0), off)
+        val scores = floatArrayOf(0.5f, 0.0001f, 0.2f, 0.1f, 0.3f)
+        // 상위 2개: 빠진 낱말의 자리를 다음 말이 채운다.
+        assertEquals(listOf(4, 2), PhotoClipRules.pick(scores, fakeWords, 4, PhotoClipRules.Pick(0.001f, 2, 0.9f, 0), off).map { it.index })
+        val lock = fakeLock()
+        val m = fakeManifest(lock, size = 2)
+        val words = PhotoClipRules.scan(PhotoClipRules.pixels(photo(0xffff0000.toInt()), 2, m), ::fakeEncoder, { null }, fakeWords, fakeDict, lock, m, off = off)
+        assertTrue(words.isNotEmpty() && words.none { it.word == "가짜사과" })
+        // 사전과 어긋난 목록은 쓰지 않는다.
+        assertTrue(runCatching { PhotoClipRules.off(line.replace("가짜사과", "가짜배"), fakeDict) }.isFailure)
+        assertTrue(runCatching { PhotoClipRules.off(line.replace("0001", "0999"), fakeDict) }.isFailure)
+        assertTrue(runCatching { PhotoClipRules.off("$line\n$line", fakeDict) }.isFailure)
+        // 앱이 목록을 실제로 읽어 넘긴다.
+        val clip = File("src/github/java/kr/or/kptu/work/PhotoClip.kt").readText()
+        assertTrue(clip.contains("PhotoClipRules.OFF_ASSET") && clip.contains("mine, off, seen)"))
+        // 닮은 사진 숫자 묶음은 훑기 판이 아니라 모델 판을 쓴다(다시 훑기가 숫자 묶음을 다시 올리지 않게).
+        for (f in listOf("PhotoWords.kt", "PhotoLooks.kt")) {
+            val src = File("src/main/java/kr/or/kptu/work/$f").readText()
+            assertTrue(src.contains("lock.lookVersion)"))
+            assertFalse(src.contains("modelVer(lock.scanVersion") || src.contains("modelVer(clip.lock.scanVersion"))
+        }
     }
 
     @Test

@@ -44,7 +44,7 @@ def main(argv=None) -> int:
             if info.file_size != spec['bytes'] or h.hexdigest() != spec['sha256']:
                 bad.append(f'{key} 크기·지문이 lock.json과 다름')
         for key in ('assets/photo-clip/lock.json', 'assets/photo-clip/LICENSE-siglip2.txt',
-                    'assets/photo-clip/LICENSE-onnxruntime.txt', 'assets/ko-dict.tsv'):
+                    'assets/photo-clip/LICENSE-onnxruntime.txt', 'assets/ko-dict.tsv', 'assets/ko-dict-off.tsv'):
             if key not in names:
                 bad.append(f'github 판에 {key} 없음')
         # PHOTO-사람 ① 시험판: 얼굴 숫자값 모델도 lock.json 파일이 압축 없이 같은 지문으로(files가 비면 lock.json만).

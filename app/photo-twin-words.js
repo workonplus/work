@@ -10,6 +10,7 @@ import {odStatusCached, odLibrary} from './diary-onedrive.js';
 import {toItem} from './photos-model.mjs';
 import {nearWindows, readNear} from './photo-keep-model.mjs';
 import {phoneIdOfKey} from './photo-sources-model.mjs';
+import {withWordRule} from './photo-words.js'; // 폰에서 쓰지 않는 자동 말은 원드라이브 사진에도 옮기지 않는다(요청 5626번)
 import {TWIN_WORDS, phoneGroups, resumeFrom, strictPairs, twinRows} from './photo-twin-words-model.mjs';
 
 const TABLE = '/rest/v1/app_photo_words', enc = encodeURIComponent;
@@ -30,7 +31,7 @@ export async function linkTwinWords(rt, {phone = phonePhotos(), status = odStatu
   const seat = last.length ? (await read(`&source=eq.phone&item_key=in.${inList(last.map(id => `ms:${id}`))}&select=created_at&order=created_at.desc&limit=1`))[0]?.created_at : null;
   const from = resumeFrom(seat, now()), rows = [];
   for (let offset = 0; same(); offset += PAGE) {
-    const part = await read(`&source=eq.phone&word_key=in.${inList(TWIN_WORDS)}&hidden_at=is.null${from ? `&created_at=gte.${enc(from)}` : ''}&select=item_key,word,score,created_at&order=created_at.asc,item_key.asc,word.asc&limit=${PAGE}&offset=${offset}`);
+    const part = await withWordRule(only => read(`&source=eq.phone&word_key=in.${inList(TWIN_WORDS)}&hidden_at=is.null${only}${from ? `&created_at=gte.${enc(from)}` : ''}&select=item_key,word,score,created_at&order=created_at.asc,item_key.asc,word.asc&limit=${PAGE}&offset=${offset}`));
     rows.push(...part);
     if (part.length < PAGE) break;
   }
