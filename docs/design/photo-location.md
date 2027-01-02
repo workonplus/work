@@ -1,6 +1,8 @@
 # 설계: 위치 없는 사진 여러 장에 위치 넣기 (PHOTO-위치넣기)
 
-📱 폰 가능. 이 문서와 눌러 보는 시안만 있다. 앱 코드·DB·Edge는 바꾸지 않았다(이슈 5619).
+📱 폰 가능. 이슈 5619. 1단계(DB) 파일을 만들었다: `20270215000000_photo_user_places`(적용은 커맨드센터). 화면·PC 도우미·Edge는 아직이다.
+
+- 고른 모양: [approved/photo-location.md](approved/photo-location.md) (2027-01-02 사용자 결정)
 
 - 시안: [prototypes/photo-location/index.html](prototypes/photo-location/index.html) — 한 파일, 가짜 사진·가짜 지도. 폰 412·폴드 690·884·PC 1280.
 - 잇는 문서: [`photo-more-features.md`](photo-more-features.md) 4절(지도), [`photo-info-edit.md`](photo-info-edit.md)(지금 [정보 수정]).
@@ -148,29 +150,36 @@
 - 구글 드라이브 사진은 지금 지도에 나오지 않으므로 대상이 아니다.
 - 파일을 지웠다 다시 올리면 번호가 바뀌어 넣은 위치가 따라가지 않는다 **[추정 — 원드라이브 안에서 옮기거나 이름을 바꾸는 것은 번호가 그대로]**.
 
-## 5. DB 안 (만들지 않음)
+## 5. DB (1단계, `20270215000000_photo_user_places`)
 
-```sql
-create table public.app_photo_user_places (
-  workspace_id uuid not null references public.app_workspaces(id) on delete cascade,
-  item_id text not null,              -- 원드라이브 사진 번호
-  lat double precision, lon double precision,  -- 소수 다섯째 자리(약 1m). 둘 다 null = 지우는 중
-  rev uuid not null default gen_random_uuid(), -- 값이 바뀔 때마다 새로. 늦게 온 옛 결과를 버린다
-  file_state text not null default 'wait',     -- wait · done · fail
-  file_why text,                      -- not_jpeg · no_file · changed · xmp_location · too_big …
-  taken_by uuid, taken_until timestamptz,      -- 지금 적고 있는 PC(10분 뒤 풀림)
-  updated_at timestamptz not null default now(),
-  primary key (workspace_id, item_id)
-  -- 검사: 위도 ±90, 경도 ±180, (0,0) 아님, 번호 모양, file_state·file_why 허용 값
-);
-```
+표 `app_photo_user_places` — 열쇠는 작업공간 + 원드라이브 사진 번호.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `lat`·`lon` | 내가 넣은 위치(소수 다섯째 자리, 약 1m). 둘 다 비면 **지우는 중** |
+| `base_lat`·`base_lon` | 넣을 때 색인에 있던 원본 위치 |
+| `file_lat`·`file_lon` | PC 도우미에 마지막으로 내준 위치(원본에 적혀 있을 수 있는 값). 비면 원본은 아직 그대로 |
+| `rev` | 값이 바뀔 때마다 새로. 늦게 온 옛 결과를 버린다 |
+| `file_state`·`file_why` | `wait` · `done` · `fail`과 못 적은 까닭(`not_jpeg` · `no_exif` · `xmp_location` · `too_big` · `no_file` · `changed` · `check_failed` · `write_failed`) |
+| `taken_by`·`taken_until` | 지금 적고 있는 기기(10분 뒤 풀림) |
 
 - RLS 켬. 정책 하나: `authenticated` 읽기 = 그 작업공간 주인(`private.app_my_owner_workspaces()`). 쓰기 권한은 어떤 API 역할에도 없다. anon·PUBLIC·service_role 권한 없음.
-- 쓰는 길은 함수뿐이다. 모두 지금 지도 함수와 같은 문지기(`private.app_photo_place_workspace()`)를 지난다: 작업공간은 로그인한 사람으로만 정하고 `full_app`이 없으면 거절.
-  - `…_put(rows)`: `[[번호, 위도|null, 경도|null]…]` 한 번에 1,000줄. 화면이 나눠 부르므로 사용자가 고르는 장수에는 한도가 없다(5,270장 = 6번). 답은 **넣기 전 값**. 색인에 있는 사진이고, 원본 위치가 없거나 내가 넣은 줄이 이미 있을 때만 받는다. 한 줄이라도 틀리면 그 묶음 전부 취소.
-  - `…_todo(20)`: PC 도우미가 할 일을 받는다. 번호·rev·위치·폴더 이름들·파일 이름·크기·sha1. 받은 줄은 10분 동안 다른 PC가 못 가져간다.
-  - `…_report(rows)`: 번호·rev·결과 코드만. rev가 다르면 버린다.
+- 쓰는 길은 함수뿐이다. 모두 지금 지도 함수와 같은 문지기(`private.app_photo_place_workspace()`)를 지난다: 작업공간은 로그인한 사람으로만 정하고 `full_app`이 없으면 거절(`PHOTO_PLACES_OFF`).
+
+| 함수 | 부르는 모양 | 답 |
+| --- | --- | --- |
+| `app_photo_user_places_put` | `{p_rows: [[번호, 위도\|null, 경도\|null]…]}` 1~1,000줄 | 같은 순서의 `[[번호, 넣기 전 위도\|null, 경도\|null]…]` |
+| `app_photo_user_places_todo` | `{p_device: uuid, p_limit: 1~20}` | `{on, root, rows: [[번호, rev, 위도\|null, 경도\|null, [폴더 이름…], 파일 이름, 크기, sha1\|null]…]}` |
+| `app_photo_user_places_report` | `{p_device: uuid, p_rows: [[번호, rev, 'done'\|'fail', 까닭\|null]…]}` 1~100줄 | 받아들인 줄 수 |
+| `app_photo_place_points` | 지금 그대로 | 지금 그대로 + 줄 끝(열한째)에 '내가 넣음' 참·거짓 |
+
+- **넣기:** 화면이 1,000줄씩 나눠 부르므로 사용자가 고르는 장수에는 한도가 없다. 한 줄이라도 틀리면 그 묶음 전부 취소: 모양·범위·(0,0)·같은 번호 두 번은 `PHOTO_PLACES_BAD_INPUT`, 내 색인에 없는 사진·동영상·휴지통·원본 위치가 있는 사진은 `PHOTO_PLACES_NOT_ELIGIBLE`. 같은 값을 다시 넣으면 아무것도 안 바뀌고, '못 적음' 줄만 할 일로 돌아간다([다시 하기]).
+- **할 일:** 켠 폴더의 사진만, 찍은 시각이 없는 사진은 맨 뒤. 같은 기기가 다시 물으면 받아 둔 것도 다시 준다(꺼졌다 켜진 뒤 잇기). `root`는 고른 폴더의 원드라이브 경로 글자 그대로다(`''` = 맨 위) — 원드라이브가 퍼센트 글자로 준 이름이 섞일 수 있는지는 3단계에서 확인한다 **[추정]**.
 - **도우미가 지키는 울타리:** 서버가 무엇을 보내든 원드라이브 폴더 안의 JPG에서 위치 칸만 바꾼다. 다른 파일·다른 칸을 건드리는 명령은 없다.
+- **처음 안과 달라진 점**
+  - `base`·`file` 칸을 더했다. 원본에 적힌 뒤 [바꾸기]·[지우기]를 누르면 색인에는 한동안 옛 위치가 남는다. '값이 다르면 원본이 앞선다'만으로는 그것이 밖에서 고친 것인지 아직 안 바뀐 것인지 알 수 없어, 누른 것이 화면에 안 보인다. 색인 위치가 `lat`·`base`·`file` 가운데 하나와 같으면(약 10m) 아직 옛 값, 모두 다르면 밖에서 고친 것으로 본다(`private.app_photo_place_ours` 한 곳). 밖에서 고친 사진은 도우미에게 내주지 않는다.
+  - `todo`·`report`가 기기 번호(도우미가 처음 켤 때 만든 uuid)를 받는다. 없으면 '다른 PC가 못 가져간다'와 '꺼졌다 켜진 PC가 잇는다'를 함께 지킬 수 없다.
+  - 아직 내준 적 없는 줄을 지우면 '지우는 중'이 아니라 줄째 없어진다(원본에 할 일이 없으므로). 지우기가 끝난 줄은 색인에서도 위치가 빠지면 다음 할 일 받기 때 없어진다.
 - `app_onedrive_photos`에 외래 키를 걸지 않는다. 색인을 다시 만들 때 사용자가 넣은 값이 함께 지워지지 않게 한다.
 - 위치는 민감하다. 공유 경로·운영자 화면·로그에 넣지 않고, 운영 확인은 줄 수만 본다.
 - 창의 '자주'는 지금 장소 목록에서 계산하고, '최근'은 이 표의 `updated_at`에서 뽑는다. 기기 저장은 없다.
@@ -192,7 +201,7 @@ create table public.app_photo_user_places (
 
 | 단계 | 내용 | 정지 지점 |
 | --- | --- | --- |
-| 1 | DB: 표·함수 셋, `app_photo_place_points`에 합치기 | 승인형 DB workflow(시험 적용 먼저) |
+| 1 (파일 있음, 적용 전) | DB: 표·함수 셋, `app_photo_place_points`에 합치기 | 승인형 DB workflow(시험 적용 먼저) |
 | 2 | 화면: 묶음·격자·고르기·위치 창(최근·자주·지도 누르기)·넣기·되돌리기·정보 칸 | 1 뒤. 이때부터 지도에 나온다 |
 | 3 | PC 도우미 새 판: 사진 위치 적기·되돌리기 + 화면의 '원본에 적는 중' | 도우미 릴리스 승인. **10장 시험 → 200장 → 나머지** |
 | 4 | 화면: 제안·한꺼번에 넣기·시계 맞추기 | 2 뒤 |
@@ -208,10 +217,11 @@ create table public.app_photo_user_places (
 - PC 도우미(`BasketDrop.Tests` + 지금 `jpeg-exif-fixture.mjs` 자료): 같은 입력에서 TypeScript와 C# 결과가 바이트까지 같음, EXIF 밖 바이트 해시 같음, 쓰는 중 꺼짐 → 되살림, 되돌리기 = 처음 해시, 원드라이브 밖 경로·링크·JPG 아님 거절, 파일이 바뀌었으면 안 씀, 로그에 이름·위치 없음.
 - 화면(새 `photos-location.spec.mjs`, 412·690·884·1280): 넣으면 빠짐·장수·지도 장수가 함께 맞음, 접힌 묶음도 전부 들어감(5,270장), 되돌리기, 서버 실패면 제자리로, 끌어 고르기·Shift·날짜 전체, 뒤로가기 한 겹씩, 누르지 않으면 쓰기 요청 0번, 1만 5천 장에서 여는 시간과 그린 칸 수.
 
-## 7. 사용자에게 물을 것
+## 7. 정한 것 (2027-01-02 사용자 결정)
 
-1. 제안 보이는 방식: (가) 날짜 줄에 바로 / (나) 한 건씩 차례로. **추천 (가)** — 사진과 단추가 같이 보여 한 번만 누르면 된다.
-2. 시각이 3시간 넘게 차이 나는 제안('같은 날 찍음'): 보이되 체크는 꺼 두기 / 안 보이기. **추천 보이되 꺼 두기**.
+1. 제안 보이는 방식: **(가) 날짜 줄에 바로**. (나) 한 건씩 차례로는 만들지 않는다.
+2. 시각이 3시간 넘게 차이 나는 제안('같은 날 찍음'): **보이되 체크는 꺼 둔다**.
+3. **원본 사진에도 적는다**: 원드라이브 사진은 PC 도우미, 폰 사진은 폰 앱(3절).
 
 만들기 전에 확인할 것(결정 아님): 늘 켜 두는 PC의 원드라이브가 같은 계정인지, 사진 폴더가 동기화되는지, 빈 공간이 10GB 넘는지.
 

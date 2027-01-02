@@ -1,0 +1,13 @@
+-- SELECT only. 적용 전 확인. pg_catalog·migration 기록만 읽는다(사진·위치 줄 없음).
+-- expect: new migration absent = 예
+-- expect: photo place names applied = 예
+-- expect: new table and functions absent = 예
+-- expect: owner and feature gate present = 예
+-- expect: onedrive tables closed with used columns = 예
+-- expect: map read function matches repository = 예
+select 'new migration absent' as item,case when not exists(select 1 from supabase_migrations.schema_migrations where version='20270215000000') then '예' else '아니오' end as value
+union all select 'photo place names applied',case when (select count(*) from supabase_migrations.schema_migrations where version='20270125000000' and name='photo_place_names')=1 then '예' else '아니오' end
+union all select 'new table and functions absent',case when to_regclass('public.app_photo_user_places') is null and not exists(select 1 from pg_proc where pronamespace in ('public'::regnamespace,'private'::regnamespace) and (proname like 'app\_photo\_user\_places%' or proname='app_photo_place_ours')) then '예' else '아니오' end
+union all select 'owner and feature gate present',case when exists(select 1 from pg_proc p where p.oid=to_regprocedure('private.app_photo_place_workspace()') and p.prosecdef and p.prosrc ~ 'full_app' and not has_function_privilege('authenticated',p.oid,'execute')) and exists(select 1 from pg_proc where oid=to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset) then '예' else '아니오' end
+union all select 'onedrive tables closed with used columns',case when (select count(*) from pg_class where relrowsecurity and oid in (to_regclass('public.app_onedrive_connections'),to_regclass('public.app_onedrive_folders'),to_regclass('public.app_onedrive_photos')))=3 and not has_table_privilege('authenticated','public.app_onedrive_photos','select') and not has_table_privilege('anon','public.app_onedrive_photos','select') and (select count(*) from pg_attribute where attrelid=to_regclass('public.app_onedrive_photos') and not attisdropped and attname in ('kind','trashed_at','lat','lon','approx','size_bytes','sha1'))=7 then '예' else '아니오' end
+union all select 'map read function matches repository',case when (select count(*) from pg_proc p where p.oid=to_regprocedure('public.app_photo_place_points(boolean,text,integer)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and md5(p.prosrc)='e0d3cd338998dfe0e5bfdb2ce77bca13' and has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))=1 then '예' else '아니오' end;
