@@ -84,7 +84,7 @@ test('정적: 사용자 확인(/auth/v1/user·auth.getUser)을 하는 모든 Web
     'account-delete', 'ai-assist', 'arsenal-photo', 'auth-handoff', 'basket-files', 'cloud-files', 'document-actions', 'drive-summary',
     'gdrive-photos', 'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 
     'meeting-files', 'meeting-transcribe', 'news-feed', 'note-import', 'onedrive-photos', 'outside-feed', 
-    'phone-push', 'photo-looks-drive', 'photo-places', 'plant-info', 'public-policy-drive', 'record-backup', 'share-page-media', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive',
+    'phone-push', 'photo-looks-drive', 'photo-places', 'plant-info', 'public-policy-drive', 'record-backup', 'share-page-media', 'store-copy', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive',
   ]);
   // 사용자 확인이 없는 함수(서버 예약 키·공개 읽기·비밀번호 확인)는 검사를 부르지 않아도 된다. 다만 목록이 바뀌면 다시 보게 고정한다.
   // tg-bot(TGBOT): 함수 폴더에는 사용자 확인이 없고, 화면 길의 확인(/auth/v1/user)과 위임 열쇠 401은 _shared/tg-bot/core.mjs에 있다 — 그 파일은 tests/tg-bot-core.test.mjs의 정적·동작 시험이 지킨다.

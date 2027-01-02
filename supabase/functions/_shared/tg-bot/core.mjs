@@ -78,11 +78,14 @@ export const BOT_TOOLS = Object.freeze([
   'tgb_library_list', 'tgb_library_find', 'tgb_library_file', 'tgb_library_file_add', 'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open',
   'tgb_reading_add', 'tgb_habits_week', 'tgb_habit_set', 'tgb_plants_list', 'tgb_plant_add', 'tgb_plant_record_add', 'tgb_report_add',
 ]);
-// AI 연결 도구 목록에서는 내렸지만(요청 #5420) 봇 명령 '텔레'가 아직 부르는 찾기. 봇의 이 길에만 있다. 명령을 없애면 이 줄과 DB 함수 app_mcp_tg_search를 함께 내린다.
+// 봇 명령 '텔레'의 찾기(요청 #5557, 설계 docs/design/tg-search-d1.md 7절). AI 연결 도구에는 없고 봇의 이 길에만 있다.
+// 글은 Supabase가 아니라 텔레그램 찾기 Worker에서 온다. DB 함수 app_mcp_tg_search는 문지기로만 부른다: 주인·끊김·영역 스위치·상한·호출 기록은 전과 같고,
+// 기간을 자료가 없는 하루로 못 박아 옛 표의 글은 읽지 않는다. 문지기가 거절하면 Worker를 부르지 않는다.
 const BOT_ONLY_TOOLS = Object.freeze({
-  web2_tg_search: Object.freeze({ name: 'tg_search', dbName: 'web2_tg_search', rpc: 'app_mcp_tg_search',
+  web2_tg_search: Object.freeze({ name: 'tg_search', dbName: 'web2_tg_search', rpc: 'app_mcp_tg_search', gate: Object.freeze({ from: '2000-01-01', to: '2000-01-01', limit: 1 }),
     inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string', minLength: 1, maxLength: 100 } } } }),
 });
+const TG_FIND_CODES = Object.freeze({ BAD_QUERY: 'SHORT_QUERY', DAY_FULL: 'RATE_LIMITED', UNAUTHORIZED: 'NOT_ALLOWED', NOT_READY: 'NOT_READY' });
 // 첨부 길(basket-files)로 넘기는 도구도 쓰는 것만.
 export const BOT_ATTACH_TOOLS = Object.freeze(['web2_attach_file']);
 
@@ -448,7 +451,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
           if (write) body = { p_tool: dbToolName(def), p_args: input };
           else {
             body = {};
-            for (const [k, v] of Object.entries({ ...(def.defaults || {}), ...input })) body[`p_${k}`] = typeof v === 'string' ? v.trim() : v;
+            for (const [k, v] of Object.entries({ ...(def.defaults || {}), ...input, ...(def.gate || {}) })) body[`p_${k}`] = typeof v === 'string' ? v.trim() : v;
           }
         }
         if (!/^app_mcp_[a-z0-9_]{1,60}$/.test(rpc)) return { ok: false, code: 'NOT_ALLOWED' };
@@ -472,6 +475,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
           if (code === 'DISCONNECTED') { state.stopped = true; log('gate_disconnected'); }
           return { ok: false, code: code === 'UPSTREAM_UNAVAILABLE' ? 'UNKNOWN' : code };
         }
+        if (name === 'web2_tg_search') return await tgFind(String(input.query).trim(), access.token);
         const data = write && payload && typeof payload.result === 'object' && payload.result && !Array.isArray(payload.records) ? payload.result : payload;
         const out = { ok: true, data: scrub(data) };
         if (gateRead) state.gateRead = out;
@@ -480,6 +484,17 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       } catch {
         return { ok: false, code: 'UNKNOWN' };
       }
+    }
+    // 텔레그램 찾기 Worker(cloudflare/tg-search): 봇의 위임 열쇠를 그대로 보내고, Worker가 서명·만료·주인·봇 연결 번호를 다시 확인한다. 따로 두는 비밀값은 없다.
+    async function tgFind(query, token) {
+      if (!/^https:\/\/[a-z0-9.-]+$/.test(String(env.tgSearchUrl || ''))) return { ok: false, code: 'NOT_READY' };
+      let res;
+      try {
+        res = await fetchImpl(`${env.tgSearchUrl}/find`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, limit: 8 }), redirect: 'error', signal: AbortSignal.timeout(LIMITS.tokenTimeoutMs) });
+      } catch { return { ok: false, code: 'UNKNOWN' }; }
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload || !Array.isArray(payload.items)) return { ok: false, code: TG_FIND_CODES[payload && payload.error] || 'UNKNOWN' };
+      return { ok: true, data: scrub({ records: payload.items, truncated: payload.more === true || payload.total > payload.items.length }) };
     }
     // 노트에 파일 붙이기: 같은 위임 열쇠를 basket-files의 첨부 길에 넘긴다(그 함수가 열쇠·문지기·드라이브를 다시 확인한다 — mcp-read와 같은 길).
     async function attach(name, args = {}) {

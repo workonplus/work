@@ -1,0 +1,30 @@
+# 큰 자료 저장 Worker. 배포는 .github/workflows/store-worker.yml(사용자 승인형)만 한다. 설계: docs/design/big-data-off-supabase.md
+send_metrics = false
+name = "bokdoong-store"
+main = "index.mjs"
+compatibility_date = "2026-09-20"
+# 공개 시험 주소(workers.dev·미리보기)를 만들지 않는다. 아래 주소 하나로만 열린다.
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "store.bokdoong.com"
+custom_domain = true
+
+[vars]
+# 로그인 열쇠 발급자(공개 값). 주인 번호·넣기 비밀값은 Worker 비밀값(OWNER_ID·INGEST_SECRET)이다.
+AUTH_ISSUER = "https://xmlkxfjeagycwttklxjw.supabase.co/auth/v1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bokdoong-store"
+# 배포 workflow가 이름으로 번호를 찾아 채운다.
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# 파일 번호가 Cloudflare 로그에 남지 않게 모두 끈다(라우터와 같은 까닭).
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+invocation_logs = false
