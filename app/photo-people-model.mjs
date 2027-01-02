@@ -14,12 +14,12 @@ export function toFace(id, source, key, box) {
   return {id, key, box: b};
 }
 export const phoneId = key => String(key || '').replace(/^ms:/, '');
-/** app_photo_people_list() 답 → {people, groups, asks(물어볼 얼굴 수), more}. */
+/** app_photo_people_list() 답 → {people, groups, asks(물어볼 얼굴 수), more, marks(서버가 없는 사진을 표시하고 빼는가)}. */
 export function parsePeople(v) {
   const face = f => (f ? toFace(f.id, f.s, f.k, f.b) : null);
   const people = (Array.isArray(v?.people) ? v.people : []).filter(p => UUID.test(p?.id || '') && typeof p.name === 'string' && p.name).map(p => ({id: p.id, name: p.name, photos: count(p.photos), asks: count(p.asks), cover: face(p.cover)}));
   const groups = (Array.isArray(v?.groups) ? v.groups : []).filter(g => UUID.test(g?.id || '')).map(g => ({id: g.id, photos: count(g.photos), faces: (Array.isArray(g.faces) ? g.faces : []).map(face).filter(Boolean)}));
-  return {people, groups, asks: people.reduce((n, p) => n + p.asks, 0), more: count(v?.more)};
+  return {people, groups, asks: people.reduce((n, p) => n + p.asks, 0), more: count(v?.more), ...(v?.marks === true ? {marks: true} : {})};
 }
 /** 물어볼 얼굴 줄 → 사람마다 [{person, faces}] (사람 목록 차례). '그 사람 아님'이 이미 있는 얼굴은 다시 묻지 않는다. */
 export function groupAsks(rows, people) {
