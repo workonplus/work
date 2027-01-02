@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 // JOURNAL-일기원드라이브 1~2단계: 실제 onedrive-photos handler를 지어낸 Supabase와 지어낸 Microsoft Graph로 돌린다. 네트워크 없음.
 // 비밀값·토큰·계정은 모두 고정 가짜 글자다.
@@ -394,6 +395,16 @@ test('photo-urls: many photos in one $batch, only photos and videos inside the c
   assert.equal(Object.keys(small.urls).length,17);assert.match(small.urls.P0,/\/c480x480$/);
   const after=ms.calls.filter(c=>c.url.endsWith('/$batch')).slice(before);
   assert.equal(after.length,2);assert.ok(after.every(c=>JSON.parse(c.init.body).requests.length<=20));
+});
+
+test('face pictures (people screen): photo-urls and photo accept the size the screen asks for',async()=>{
+  const asks=(await readFile(new URL('../../app/photo-people.js',import.meta.url),'utf8')).match(/const OD_SIZE = '([a-z]+)'/)?.[1];
+  assert.equal(asks,'face');
+  const ms=fakeMicrosoft({itemById:{A1:{id:'A1',file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}}}});const ctx=make({ms});
+  const out=await read(await post(ctx.handler,{action:'photo-urls',ids:['A1'],size:asks}));
+  assert.deepEqual(out.urls,{A1:'https://thumbs.synthetic.example.test/u/A1/c640x640'});
+  assert.equal((await post(ctx.handler,{action:'photo',id:'A1',size:asks})).status,200);
+  assert.ok(ms.calls.some(c=>c.url.includes('/thumbnails/0/c640x640/content')));
 });
 
 test('photo-urls: requests that arrive together share one token refresh',async()=>{
