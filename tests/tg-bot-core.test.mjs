@@ -1190,15 +1190,48 @@ test('열쇠 모양: 32바이트 hex·base64url만 받는다', async () => {
   assert.equal(await unseal(key, refreshScope(WS), 'plain'), null);
 });
 
-// 요청 #5420: AI 연결 목록에서 내린 수집함 찾기를 봇 명령 '텔레'만 아직 부른다(봇 안에만 있는 정의). 앞뒤 읽기(tg_get)는 봇에도 없다.
-test("명령 '텔레'의 찾기는 봇의 길로만 DB 함수 하나를 부르고, 모르는 칸은 거절한다", async () => {
-  const out = [];
-  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => { out.push(await ctx.tool('web2_tg_search', { query: '가상 낱말', limit: 5 }), await ctx.tool('web2_tg_search', { query: ' 가상 낱말 ' })); return null; } } }, actions: {} };
-  const w = await world({ features: [feature] });
+// 요청 #5557(docs/design/tg-search-d1.md 7절): 봇 명령 '텔레'의 글은 텔레그램 찾기 Worker에서 온다. DB 함수는 문지기로만 부른다(옛 표의 글을 읽지 않는 하루로 못 박음).
+const TG_FIND = 'https://find.example';
+const tgProbe = async (over = {}, args = { query: ' 가상 낱말 ' }) => {
+  const out = [], finds = [];
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => { out.push(await ctx.tool('web2_tg_search', args)); return null; } } }, actions: {} };
+  const w = await world({ features: [feature], env: { tgSearchUrl: over.url ?? TG_FIND }, user: { app_mcp_tg_search: over.gate || (() => ({ records: [{ text: '옛 표의 글' }] })) } });
+  const inner = w.fetch;
+  w.bot = createTgBot({ env: { ...ENV, tgSearchUrl: over.url ?? TG_FIND }, now: () => new Date('2026-12-24T01:00:00Z'), commands, features: [feature], engine: null, log: (code, detail) => w.logs.push({ code, detail }), sleep: async () => {},
+    fetchImpl: async (url, init) => { if (!String(url).startsWith('https://find.')) return inner(url, init); finds.push({ url: String(url), init }); return over.find ? over.find() : new Response(JSON.stringify({ ok: true, items: [{ id: '1', text: '찾은 글' }], total: 1, more: false })); } });
   await w.bot.handle(hook({ message: msg('노트 가상회의') }));
-  assert.deepEqual(out[0], { ok: false, code: 'BAD_INPUT' });
-  assert.equal(w.rpcs('app_mcp_tg_search').length, 1);
-  assert.deepEqual(JSON.parse(w.rpcs('app_mcp_tg_search')[0].body), { p_query: '가상 낱말' });
+  return { w, got: out[0], finds };
+};
+test("명령 '텔레': 문지기를 지난 뒤에만 Worker를 부르고, 옛 표의 글은 쓰지 않으며, 봇의 위임 열쇠만 보낸다", async () => {
+  const { w, got, finds } = await tgProbe();
+  assert.deepEqual(got, { ok: true, data: { records: [{ id: '1', text: '찾은 글' }], truncated: false } });
+  assert.deepEqual(JSON.parse(w.rpcs('app_mcp_tg_search')[0].body), { p_query: '가상 낱말', p_from: '2000-01-01', p_to: '2000-01-01', p_limit: 1 });
+  assert.equal(finds.length, 1);
+  assert.equal(finds[0].url, `${TG_FIND}/find`, '찾는 말은 주소에 없다');
+  assert.deepEqual(JSON.parse(finds[0].init.body), { query: '가상 낱말', limit: 8 });
+  assert.equal(finds[0].init.headers.Authorization, `Bearer ${DELEGATED}`);
+  assert.doesNotMatch(JSON.stringify(finds[0].init), /service-key|bot-token|webhook-secret/);
+  assert.doesNotMatch(JSON.stringify(w.logs), /가상 낱말|찾은 글/);
   const mcp = await import('../supabase/functions/mcp-read/core.mjs');
-  assert.equal(mcp.findTool('web2_tg_search'), null);
+  assert.equal(mcp.findTool('web2_tg_search'), null, 'AI 연결 도구에는 없다');
+});
+test("명령 '텔레': 문지기가 거절하면(영역 꺼짐·끊김·상한) Worker를 부르지 않고, 모르는 칸은 문지기도 부르지 않는다", async () => {
+  for (const [status, message, code] of [[403, 'AREA_OFF', 'AREA_OFF'], [403, 'DISCONNECTED', 'DISCONNECTED'], [429, 'RATE_LIMITED', 'RATE_LIMITED'], [403, 'NOT_ALLOWED', 'NOT_ALLOWED']]) {
+    const { got, finds } = await tgProbe({ gate: () => json({ message }, status) });
+    assert.deepEqual(got, { ok: false, code });
+    assert.equal(finds.length, 0, message);
+  }
+  for (const args of [{ query: '가상 낱말', limit: 5 }, { query: '가상', from: '2020-01-01' }]) {
+    const { w, got, finds } = await tgProbe({}, args);
+    assert.deepEqual(got, { ok: false, code: 'BAD_INPUT' });
+    assert.equal(w.rpcs('app_mcp_tg_search').length + finds.length, 0);
+  }
+});
+test("명령 '텔레': Worker가 없거나 답이 이상하면 못 찾았다고만 한다", async () => {
+  assert.equal((await tgProbe({ url: '' })).got.code, 'NOT_READY');
+  assert.equal((await tgProbe({ url: 'http://find.example' })).got.code, 'NOT_READY');
+  assert.equal((await tgProbe({ find: () => { throw new TypeError('no route'); } })).got.code, 'UNKNOWN');
+  assert.equal((await tgProbe({ find: () => json({ ok: false, error: 'NOT_READY' }, 503) })).got.code, 'NOT_READY');
+  assert.equal((await tgProbe({ find: () => json({ ok: false, error: 'BAD_QUERY' }, 400) })).got.code, 'SHORT_QUERY');
+  assert.equal((await tgProbe({ find: () => json({ ok: true }) })).got.code, 'UNKNOWN');
 });
