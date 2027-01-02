@@ -4524,6 +4524,8 @@ function sendMenuBtns(id) {
   // [다운로드]: 고르기 아래 줄과 같은 규칙(actAvail 'down')에, 대상이 모두 폰 사진이면(이미 이 폰에 있음) 뺀다.
   const group = menuGroup(it), down = group.some(x => x.kind !== 'phone') && !actAvail('down', group).disabled ? menuBtn('data-pm-down', PHOTO_ACT_TEXT.download) : '';
   if (it.video) return [down];
+  // [사람] 한 사람 사진: [대표 사진으로]가 서므로 막대와 같이 별표는 없고, 일기·식물·다운로드는 [공유] 메뉴 안에 있다(메뉴는 8줄 안쪽, 점검표 RC1-04).
+  if (tab === PEOPLE_TAB && wideShare()) return [menuBtn('data-pm-share', PHOTO_ACT_TEXT.share), recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
   return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', down, menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : '', recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
 }
 // 고른 사진 위에서 연 메뉴는 고른 것 모두, 아니면 그 사진 하나.
@@ -4537,7 +4539,7 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
     const kind = gdItem ? 'gdrive' : phItem ? 'phone' : 'od', canDel = gdItem ? gdUsable() : phItem ? phone.state().trash : od.canDelete;
     const del = inTrash ? (!gdItem && (od.canDelete || phone.state().trash) ? menuBtn('data-pm-delete', '삭제', 'od-link-danger') : '') : delBtn('data-pm-delete', canDel ? '' : `pm-${kind}`);
     return gdItem ? [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), ...sendMenuBtns(id), gdUsable() && !inTrash ? [menuBtn('data-pm-rename', '이름 바꾸기…'), menuBtn('data-pm-move', '폴더로 옮기기…'), menuBtn('data-pm-info', PHOTO_ACT_TEXT.info)].join('') : '<p class="od-link-status">구글 드라이브 · <span class="photos-gd-state">권한 없음</span></p>', del].join('')
-      : [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), people.bar.coverOne((shownList() || []).filter(x => x.id === id)) ? menuBtn('data-pm-cover', PHOTO_ACT_TEXT.personCover) : '', ...sendMenuBtns(id), (phItem ? phoneOps() : od.canDelete) && !inTrash ? menuBtn('data-pm-move', '폴더로 옮기기…') : '', menuBtn('data-pm-tag', '앨범에 넣기…'), (phItem ? phone.canMeta() : od.canDelete) && !inTrash ? menuBtn('data-pm-info', PHOTO_ACT_TEXT.info) : '', del].join('');
+      : [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), people.bar.coverOne((shownList() || []).filter(x => x.id === id).flatMap(menuGroup)) ? menuBtn('data-pm-cover', PHOTO_ACT_TEXT.personCover) : '', ...sendMenuBtns(id), (phItem ? phoneOps() : od.canDelete) && !inTrash ? menuBtn('data-pm-move', '폴더로 옮기기…') : '', menuBtn('data-pm-tag', '앨범에 넣기…'), (phItem ? phone.canMeta() : od.canDelete) && !inTrash ? menuBtn('data-pm-info', PHOTO_ACT_TEXT.info) : '', del].join('');
   },
   onAction:(b, {trigger}) => {
     if (offPressed(b)) return;
@@ -5196,6 +5198,7 @@ window.addEventListener('kptu:view-prefs-rejected', e => {
 });
 // 폰 사진 접근이 바뀌면(처음 허용·설정에서 바꿈) 목록을 새로.
 phone.onChange(() => {
+  people.now?.recheck(); // 사진 허용이 바뀌면 볼 수 있는 얼굴도 다시 본다
   pFolders = null; pFor = null; pItems = [];
   if (entering || window.KPTURouter?.current !== 'photos') return; sourcesChanged();
 });
