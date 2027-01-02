@@ -11,7 +11,7 @@ public enum PhotoState
     LoginNeeded = 10, NoNetwork = 11, ServerRefused = 12, NoFolderOnWeb = 13, OneDriveMissing = 14, OneDriveOff = 15,
     NoSpace = 16, WaitingUpload = 17, Settling = 18, Trouble = 19,
     // stopped, a person turns it on again
-    Finished = 30, FiveFailed = 31, CopyHeld = 32, NotSaved = 33, TestBlocked = 34, AccountChanged = 35, RecordBroken = 36, Unexpected = 37,
+    Finished = 30, FiveFailed = 31, CopyHeld = 32, NotSaved = 33, AccountChanged = 35, RecordBroken = 36, Unexpected = 37,
 }
 
 /// <summary>One press of the menu: how many photos, and what became of them. Counts only.</summary>
@@ -166,11 +166,12 @@ public sealed class PhotoPlacesRunner
     /// <summary>Stops after the photo that is being written, never in the middle of one.</summary>
     public void Stop() => Stop(PhotoState.Off);
 
-    private void Stop(PhotoState why)
+    /// <param name="turn">Only when this turn is still the one that is on.</param>
+    private void Stop(PhotoState why, Guid? turn = null)
     {
         lock (_gate)
         {
-            if (!_m.On) return;
+            if (!_m.On || (turn != null && turn != _m.Turn.Id)) return;
             _m.On = false;
             _m.Stopped = why;
             _m.Turn.Ended = why == PhotoState.Finished;
@@ -186,6 +187,14 @@ public sealed class PhotoPlacesRunner
     {
         _lookAtAccount = true;
         _wake.Release();
+    }
+
+    /// <summary>The photos written (or put back) in this turn, for the window on this PC only: they can be opened and looked at. Never logged or sent.</summary>
+    public IReadOnlyList<string> TurnPhotos()
+    {
+        var turn = Look(m => m.Turn.Id);
+        return _vault.Copies(Enum.GetValues<CopyStage>()).Where(c => c.Turn == turn && turn != Guid.Empty && c.Path != null)
+            .Select(c => c.Path!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The held copies, with the photo's name for the person at this PC. Never logged.</summary>
@@ -330,43 +339,36 @@ public sealed class PhotoPlacesRunner
         if (!On) return Rest(PhotoState.Off);
         if (WhyNotNow() is { } wait) return wait;
 
-        var (limit, device, step, turn) = Look(m => (m.Turn.Step is 0 or Test ? Ask : Math.Min(Ask, m.Turn.Left), m.Device, m.Turn.Step, m.Turn.Id));
+        var (limit, device, step, turn) = Look(m => (m.Turn.Step == 0 ? Ask : Math.Min(Ask, m.Turn.Left), m.Device, m.Turn.Step, m.Turn.Id));
         var asked = _now();
-        var (outcome, list) = await _api.TodoAsync(token, device, limit, ct).ConfigureAwait(false);
+        // The test asks for its folder only, so the server does not lend or mark any other photo.
+        var (outcome, list) = await _api.TodoAsync(token, device, limit, step == Test ? TestFolder : null, ct).ConfigureAwait(false);
         if (outcome != ApiOutcome.Ok) return Refused(outcome);
         if (!list!.On) return Rest(PhotoState.NoFolderOnWeb);
         var rows = list.Rows;
-        if (step == Test)
-        {
-            // Only the test folder. The others are left alone: not written and not told "could not". The server lends them to this
-            // PC for ten minutes, so the test asks once and then ends, instead of borrowing them again and again.
-            rows = rows.Where(r => r.Folders.Count > 0 && r.Folders[^1] == TestFolder).Take(Look(m => m.Turn.Left)).ToList();
-            if (rows.Count == 0 && list.Rows.Count > 0)
-            {
-                Stop(Look(m => m.Turn.Handled) > 0 ? PhotoState.Finished : PhotoState.TestBlocked);
-                return Rest(PhotoState.Off);
-            }
-        }
+        if (!StillIn(turn)) return On ? TimeSpan.Zero : Rest(PhotoState.Off);
+        if (rows.Count == 0 && step == Test && Look(m => m.Turn.Handled) > 0) { Stop(PhotoState.Finished, turn); return Rest(PhotoState.Off); }
         if (rows.Count == 0) return Rest(PhotoState.Idle);
         if (_writer.Roots(_pc.Home(), list.Root) is not { } roots) return Rest(PhotoState.OneDriveMissing);
 
         int handled = 0, skipped = 0;
         foreach (var row in rows)
         {
-            if (!On || ct.IsCancellationRequested) return Rest(PhotoState.Off);
+            if (ct.IsCancellationRequested) return Rest(PhotoState.Off);
+            if (!StillIn(turn)) return On ? TimeSpan.Zero : Rest(PhotoState.Off); // this list belongs to a turn that is over
             if (_now() - asked > Lease) return TimeSpan.Zero; // asks again; the same photos come back
             if (!Settle()) return Rest(PhotoState.Settling, TimeSpan.FromMinutes(1)); // one photo is over before the next begins
             if (WhyNotNow() is { } later) return later;
-            if (!On) return Rest(PhotoState.Off); // a look at the uploads found something for a person
             Rest(PhotoState.Working);
+            if (!StillIn(turn)) return On ? TimeSpan.Zero : Rest(PhotoState.Off); // stopped meanwhile, or a look at the uploads found something for a person
             var r = _writer.Handle(roots, row, step, turn);
             if (r.Outcome == PhotoOutcome.Broken)
             {
-                Count(new PhotoResult(PhotoOutcome.Fail, PhotoWhy.WriteFailed)); // not told to the server; five in a row stop it all the same
+                Count(new PhotoResult(PhotoOutcome.Fail, PhotoWhy.WriteFailed), turn); // not told to the server; five in a row stop it all the same
                 return Settle() ? TimeSpan.Zero : Rest(PhotoState.Settling, TimeSpan.FromMinutes(1));
             }
             if (r.Outcome == PhotoOutcome.OneDriveOff) return Rest(PhotoState.OneDriveOff);
-            Count(r);
+            Count(r, turn);
             if (r.Outcome == PhotoOutcome.Skip) { skipped++; continue; }
             handled++;
             var told = await _api.ReportAsync(token, device, row, r.Why, ct).ConfigureAwait(false);
@@ -374,10 +376,14 @@ public sealed class PhotoPlacesRunner
             if (told != ApiOutcome.Ok) return Refused(told); // the photo is asked for again later and is found already right
         }
         LookAtUploads();
-        if (step == Test && skipped == 0) Stop(PhotoState.Finished);
+        if (!StillIn(turn)) return On ? TimeSpan.Zero : Rest(PhotoState.Off);
+        if (step == Test && skipped == 0 && rows.Count < limit) Stop(PhotoState.Finished, turn); // the folder has no more
         if (!On) return Rest(PhotoState.Off);
-        return handled > 0 && list.Rows.Count == limit ? TimeSpan.Zero : Rest(PhotoState.Idle);
+        return handled > 0 && rows.Count == limit ? TimeSpan.Zero : Rest(PhotoState.Idle);
     }
+
+    /// <summary>False when it was stopped, also when another turn was started right after.</summary>
+    private bool StillIn(Guid turn) { lock (_gate) return _m.On && _m.Turn.Id == turn; }
 
     /// <summary>Another person signed in: what the one before turned on and earned does not carry over.</summary>
     private void SeeAccount(string account)
@@ -420,12 +426,12 @@ public sealed class PhotoPlacesRunner
         return Waiting > MaxUploading ? Rest(PhotoState.WaitingUpload) : null;
     }
 
-    private void Count(PhotoResult r)
+    private void Count(PhotoResult r, Guid turn)
     {
         lock (_gate)
         {
             if (r is { Path: not null, CloudOnly: true, Wrote: false } && !_book.ToFree.Contains(r.Path)) _book.ToFree.Add(r.Path);
-            if (r.Outcome != PhotoOutcome.Skip)
+            if (r.Outcome != PhotoOutcome.Skip && _m.Turn.Id == turn) // the last photo of a turn that is over is not taken from the next one's number
             {
                 var t = _m.Turn;
                 if (t.Step != 0) t.Left--;
@@ -453,9 +459,9 @@ public sealed class PhotoPlacesRunner
 
     private void StopWhenDue()
     {
-        var (streak, done) = Look(m => (m.Streak >= StopAfter, m.Turn.Step != 0 && m.Turn.Left <= 0));
-        if (streak) Stop(PhotoState.FiveFailed);
-        else if (done) Stop(PhotoState.Finished);
+        var (streak, done, turn) = Look(m => (m.Streak >= StopAfter, m.Turn.Step != 0 && m.Turn.Left <= 0, m.Turn.Id));
+        if (streak) Stop(PhotoState.FiveFailed, turn);
+        else if (done) Stop(PhotoState.Finished, turn);
     }
 
     /// <summary>False while a photo from an unfinished write cannot be settled yet. Nothing goes on while a copy waits for a person.</summary>
@@ -562,7 +568,6 @@ public static class PhotoWords
         PhotoState.Finished => $"{m.Turn.Handled}장을 하고 멈췄어요",
         PhotoState.FiveFailed => "멈췄어요 · 연달아 5장을 못 적었어요",
         PhotoState.CopyHeld => "멈췄어요 · 확인할 사진이 있어요",
-        PhotoState.TestBlocked => $"멈췄어요 · '{PhotoPlacesRunner.TestFolder}' 폴더 사진보다 먼저 위치를 넣은 사진이 있어요",
         PhotoState.AccountChanged => "멈췄어요 · 로그인한 계정이 바뀌었어요",
         PhotoState.RecordBroken => "멈췄어요 · 되돌리기 기록을 읽지 못했어요",
         PhotoState.Unexpected => "멈췄어요 · 모르는 문제가 생겼어요",
@@ -612,4 +617,8 @@ public static class PhotoWords
         if (held > 0) lines.Add($"확인할 사진 {held}장");
         return string.Join("\n", lines);
     }
+
+    /// <summary>Name first, then its folder. Only for the window on this PC.</summary>
+    public static string Photos(IReadOnlyList<string> paths) =>
+        paths.Count == 0 ? "" : "\n\n이번 차례에 적은 사진\n" + string.Join("\n", paths.Select(p => $"   {Path.GetFileName(p)}   ({Path.GetDirectoryName(p)})"));
 }

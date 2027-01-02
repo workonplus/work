@@ -54,7 +54,7 @@ public sealed record PhotoResult(PhotoOutcome Outcome, string? Why = null, bool 
     string? Path = null, bool CloudOnly = false, string? Shown = null);
 
 /// <summary>Places in a write where the tests pull the plug.</summary>
-public enum PhotoStep { Kept, BackedUp, Chunk, Written, Verified, TimesSet, Closed, Confirmed }
+public enum PhotoStep { Kept, BackedUp, Chunk, Written, Verified, TimesSet, Closed, Confirmed, GivingBack }
 
 /// <summary>How a held copy was given back.</summary>
 public enum PhotoReturn { InPlace, NextToIt, InReturnedFolder, NoCopy, NotNow }
@@ -70,7 +70,7 @@ public sealed class PhotoPlaceWriter
 {
     public const long MaxPhotoBytes = 200L * 1024 * 1024;
     private const int Block = 512, Chunk = 64 * 1024;
-    private const int DownloadTries = 3;
+    private const int DownloadTries = 3, RewriteTries = 3;
     /// <summary>How long a photo that cannot be found is looked for before a person is asked.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(10);
 
@@ -79,10 +79,13 @@ public sealed class PhotoPlaceWriter
     private readonly PhotoVault _vault;
     private readonly Action<PhotoStep>? _step;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<string, string> _disk;
     private readonly Dictionary<string, int> _downloads = new();
 
-    public PhotoPlaceWriter(IPcFiles files, IOneDrivePc pc, PhotoVault vault, Action<PhotoStep>? step = null, Func<DateTimeOffset>? now = null)
+    public PhotoPlaceWriter(IPcFiles files, IOneDrivePc pc, PhotoVault vault, Action<PhotoStep>? step = null, Func<DateTimeOffset>? now = null,
+        Func<string, string>? disk = null)
     {
+        _disk = disk ?? PhotoVault.HashFromDisk;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _files = files;
         _pc = pc;
@@ -168,7 +171,7 @@ public sealed class PhotoPlaceWriter
     private PhotoResult Confirm(PhotoCopy copy, PhotoResult r)
     {
         _step?.Invoke(PhotoStep.Closed);
-        try { if (PhotoVault.HashFromDisk(copy.Path!) != copy.Expected) return new(PhotoOutcome.Broken); }
+        try { if (_disk(copy.Path!) != copy.Expected) return new(PhotoOutcome.Broken); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(PhotoOutcome.Broken); }
         _step?.Invoke(PhotoStep.Confirmed);
         try { _vault.Put(copy with { Stage = CopyStage.Waiting }); }
@@ -254,8 +257,9 @@ public sealed class PhotoPlaceWriter
         if (!undone)
         {
             var placed = (keep?.Placed ?? Array.Empty<string>()).ToList();
+            if (place != null) placed.Add(place); // the one in the file now is ours here, and stays known
             if (wanted is { } to) placed.Add(PlaceHash(key, to.Lat, to.Lon));
-            _vault.SaveKeep(key, ours ? keep! with { Afters = keep.Afters.Append(after).ToList(), Placed = placed }
+            _vault.SaveKeep(key, ours ? keep! with { Afters = keep.Afters.Append(hash).Append(after).ToList(), Placed = placed }
                 : new PhotoKeep(hash, new[] { after }, now.AsSpan(span.Start, span.Length).ToArray(), placed, mixed), keep);
         }
         _step?.Invoke(PhotoStep.Kept);
@@ -290,7 +294,7 @@ public sealed class PhotoPlaceWriter
                 SetTimes(file, copy);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(PhotoOutcome.Broken); }
-            begun = copy with { Expected = hash };
+            begun = copy with { Expected = hash, Restored = true };
             return new(PhotoOutcome.Fail, PhotoWhy.WriteFailed, Wrote: true);
         }
         _step?.Invoke(PhotoStep.Verified);
@@ -376,9 +380,11 @@ public sealed class PhotoPlaceWriter
             }
             try
             {
-                if (PutBack(copy, path, evenWhenWhole: false) is not { } hash) { Hold(copy); held++; continue; }
-                if (PhotoVault.HashFromDisk(path) != hash) return (settled, held, false);
-                _vault.Put(copy with { Expected = hash, Stage = CopyStage.Waiting, MissingSince = null });
+                var hash = PutBack(copy, path, Put.WhenHalf);
+                // right in Windows' memory and wrong on the disk: written again from the copy, a few times, then a person is asked
+                for (var n = 0; hash != null && _disk(path) != hash; n++) hash = n < RewriteTries ? PutBack(copy, path, Put.Always) : null;
+                if (hash == null) { Hold(copy); held++; continue; }
+                _vault.Put(copy with { Expected = hash, Stage = CopyStage.Waiting, MissingSince = null, Restored = true });
                 settled++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (settled, held, false); }
@@ -399,18 +405,20 @@ public sealed class PhotoPlaceWriter
         return false;
     }
 
+    /// <summary>When the first file is written back: only over a half-written one, also over a complete write, or also over itself.</summary>
+    private enum Put { WhenHalf, AlsoWhenWhole, Always }
+
     /// <summary>
     /// The hash the file has afterwards: After or Before, or null when it is somebody else's and was not touched.
-    /// <paramref name="evenWhenWhole"/>: also a complete write becomes the first file again.
     /// </summary>
-    private string? PutBack(PhotoCopy copy, string path, bool evenWhenWhole)
+    private string? PutBack(PhotoCopy copy, string path, Put when)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0);
         var now = file.Length <= MaxPhotoBytes + Chunk ? ReadAll(file) : Array.Empty<byte>();
         var hash = PhotoVault.Hash(now);
-        if (hash == copy.Before || (hash == copy.After && !evenWhenWhole)) { SetTimes(file, copy); return hash; }
+        if ((hash == copy.Before && when != Put.Always) || (hash == copy.After && when == Put.WhenHalf)) { SetTimes(file, copy); return hash; }
         if (_vault.Original(copy) is not { } original) return null;
-        if (hash != copy.After && (JpegExif.Replace(original, copy.NewPart) is not { } made || !IsHalfWritten(now, original, made))) return null;
+        if (hash != copy.After && hash != copy.Before && (JpegExif.Replace(original, copy.NewPart) is not { } made || !IsHalfWritten(now, original, made))) return null;
         Overwrite(file, original, 0);
         if (PhotoVault.Hash(ReadAll(file)) != copy.Before) throw new IOException("not put back");
         SetTimes(file, copy);
@@ -444,11 +452,11 @@ public sealed class PhotoPlaceWriter
                 }
                 if (last.MissingSince != null) { last = last with { MissingSince = null }; _vault.Put(last); copies[^1] = last; }
                 if (_pc.IsUploaded(photo.Key) != true) continue;
-                if (PhotoVault.HashFromDisk(photo.Key) != last.Expected) { HoldOldest(copies, held); continue; }
+                if (_disk(photo.Key) != last.Expected) { HoldOldest(copies, held); continue; }
                 if (copies.Any(c => c.CloudOnly)) { _pc.FreeUpSpace(photo.Key); freed++; }
                 foreach (var c in copies)
                 {
-                    if (c.Step == 0) _vault.Delete(c);
+                    if (c.Step == 0 && !c.Restored) _vault.Delete(c);
                     else _vault.Put(c with { Stage = CopyStage.Kept, MissingSince = null });
                     uploaded.Add(c);
                 }
@@ -477,9 +485,9 @@ public sealed class PhotoPlaceWriter
         {
             var home = _pc.Home() is { } h && _files.Find(h) is (PcLookup.Ok, PcItemKind.Folder, { } top) ? top : null;
             var known = home != null && copy.Path != null && Inside(home, copy.Path);
-            if (known && FindAgain(copy.Path!) is { } path && PutBack(copy, path, evenWhenWhole: true) is { } hash)
+            if (known && FindAgain(copy.Path!) is { } path && PutBack(copy, path, Put.AlsoWhenWhole) is { } hash)
             {
-                if (hash != copy.Before || PhotoVault.HashFromDisk(path) != hash) return (PhotoReturn.NotNow, null);
+                if (hash != copy.Before || _disk(path) != hash) return (PhotoReturn.NotNow, null);
                 _vault.Put(copy with { Stage = CopyStage.Reviewed });
                 return (PhotoReturn.InPlace, path);
             }
@@ -493,12 +501,21 @@ public sealed class PhotoPlaceWriter
             {
                 var to = Path.Combine(folder ?? _vault.ReturnedFolder, $"{name} (처음 사진{(n == 1 ? "" : " " + n)}){end}");
                 if (File.Exists(to)) continue;
-                using (var file = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                var whole = false;
+                var file = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None); // ours from here on: nobody had this name
+                try
                 {
-                    file.Write(original);
-                    file.Flush(true);
+                    using (file)
+                    {
+                        file.Write(original, 0, original.Length / 2);
+                        _step?.Invoke(PhotoStep.GivingBack);
+                        file.Write(original, original.Length / 2, original.Length - original.Length / 2);
+                        file.Flush(true);
+                    }
+                    whole = _disk(to) == copy.Before;
                 }
-                if (PhotoVault.HashFromDisk(to) != copy.Before) return (PhotoReturn.NotNow, null);
+                finally { if (!whole) File.Delete(to); } // a full disk leaves no cut photo behind
+                if (!whole) return (PhotoReturn.NotNow, null);
                 _vault.Put(copy with { Stage = CopyStage.Reviewed });
                 return (folder == null ? PhotoReturn.InReturnedFolder : PhotoReturn.NextToIt, to);
             }

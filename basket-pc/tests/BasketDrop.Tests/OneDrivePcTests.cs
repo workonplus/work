@@ -137,6 +137,29 @@ public sealed class OneDrivePcTests : IDisposable
     }
 
     [Fact]
+    public void Task_Manager_shows_the_name_the_check_list_says()
+    {
+        // docs/qa/photo-places-pc-check.md 라.2: Windows shows the file description in [프로세스].
+        Assert.Equal("BasketDrop", FileVersionInfo.GetVersionInfo(typeof(OneDrivePc).Assembly.Location).FileDescription);
+    }
+
+    [Fact]
+    public void The_result_window_opens_with_the_names_in_it()
+    {
+        string? shown = null;
+        var thread = new Thread(() =>
+        {
+            using var form = new PhotoResultForm("적음 1장\na.jpg");
+            _ = form.Handle;
+            shown = form.Controls.OfType<System.Windows.Forms.TextBox>().Single(t => t.ReadOnly).Text;
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Equal("적음 1장\r\na.jpg", shown);
+    }
+
+    [Fact]
     public void Free_space_is_read_and_an_unknown_drive_counts_as_full()
     {
         Assert.True(new OneDrivePc().FreeBytes(_home) > 0);

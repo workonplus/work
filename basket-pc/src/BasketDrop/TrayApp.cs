@@ -170,7 +170,8 @@ internal sealed class TrayApp : ApplicationContext
         _photoMenu.DropDownItems.Add("결과 보기", null, (_, _) =>
         {
             var (state, waiting, copies, held) = (_photos.State, _photos.Waiting, _photos.Deletable, _photos.Held);
-            MessageBox.Show(_photos.Look(m => PhotoWords.Result(state, m, waiting, copies, held)), "사진 위치 적기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            try { new PhotoResultForm(_photos.Look(m => PhotoWords.Result(state, m, waiting, copies, held)) + PhotoWords.Photos(_photos.TurnPhotos())).Show(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.Write(LogCode.Error); }
         });
         _photoHeldItem.Click += (_, _) => _ = ReviewHeldAsync();
         _photoMenu.DropDownItems.Add(_photoHeldItem);

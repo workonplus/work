@@ -141,7 +141,9 @@ public class SourceRulesTests
         Assert.Equal(new[] { "PhotoPlaceWriter.cs" },
             Sources().Where(f => File.ReadAllText(f).Contains("FileMode.Open, FileAccess.ReadWrite")).Select(Path.GetFileName));
         var writer = Read("BasketDrop.Core", "PhotoPlaceWriter.cs");
-        foreach (var banned in new[] { "HttpClient", "ILog", "_log", "File.Move", "File.Delete", "File.Copy" }) Assert.DoesNotContain(banned, writer);
+        foreach (var banned in new[] { "HttpClient", "ILog", "_log", "File.Move", "File.Copy" }) Assert.DoesNotContain(banned, writer);
+        Assert.Single(Regex.Matches(writer, @"File\.Delete\(")); // the new file it made itself and could not finish
+        Assert.Contains("finally { if (!whole) File.Delete(to); }", writer);
         // A safety copy is deleted in one method only, and the menu's [사본 지우기] asks first.
         var vault = Read("BasketDrop.Core", "PhotoVault.cs");
         Assert.Single(Regex.Matches(vault, @"File\.Delete\("));

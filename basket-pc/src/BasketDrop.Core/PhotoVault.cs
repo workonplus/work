@@ -31,8 +31,9 @@ public enum CopyStage
 /// <param name="NewPart">The Exif part that was written.</param>
 /// <param name="CloudOnly">The photo was only in the cloud before, so its space is given back after the upload.</param>
 /// <param name="Step">The size of the turn it was written in (0 = all).</param>
+/// <param name="Restored">The write was broken off or failed and was settled from this copy: it stays until a person deletes it, whatever the turn.</param>
 public sealed record PhotoCopy(string Id, string? Path, string Before, string After, string Expected, byte[] NewPart,
-    DateTime CreatedUtc, DateTime WrittenUtc, bool CloudOnly, int Step, Guid Turn, long Number, CopyStage Stage, DateTimeOffset? MissingSince = null);
+    DateTime CreatedUtc, DateTime WrittenUtc, bool CloudOnly, int Step, Guid Turn, long Number, CopyStage Stage, DateTimeOffset? MissingSince = null, bool Restored = false);
 
 /// <summary>What is needed to make a photo exactly the first file again. Kept after the write, for [되돌리기].</summary>
 /// <param name="Before">SHA-256 of the first file.</param>
@@ -160,8 +161,11 @@ public sealed class PhotoVault
             while (File.Exists($"{file}.{n}")) n++;
             File.Copy(file, $"{file}.{n}");
         }
-        Save(file, JsonSerializer.SerializeToUtf8Bytes(keep with { Afters = keep.Afters.TakeLast(AftersKept).ToList(), Placed = keep.Placed.Distinct().TakeLast(AftersKept).ToList() }));
+        Save(file, JsonSerializer.SerializeToUtf8Bytes(keep with { Afters = Newest(keep.Afters), Placed = Newest(keep.Placed) }));
     }
+
+    /// <summary>Each only once, at the place where it came last: what counts now is never pushed out by what was tried before.</summary>
+    private static List<string> Newest(IReadOnlyList<string> all) => all.Reverse().Distinct().Take(AftersKept).Reverse().ToList();
 
     // ---- copies ----
 

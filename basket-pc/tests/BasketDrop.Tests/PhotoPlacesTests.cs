@@ -70,12 +70,23 @@ public sealed class FakePhotoApi : IPhotoPlacesApi
     public ApiOutcome Todo { get; set; } = ApiOutcome.Ok;
     public ApiOutcome Report { get; set; } = ApiOutcome.Ok;
 
-    public Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, CancellationToken ct)
+    public List<string?> Folders { get; } = new();
+    /// <summary>Photos that were lent or marked by the server.</summary>
+    public HashSet<string> Lent { get; } = new();
+
+    public Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, string? folder, CancellationToken ct)
     {
+        Folders.Add(folder);
         Limits.Add(limit);
         Devices.Add(device);
         Assert.True(limit is >= 1 and <= 20);
-        return Task.FromResult(Todo == ApiOutcome.Ok ? (Todo, new PhotoTodoList(FolderChosen, Root, Waiting.Take(limit).ToList())) : (Todo, (PhotoTodoList?)null));
+        return Task.FromResult(Todo == ApiOutcome.Ok ? (Todo, Lend(Waiting.Where(w => folder == null || (w.Folders.Count > 0 && w.Folders[^1] == folder)).Take(limit).ToList())) : (Todo, (PhotoTodoList?)null));
+    }
+
+    private PhotoTodoList Lend(List<PhotoTodo> rows)
+    {
+        Lent.UnionWith(rows.Select(r => r.Item));
+        return new PhotoTodoList(FolderChosen, Root, rows);
     }
 
     public Task<ApiOutcome> ReportAsync(string token, Guid device, PhotoTodo row, string? why, CancellationToken ct)
@@ -118,7 +129,10 @@ public sealed class PhotoBench : IDisposable
         new("F!" + Convert.ToHexString(Encoding.UTF8.GetBytes(name)), Guid.NewGuid().ToString(), place?.Item1, place?.Item2, folders ?? Array.Empty<string>(), name,
             listed.Length, sha1 ? Convert.ToHexString(SHA1.HashData(listed)) : null);
 
-    public PhotoPlaceWriter Writer() => new(Cloud, Cloud, Vault, s => Step?.Invoke(s), () => Now);
+    /// <summary>What the disk says, when it differs from Windows' memory.</summary>
+    public Func<string, string> Disk { get; set; } = PhotoVault.HashFromDisk;
+
+    public PhotoPlaceWriter Writer() => new(Cloud, Cloud, Vault, s => Step?.Invoke(s), () => Now, p => Disk(p));
 
     /// <summary>As after a good test turn (and a good turn of ten): the next sizes are open.</summary>
     public PhotoBench Opened(bool ten = false)
@@ -635,6 +649,87 @@ public class PhotoPlaceWriterTests
     }
 
     [Fact]
+    public void Right_in_memory_and_wrong_on_the_disk_is_written_again_from_the_copy_and_held_when_that_does_not_help()
+    {
+        foreach (var wrongTimes in new[] { 1, 3, 100 })
+        {
+            using var b = new PhotoBench();
+            var first = b.Put("a.jpg", PhotoBench.BigPhoto());
+            var asked = 0;
+            b.Disk = p => asked++ < wrongTimes ? new string('0', 64) : PhotoVault.HashFromDisk(p);
+            Assert.Equal(PhotoOutcome.Broken, b.Handle(PhotoBench.Row("a.jpg", first, Here)).Outcome);
+            var chunks = 0;
+            b.Step = s => { if (s == PhotoStep.Chunk) chunks++; };
+            var (settled, held, clear) = b.Writer().Recover(CloudFolder.HomePath);
+            Assert.True(clear); // never waits for ever
+            Assert.Equal(wrongTimes < 100 ? (1, 0) : (0, 1), (settled, held));
+            Assert.Equal(wrongTimes > 1, chunks > 0); // written again, not only looked at again
+            if (wrongTimes > 1) Assert.Equal(first, File.ReadAllBytes(b.PathOf("a.jpg")));
+            if (held == 1) Assert.Equal(first, b.Vault.Original(b.Copies(CopyStage.Held).Single())!);
+        }
+    }
+
+    [Fact]
+    public void The_copy_of_a_photo_that_had_to_be_settled_stays_for_a_person_also_in_the_turn_for_all()
+    {
+        // broken off half way, then put back
+        var (b, first, made) = Stopped();
+        using var _ = b;
+        b.Put("a.jpg", HalfOf(first, made));
+        Assert.Equal((1, 0, true), b.Writer().Recover(CloudFolder.HomePath));
+        Assert.Equal(0, b.Copies(CopyStage.Waiting).Single().Step);
+        Assert.Single(b.Writer().LookAtUploads().Uploaded);
+        Assert.Equal(first, b.Vault.Original(b.Copies(CopyStage.Kept).Single())!);
+
+        // failed and put back at once
+        var second = b.Put("b.jpg", PhotoBench.BigPhoto());
+        var chunks = 0;
+        b.Step = s => { if (s == PhotoStep.Chunk && ++chunks == 3) throw new IOException("disk"); };
+        Assert.Equal(PhotoWhy.WriteFailed, b.Handle(PhotoBench.Row("b.jpg", second, Here)).Why);
+        b.Step = null;
+        Assert.Single(b.Writer().LookAtUploads().Uploaded);
+        Assert.Equal(2, b.Copies(CopyStage.Kept).Count);
+    }
+
+    [Fact]
+    public void Failed_tries_never_push_the_present_version_out_of_the_record()
+    {
+        using var b = new PhotoBench();
+        var first = b.Put("a.jpg", ParityPhotos.Named("II camera, no place"));
+        Assert.True(b.Handle(PhotoBench.Row("a.jpg", first, Here)).Wrote);
+        var now = File.ReadAllBytes(b.PathOf("a.jpg"));
+        b.Step = s => { if (s == PhotoStep.Kept) throw new IOException("disk"); };
+        for (var i = 0; i < 60; i++) // the same place again and again, then many others
+            Assert.Equal(PhotoOutcome.Skip, b.Handle(PhotoBench.Row("a.jpg", now, (1.5 + Math.Max(0, i - 30), 2.5))).Outcome);
+        b.Step = null;
+        var record = b.Vault.Kept(PhotoVault.KeyOf(PhotoBench.Row("a.jpg", now).Item))!;
+        Assert.Contains(PhotoVault.Hash(now), record.Afters);
+        Assert.Equal(record.Afters.Count, record.Afters.Distinct().Count());
+        Assert.True(record.Afters.Count <= 20 && record.Placed.Count <= 20);
+        // the list still shows the first size, so only the record knows this version
+        Assert.True(b.Handle(PhotoBench.Row("a.jpg", first)).Undone);
+        Assert.Equal(first, File.ReadAllBytes(b.PathOf("a.jpg")));
+    }
+
+    [Fact]
+    public void A_full_disk_while_giving_back_leaves_no_cut_photo_and_touches_no_other_file()
+    {
+        var (b, first, _) = Stopped();
+        using var _ = b;
+        var theirs = b.Put("a.jpg", ParityPhotos.Named("MM camera, no place"));
+        var taken = b.Put("a (처음 사진).jpg", ParityPhotos.Named("II phone, place")); // somebody's own file with that name
+        Assert.Equal(1, b.Writer().Recover(CloudFolder.HomePath).Held);
+        var names = Directory.GetFiles(b.Dir.Sub("cloud")).Order().ToList();
+        b.Step = s => { if (s == PhotoStep.GivingBack) throw new IOException("disk full"); };
+        Assert.Equal(PhotoReturn.NotNow, b.Writer().GiveBack(b.Copies(CopyStage.Held).Single()).How);
+        Assert.Equal(names, Directory.GetFiles(b.Dir.Sub("cloud")).Order().ToList());
+        Assert.Equal(theirs, File.ReadAllBytes(b.PathOf("a.jpg")));
+        Assert.Equal(taken, File.ReadAllBytes(b.PathOf("a (처음 사진).jpg")));
+        b.Step = null;
+        Assert.Equal(b.PathOf("a (처음 사진 2).jpg"), b.Writer().GiveBack(b.Copies(CopyStage.Held).Single()).Path);
+    }
+
+    [Fact]
     public void Written_but_the_note_about_it_failed_counts_as_written_and_is_settled_before_anything_else()
     {
         using var b = new PhotoBench();
@@ -750,7 +845,7 @@ public class PhotoPlacesRunnerTests
     public async Task The_test_writes_only_the_test_folder_and_opens_the_next_size_after_writing_and_going_back()
     {
         using var b = new PhotoBench();
-        Add(b, 3, prefix: "real");
+        Add(b, 60, prefix: "real"); // thousands may already have a place on the map
         Add(b, 10, prefix: "t", folder: PhotoPlacesRunner.TestFolder);
         var firsts = Enumerable.Range(0, 10).Select(i => File.ReadAllBytes(b.PathOf($"{PhotoPlacesRunner.TestFolder}/t{i}.jpg"))).ToList();
         var r = b.Runner();
@@ -759,11 +854,11 @@ public class PhotoPlacesRunnerTests
         Assert.True(r.Start(PhotoPlacesRunner.Test));
         await Run(r);
         Assert.Equal((PhotoState.Finished, 10, 0), (r.State, Changed(b, PhotoPlacesRunner.TestFolder), Changed(b)));
-        Assert.Equal(1, b.Api.Limits.Count); // the real photos were lent to this PC once, not again and again
+        Assert.True(b.Api.Folders.All(f => f == PhotoPlacesRunner.TestFolder));
+        Assert.Equal(10, b.Api.Lent.Count); // no real photo was borrowed or marked
         Assert.True(b.Api.Reports.All(x => x.Why == null) && b.Api.Reports.Count == 10); // and nothing was said about them
         Assert.Equal((true, false, false, false), Open(r)); // going back is not tried yet
 
-        b.Api.Waiting.Clear();
         for (var i = 0; i < 5; i++) b.Api.Waiting.Add(PhotoBench.Row($"t{i}.jpg", File.ReadAllBytes(b.PathOf($"{PhotoPlacesRunner.TestFolder}/t{i}.jpg")), null, new[] { PhotoPlacesRunner.TestFolder }));
         Assert.True(r.Start(PhotoPlacesRunner.Test));
         await Run(r);
@@ -772,20 +867,44 @@ public class PhotoPlacesRunnerTests
         await Run(r);
         Assert.Equal((true, true, false, false), Open(r));
         Assert.Equal((true, true, false, false), Open(b.Runner()));
+        Assert.Equal((0, 60), (Changed(b), b.Api.Waiting.Count));
     }
 
     [Fact]
-    public async Task Real_photos_in_front_of_the_test_folder_stop_the_test_untouched()
+    public async Task A_turn_stopped_and_another_begun_while_a_photo_is_written_leaves_the_first_list_at_once()
     {
-        using var b = new PhotoBench();
-        Add(b, 25, prefix: "real");
-        Add(b, 10, prefix: "t", folder: PhotoPlacesRunner.TestFolder);
+        using var b = new PhotoBench().Opened(ten: true);
+        Add(b, 40, prefix: "real");
+        Add(b, 3, prefix: "t", folder: PhotoPlacesRunner.TestFolder);
         var r = b.Runner();
-        r.Start(PhotoPlacesRunner.Test);
+        r.Start(200);
+        var seen = 0;
+        b.Step = s =>
+        {
+            if (s != PhotoStep.Written || ++seen != 4) return;
+            r.Stop();
+            Assert.True(r.Start(PhotoPlacesRunner.Test));
+        };
         await Run(r);
+        Assert.Equal((PhotoState.Finished, 4, 3), (r.State, Changed(b), Changed(b, PhotoPlacesRunner.TestFolder)));
+        Assert.Equal((3, 7), r.Look(m => (m.Turn.Written, m.Turn.Left))); // the fourth was not taken from the test's number
+    }
+
+    [Fact]
+    public async Task The_photos_of_a_turn_are_named_on_this_PCs_screen_only()
+    {
+        using var b = new PhotoBench().Opened();
+        Add(b, 12, folder: "여행");
+        var r = b.Runner();
+        Assert.Empty(r.TurnPhotos());
+        r.Start(10);
         await Run(r);
-        Assert.Equal((PhotoState.TestBlocked, 1, 0, 0), (r.State, b.Api.Limits.Count, b.Api.Reports.Count, Changed(b)));
-        Assert.Contains(PhotoPlacesRunner.TestFolder, r.Look(m => PhotoWords.State(r.State, m)));
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => b.PathOf($"여행/p{i}.jpg")), r.TurnPhotos());
+        Assert.Equal(10, b.Runner().TurnPhotos().Count); // also after a restart
+        Assert.Contains("p3.jpg   (", PhotoWords.Photos(r.TurnPhotos()));
+        Assert.Equal("", PhotoWords.Photos(Array.Empty<string>()));
+        r.Start(10);
+        Assert.Empty(r.TurnPhotos()); // a new turn begins empty
     }
 
     [Fact]
@@ -1141,7 +1260,7 @@ public class PhotoPlacesApiTests
         using var server = new FakeServer(c => new Reply { Body = c.RequestLine.Contains("todo") ? Good : "1" });
         using var api = new HttpPhotoPlacesApi(server.BaseUrl, "PUBLIC-KEY");
         var device = Guid.NewGuid();
-        var (outcome, list) = await api.TodoAsync("TOKEN", device, 20, default);
+        var (outcome, list) = await api.TodoAsync("TOKEN", device, 20, null, default);
         Assert.Equal(ApiOutcome.Ok, outcome);
         Assert.Equal(("/사진", 2), (list!.Root, list.Rows.Count));
         Assert.Equal((35.1, 129.04, "a.jpg", 700L), (list.Rows[0].Lat, list.Rows[0].Lon, list.Rows[0].Name, list.Rows[0].Size));
@@ -1155,6 +1274,21 @@ public class PhotoPlacesApiTests
         Assert.Equal($$"""{"p_device":"{{device}}","p_limit":20}""", sent[0]);
         Assert.Equal($$"""{"p_device":"{{device}}","p_rows":[["A!1","{{Rev}}","done",null]]}""", sent[1]);
         Assert.Equal($$"""{"p_device":"{{device}}","p_rows":[["A!2","{{Rev}}","fail","no_file"]]}""", sent[2]);
+    }
+
+    [Fact]
+    public async Task The_test_asks_for_one_folder_and_refuses_an_answer_with_any_other()
+    {
+        using var server = new FakeServer(_ => new Reply { Body = Good });
+        using var api = new HttpPhotoPlacesApi(server.BaseUrl);
+        var device = Guid.NewGuid();
+        Assert.Equal(ApiOutcome.Rejected, (await api.TodoAsync("T", device, 10, "여행", default)).Outcome); // the second row lies elsewhere
+        Assert.StartsWith("POST /rest/v1/rpc/app_photo_user_places_todo_folder ", server.Requests[0].RequestLine);
+        using var sent = System.Text.Json.JsonDocument.Parse(server.Requests[0].Body);
+        Assert.Equal((10, "여행", 3), (sent.RootElement.GetProperty("p_limit").GetInt32(), sent.RootElement.GetProperty("p_folder").GetString(), sent.RootElement.EnumerateObject().Count()));
+        using var only = new FakeServer(_ => new Reply { Body = Good.Replace("null,null,[]", "null,null,[\"집\",\"여행\"]") });
+        using var second = new HttpPhotoPlacesApi(only.BaseUrl);
+        Assert.Equal(2, (await second.TodoAsync("T", device, 10, "여행", default)).List!.Rows.Count);
     }
 
     [Theory]
@@ -1187,7 +1321,7 @@ public class PhotoPlacesApiTests
     {
         using var server = new FakeServer(_ => new Reply { Status = status, ExtraHeader = status == 302 ? "Location: http://127.0.0.1:9/" : null });
         using var api = new HttpPhotoPlacesApi(server.BaseUrl);
-        Assert.Equal(expected, (await api.TodoAsync("T", Guid.NewGuid(), 1, default)).Outcome);
+        Assert.Equal(expected, (await api.TodoAsync("T", Guid.NewGuid(), 1, null, default)).Outcome);
         Assert.Single(server.Requests);
     }
 
@@ -1195,6 +1329,6 @@ public class PhotoPlacesApiTests
     public async Task No_server_is_no_network()
     {
         using var api = new HttpPhotoPlacesApi($"http://127.0.0.1:{FakeServer.UnusedPort()}");
-        Assert.Equal(ApiOutcome.NotReached, (await api.TodoAsync("T", Guid.NewGuid(), 1, default)).Outcome);
+        Assert.Equal(ApiOutcome.NotReached, (await api.TodoAsync("T", Guid.NewGuid(), 1, null, default)).Outcome);
     }
 }

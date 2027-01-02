@@ -15,7 +15,8 @@ public sealed record PhotoTodoList(bool On, string Root, IReadOnlyList<PhotoTodo
 
 public interface IPhotoPlacesApi
 {
-    Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, CancellationToken ct);
+    /// <param name="folder">Only photos directly in a folder of this name; the server leaves every other photo alone. Null = all.</param>
+    Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, string? folder, CancellationToken ct);
     /// <param name="why">Null = written. Otherwise one of <see cref="PhotoWhy"/>.</param>
     Task<ApiOutcome> ReportAsync(string token, Guid device, PhotoTodo row, string? why, CancellationToken ct);
 }
@@ -51,11 +52,14 @@ public sealed class HttpPhotoPlacesApi : IPhotoPlacesApi, IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    public async Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, CancellationToken ct)
+    public async Task<(ApiOutcome Outcome, PhotoTodoList? List)> TodoAsync(string token, Guid device, int limit, string? folder, CancellationToken ct)
     {
-        var (outcome, body) = await CallAsync(token, "app_photo_user_places_todo", new { p_device = device, p_limit = limit }, ct).ConfigureAwait(false);
+        var (outcome, body) = await (folder == null
+            ? CallAsync(token, "app_photo_user_places_todo", new { p_device = device, p_limit = limit }, ct)
+            : CallAsync(token, "app_photo_user_places_todo_folder", new { p_device = device, p_limit = limit, p_folder = folder }, ct)).ConfigureAwait(false);
         if (outcome != ApiOutcome.Ok) return (outcome, null);
         var list = Parse(body!, limit);
+        if (folder != null && list?.Rows.Any(r => r.Folders.Count == 0 || r.Folders[^1] != folder) == true) return (ApiOutcome.Rejected, null);
         return list == null ? (ApiOutcome.Rejected, null) : (ApiOutcome.Ok, list);
     }
 
