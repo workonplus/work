@@ -37,7 +37,7 @@ const loadClusterer = () => (globalThis.markerClusterer ? Promise.resolve() : (c
 
 /**
  * cx: {key, mapId, dark() → 어두운 테마인가, photo(item, opts) → 작은 그림 요소, isStarred(item), label(place) → 이름, open(place)(장소 점 누름), tap()(빈 곳 누름), fail()(지도를 못 씀)}
- * 답: {el(지도 칸), set(places), focus(place), fit(), names()(이름표 다시), stop()}
+ * 답: {el(지도 칸), set(places), focus(place), fit(), names()(이름표 다시), pick(고르기 지도로 빌려 쓰기), stop()}
  */
 export async function createPlaceMap(cx) {
   let dead = false;
@@ -49,7 +49,7 @@ export async function createPlaceMap(cx) {
   el.dataset.noPull = ''; // 폰 앱 당겨서 새로고침이 지도 끌기를 가로채지 않게
   const map = new g.Map(el, {mapId: cx.mapId, center: {lat: 36.5, lng: 127.8}, zoom: 3, minZoom: 0, maxZoom: 18, gestureHandling: 'greedy', disableDefaultUI: true, clickableIcons: false, keyboardShortcuts: true,
     ...(g.ColorScheme ? {colorScheme: cx.dark() ? g.ColorScheme.DARK : g.ColorScheme.LIGHT} : {})});
-  let places = [], fitted = false;
+  let places = [], fitted = false, picking = null;
   const placeOf = new WeakMap(), markers = new Map();
 
   // 점 하나: 대표 사진 작은 그림 + 오른쪽 위 장수.
@@ -78,7 +78,7 @@ export async function createPlaceMap(cx) {
   }
   function bounds(list) { const b = new g.LatLngBounds(); for (const p of list) b.extend({lat: p.lat, lng: p.lon}); return b; }
   clusterer.addListener('clusteringend', () => { for (const c of clusterer.clusters) fill(c.marker); });
-  map.addListener('click', () => cx.tap?.());
+  map.addListener('click', e => { if (!picking) { cx.tap?.(); return; } const p = e?.latLng; if (p) picking.tap({lat: p.lat(), lon: p.lng()}); });
 
   function fit() {
     if (!places.length) return;
@@ -97,7 +97,7 @@ export async function createPlaceMap(cx) {
         if (had?.sig !== sig) {
           if (had) had.m.map = null;
           const m = new Marker({position: {lat: p.lat, lng: p.lon}, gmpClickable: true, ...dot(rep, p.n, cx.label(p))});
-          m.addListener('gmp-click', () => cx.open(placeOf.get(m)));
+          m.addListener('gmp-click', () => (picking ? picking.place : cx.open)(placeOf.get(m)));
           had = {m, sig}; markers.set(p.key, had);
         }
         placeOf.set(had.m, p); keep.add(p.key);
@@ -110,6 +110,17 @@ export async function createPlaceMap(cx) {
     names() { for (const p of places) { const had = markers.get(p.key); if (had) had.m.title = `${cx.label(p)}, 사진 ${p.n}장`; } },
     focus(p) { map.setCenter({lat: p.lat, lng: p.lon}); if ((map.getZoom() || 0) < 15) map.setZoom(15); },
     fit,
+    // 위치 고르기 창이 이 지도를 잠깐 쓴다(지도를 새로 만들지 않는다 — 만들기 = 사용량 1건): 빈 곳 누르기 = tap({lat, lon}), 장소 점 = place(장소). end()면 보던 자리로 돌아간다.
+    pick({tap, place}) {
+      const was = {c: map.getCenter(), z: map.getZoom()}, own = picking = {tap, place};
+      let pin = null;
+      el.classList.add('is-pick');
+      return {
+        pin(at) { if (pin) pin.map = null; pin = at ? new Marker({map, position: {lat: at.lat, lng: at.lon}, zIndex: 1e7, content: make('div', 'photos-pl-drop'), title: '선택한 위치'}) : null; },
+        go(at) { map.setCenter({lat: at.lat, lng: at.lon}); if ((map.getZoom() || 0) < 14) map.setZoom(14); },
+        end() { if (picking !== own) return; picking = null; if (pin) pin.map = null; el.classList.remove('is-pick'); if (was.c) { map.setCenter(was.c); map.setZoom(was.z); } },
+      };
+    },
     view: () => { const c = map.getCenter(); return c ? {lat: c.lat(), lon: c.lng(), zoom: map.getZoom()} : null; },
     stop() { dead = true; authWatch.delete(onAuth); clusterer.clearMarkers(); clusterer.setMap(null); g.event.clearInstanceListeners(map); el.remove(); },
   };

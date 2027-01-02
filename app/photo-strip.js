@@ -79,11 +79,14 @@ export const photoStripCommit = () => commitPending();
 export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
 // PLANTPICK: 정보 칸 '식물' 줄이 바뀌었을 때(사진을 식물에 넣기·되돌리기) 열린 정보 칸만 다시 그린다.
 export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
+// 정보 칸 '찍은 곳' 줄이 바뀌었거나 늦게 왔다: 그 칸만 다시 그린다.
+export const photoStripSpotChanged = () => viewer?.plantsChanged?.();
 
 // opts:
 //  host: 붙일 곳, list(): 지금 목록(부르는 화면의 배열), index, title(aria 이름), layerName: 라우터 겹 이름
 //  element(item, size, {label, eager, prio}): 사진 칸, label(item, i): 그림 이름, when(item): 위 줄 찍은 때, caption(item): 사진 밑 한 줄
 //  info(item): [[이름, 값]], original(item): {href} | {text}  — [ⓘ 정보] 판 맨 아래 '원본' 줄(셋 다 없으면 줄을 그리지 않는다, PHOTO-정보위치)
+//  (이슈 5619번, 선택) spot(item) → null(줄 없음) | 'wait'(곧 온다 — 오면 photoStripSpotChanged) | dd 요소: '찍은 때' 아래 '찍은 곳' 줄.
 //  (PHOTO-정보위치, 선택) location(item) → null(줄 없음) | {parts:[이름…], open?()} | Promise<그것 | null>: '출처' 아래 '위치' 줄.
 //   Promise면 줄 자리를 먼저 잡고(빈 칸) 오면 채운다(줄 수가 바뀌지 않게). 한 번 받은 길은 이 크게 보기 메모리에만 둔다.
 //  (S73-140 PHOTO-정보찾는말, 선택) words(item) → Promise<[{word, origin}]>: '위치' 아래 '찾는 말' 줄(숨김 아닌 말 칩, 자동 = 점선 + '자동', 직접 = 색).
@@ -121,7 +124,7 @@ const FACES_NEAR = 20; // 얼굴 줄을 한 번에 물을 앞뒤 장 수(부르�
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null, faces = null} = opts;
+    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null, faces = null, spot = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -340,11 +343,12 @@ export function openPhotoStrip(opts) {
     const item = items[at]; if (!item || infoEl.hidden) return;
     // 찾는 말을 받는 중이면 다시 그리지 않고(칸이 두 번 그려져 밀리지 않게) 앞 칸 자리를 그대로 둔 채 안 보이게 — 오면 한 번에 그린다.
     const wl = wordsOf(item);
-    const pl = plantsOf(item);
-    if (wl === 'wait' || pl === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
+    const pl = plantsOf(item), sp = spot?.(item) || null;
+    if (wl === 'wait' || pl === 'wait' || sp === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
     delete infoEl.dataset.stripWait; infoEl.removeAttribute('aria-busy');
     const row = (k, dd) => [Object.assign(document.createElement('dt'), {textContent:k}), dd];
     const rows = info(item).filter(([, v]) => v).flatMap(([k, v]) => row(k, Object.assign(document.createElement('dd'), {textContent:v})));
+    if (sp) { const w = rows.findIndex((el, i) => i % 2 === 0 && el.textContent === '찍은 때'); rows.splice(w < 0 ? 0 : w + 2, 0, ...row('찍은 곳', sp)); }
     // '위치'는 '출처' 바로 아래(출처 줄이 없으면 맨 끝).
     const loc = locOf(item);
     if (loc) {

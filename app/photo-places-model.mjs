@@ -1,5 +1,6 @@
 // 사진 장소별 보기(세계 지도, 이슈 5455번, 설계 docs/design/photo-more-features.md 4절)의 순수 규칙. DOM·네트워크 없음(단위 시험 대상).
-// - 원드라이브(DB 함수)와 폰(앱 다리)이 같은 줄 모양을 준다: [번호, 이름, 찍은 때 ms, 서울 날짜, 위도, 경도, 크기, 가로, 세로, 어림].
+// - 원드라이브(DB 함수)와 폰(앱 다리)이 같은 줄 모양을 준다: [번호, 이름, 찍은 때 ms, 서울 날짜, 위도, 경도, 크기, 가로, 세로, 어림, 내가 넣음(원드라이브만)].
+// - 위치를 정하는 차례: 그 사진 원본 → 같은 사진의 다른 사본 원본 → 내가 넣은 위치(이슈 5619번). 여기 한 곳이 정하고 모든 화면이 같이 쓴다.
 // - 같은 사진 한 장으로 세기는 있는 규칙(photo-sources-model.mjs pairUp) 하나를 쓴다. 한쪽에만 위치가 있으면 그 위치를 빌린다.
 // - 장소 = 약 150m 칸(지오해시 7글자)을 사진 많은 칸부터 PLACE_M(300m) 안의 칸끼리 묶은 것. 열쇠는 가장 많은 칸(이름을 묻는 칸)이라 늘 같은 자료면 같은 답이다.
 // - 지도 점과 목록은 이 묶음 하나를 같이 쓴다(두 곳의 장수가 다를 수 없다). 좌표는 화면 메모리에만 있다.
@@ -37,22 +38,23 @@ export function rowItem(row, source) {
   const item = source === 'phone' ? phoneToItem(p) : toItem(p);
   if (!item) return null;
   const lat = num(row[4], 90), lon = num(row[5], 180);
-  return lat === null || lon === null || (lat === 0 && lon === 0) ? item : {...item, lat, lon};
+  return lat === null || lon === null || (lat === 0 && lon === 0) ? item : {...item, lat, lon, ...(row[10] === true ? {mine: true} : {})};
 }
 export const rowsItems = (rows, source) => (Array.isArray(rows) ? rows : []).map(r => rowItem(r, source)).filter(Boolean);
 const placed = it => typeof it?.lat === 'number' && typeof it?.lon === 'number';
 
 /**
  * 두 출처를 한 목록으로: 같은 사진은 원드라이브 칸 하나만 남기고(있는 합치기 규칙) 위치는 있는 쪽 것을 쓴다.
- * 답: {items(위치 있는 사진), none(위치 없는 장수), copies(보이는 칸 id → 숨은 폰 칸)}. odNone = 원드라이브 줄에 위치 없는 것이 들어 있지 않을 때 서버가 센 장수.
+ * 답: {items(위치 있는 사진), noloc(위치 없는 원드라이브 사진 — 받은 것만), phoneNone(폰에만 있는 위치 없는 장수), none(위치 없는 장수 모두), copies(보이는 칸 id → 숨은 폰 칸)}. odNone = 원드라이브 줄에 위치 없는 것이 들어 있지 않을 때 서버가 센 장수.
  */
 export function joinSources({od = [], phone = [], odNone = 0} = {}) {
   const pairs = phone.length && od.length ? pairUp(phone, od) : new Map();
   const lend = new Map();
-  for (const [p, o] of pairs) if (!placed(o) && placed(p) && !lend.has(o)) lend.set(o, p);
-  const all = [...od.map(o => { const p = lend.get(o); return p ? {...o, lat: p.lat, lon: p.lon} : o; }), ...phone.filter(p => !pairs.has(p))];
-  const items = all.filter(placed);
-  return {items, none: all.length - items.length + (Number.isInteger(odNone) && odNone > 0 ? odNone : 0), copies: twinCopies(pairs)};
+  for (const [p, o] of pairs) if ((!placed(o) || o.mine) && placed(p) && !lend.has(o)) lend.set(o, p);
+  const mineOff = ({mine, ...o}) => o;
+  const ods = od.map(o => { const p = lend.get(o); return p ? {...mineOff(o), lat: p.lat, lon: p.lon} : o; }), only = phone.filter(p => !pairs.has(p));
+  const items = [...ods, ...only].filter(placed), noloc = ods.filter(o => !placed(o)), phoneNone = only.length - only.filter(placed).length;
+  return {items, noloc, phoneNone, none: noloc.length + phoneNone + (Number.isInteger(odNone) && odNone > 0 ? odNone : 0), copies: twinCopies(pairs)};
 }
 
 const newer = (a, b) => (a.taken_at < b.taken_at ? 1 : a.taken_at > b.taken_at ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

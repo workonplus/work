@@ -14,7 +14,7 @@ const open=new Map();
  * 아래 단추 줄 .sfm-foot은 공용 '창 아래 버튼 줄'(ui-standard.css UI-창아래버튼통일 — 28px, 주 동작만 채움, [취소]는 글자).
  * fill은 몸통을 채우고 처음 초점 줄 선택자를 돌려줄 수 있다. onSubmit은 성공이면 true, 아니면 상태 줄에 쓸 한 줄.
  */
-export function openFormModal({id,title,okLabel='확인',fill,onSubmit,foot='',className='',trigger=document.activeElement,cancel=true,ok:withOk=true}){
+export function openFormModal({id,title,okLabel='확인',fill,onSubmit,foot='',className='',trigger=document.activeElement,cancel=true,ok:withOk=true,onClose=null}){
   closeFormModal(id,{restoreFocus:false});
   document.body.insertAdjacentHTML('beforeend',`<div id="${esc(id)}" data-kptu-history-all="1" class="modal hidden sfm ${esc(className)}" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="${esc(id)}Title"><div class="modal-card small-card sfm-card">
 <div class="modal-head"><h2 id="${esc(id)}Title">${esc(title)}</h2><button type="button" class="icon-btn" data-sfm-close aria-label="닫기">×</button></div>
@@ -42,7 +42,7 @@ ${withOk?`<div class="sfm-foot">${cancel?'<button type="button" class="secondary
   // 창이 바깥(공용 뒤로가기)에서 숨겨지면 여기서도 정리한다.
   const watch=new MutationObserver(()=>{if(modal.classList.contains('hidden')&&open.get(id)?.shown)closeFormModal(id,{restoreFocus:false})});
   modal.classList.remove('hidden');modal.setAttribute('aria-hidden','false');
-  open.set(id,{modal,watch,shown:true});
+  open.set(id,{modal,watch,shown:true,onClose}); // onClose: 어떻게 닫히든(×·Esc·뒤로·확인) 한 번
   watch.observe(modal,{attributes:true,attributeFilter:['class']});
   window.KPTUA11y?.dialog?.activate?.(modal,{trigger,initialFocus:first||(ok?'[data-sfm-ok]':'[data-sfm-close]'),onRequestClose:close});
   return {modal,body,status,close};
@@ -55,4 +55,5 @@ export function closeFormModal(id,{restoreFocus=true}={}){
   entry.modal.classList.add('hidden');entry.modal.setAttribute('aria-hidden','true');
   window.KPTUA11y?.dialog?.deactivate?.(entry.modal,{restoreFocus});
   entry.modal.remove();
+  entry.onClose?.();
 }
