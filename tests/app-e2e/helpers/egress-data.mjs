@@ -11,7 +11,8 @@ const uid = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12,
 // 자료를 만든 날의 기준: 오늘이 아니라 '이번 주 화요일'(한국 날짜, 월요일 시작). 주간 업무 화면이 이번 주 자료를 모두 받아, 오늘을 기준으로 두면 같은 코드도 요일이 하루 지날 때마다 약 20KB씩 늘어
 // 수요일부터 상한을 넘겼다(2026-12-31). 상한을 잰 날(12/29 화요일)과 같은 분량이 어느 요일에나 나오게 한다.
 const DAY = 86400000;
-export const sinceTuesday = (now = Date.now()) => ((new Date(now + 9 * 3600000).getUTCDay() + 6) % 7 - 1) * DAY;
+// 시각도 화요일 낮 12시로 고정한다(2027-01-02): 가짜 자료는 한 시간에 하나씩 뒤로 가므로, 요일만 맞추면 저녁일수록 '이번 주 자료'가 늘어 19시쯤부터 상한을 넘겼다.
+export const sinceTuesday = (now = Date.now()) => { const kst = now + 9 * 3600000; return ((new Date(kst).getUTCDay() + 6) % 7 - 1) * DAY + kst % DAY - DAY / 2; };
 export function heavyTables(ws, user) {
   const back = sinceTuesday();
   const base = budgetTables(ws, user), today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), org = orgReadTables({ws, user, today});
