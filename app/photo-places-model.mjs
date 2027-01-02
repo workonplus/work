@@ -3,8 +3,8 @@
 // - 위치를 정하는 차례: 그 사진 원본 → 같은 사진의 다른 사본 원본 → 내가 넣은 위치(이슈 5619번). 여기 한 곳이 정하고 모든 화면이 같이 쓴다.
 // - 같은 사진 한 장으로 세기는 있는 규칙(photo-sources-model.mjs pairUp) 하나를 쓴다. 한쪽에만 위치가 있으면 그 위치를 빌린다.
 // - 장소 = 약 150m 칸(지오해시 7글자)을 사진 많은 칸부터 PLACE_M(300m) 안의 칸끼리 묶은 것. 열쇠는 가장 많은 칸(이름을 묻는 칸)이라 늘 같은 자료면 같은 답이다.
-// - 이름을 안 뒤에는 같은 이름의 자리를 한 줄로 합친다(photo-place-names.mjs, 이슈 5627번). 이름을 묻는 것은 자리마다, 보이는 것은 합친 것이다.
-// - 지도 점과 목록은 이 묶음 하나를 같이 쓴다(두 곳의 장수가 다를 수 없다). 좌표는 화면 메모리에만 있다.
+// - 이름을 안 뒤에는 같은 이름의 자리를 한 줄로 합친다(photo-place-names.mjs, 이슈 5627번). 합치는 것은 목록 줄뿐이고, 이름 묻기와 지도 점은 자리마다다.
+// - 지도 점은 자리마다, 목록 줄은 그 자리들을 합친 것이라 장수 합이 늘 같다. 좌표는 화면 메모리에만 있다.
 import {pairUp, twinCopies, phoneToItem} from './photo-sources-model.mjs';
 import {toItem} from './photos-model.mjs';
 import {PLACE_M, distanceM} from './time-photos-model.mjs';

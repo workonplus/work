@@ -182,7 +182,7 @@ test.describe('폰 앱', () => {
     expect(JSON.stringify([c.seen.asked, c.seen.rpc])).not.toMatch(/IMG_|20\.02|100\.5|"13"/);
   });
 
-  test('같은 도시는 한글 한 줄로 합쳐지고 장수 = 지도 점 = 모두 보기, 표에 없는 마을은 받은 글자 그대로', async ({page}) => {
+  test('같은 도시는 목록에서 한글 한 줄, 지도 점은 자리마다 그대로(장수 합 같음). 줄 = 자리들이 모두 보이고 사진 전부, 점 = 그 자리 사진만. 표에 없는 마을은 받은 글자 그대로', async ({page}) => {
     const c = await start(page, 412, {...MIXED, slowNames: 600}); await place(c); await openList(c);
     await expect.poll(() => rows(c)).toEqual([['오슬로, 노르웨이', '13장'], ['Zzmaeul, 스위스', '2장'], ['먼시티, 샘나라', '1장']]);
     await expect(c.root.locator('[data-pl-line]')).toContainText('장소 3곳'); await expect.poll(() => sumDots(page)).toBe(16);
@@ -190,6 +190,16 @@ test.describe('폰 앱', () => {
     await shot(page, 'merged-412');
     await c.root.locator('[data-pl-place]').first().click(); await expect(c.root.locator('[data-pl-sheet]')).toContainText('13장 · 11월 10일~23일');
     await c.root.locator('[data-pl-all]').click(); await expect(c.root.locator('[data-photos-open]')).toHaveCount(13); await expect(c.root.locator('.photos-pp-here')).toContainText('오슬로, 노르웨이 · 13장');
+    await page.goBack();
+    // 줄을 눌렀으니 그 도시 세 자리의 점이 따로따로, 장소 판에 가리지 않고 모두 보인다.
+    const city = page.locator('[data-fake-mark][aria-label^="오슬로, 노르웨이"]'); await expect(city).toHaveCount(3); await expect.poll(async () => (await fakeDots(page)).filter(d => d.label.startsWith('오슬로')).map(d => Number(d.n)).sort((a, b) => a - b)).toEqual([1, 3, 9]);
+    const map = await c.root.locator('.photos-pl-canvas').boundingBox(), sheet = c.root.locator('[data-pl-sheet]'), low = (await sheet.boundingBox()).y;
+    for (const b of await city.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }))) { expect(b[0]).toBeGreaterThanOrEqual(map.x); expect(b[1]).toBeLessThanOrEqual(map.x + map.width); expect(b[2]).toBeGreaterThanOrEqual(map.y); expect(b[3]).toBeLessThanOrEqual(low); }
+    await shot(page, 'merged-row-412'); expect(await sumDots(page)).toBe(16);
+    // 점 하나 = 그 자리 9장만(이름은 목록과 같음), 모두 보기도 9장. 지도는 움직이지 않는다.
+    const view = await fakeView(page); await page.locator('[data-fake-mark][aria-label="오슬로, 노르웨이, 사진 9장"]').click();
+    await expect(sheet).toContainText('9장 · 11월 10일~18일'); await expect(sheet.locator('b')).toHaveText('오슬로, 노르웨이'); expect(await fakeView(page)).toEqual(view);
+    await c.root.locator('[data-pl-all]').click(); await expect(c.root.locator('[data-photos-open]')).toHaveCount(9); await expect(c.root.locator('.photos-pp-here')).toContainText('오슬로, 노르웨이 · 9장');
     expect(c.state.errors).toEqual([]);
   });
 

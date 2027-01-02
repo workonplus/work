@@ -83,7 +83,7 @@ export function createPlacesLink(cx) {
     const t = cx.tab();
     if (progress) { if (t === NOLOC_TAB) noloc?.progress(); return; }
     if (t === NOLOC_TAB && noloc) { noloc.render(); cx.paintSelect(); }
-    if (t === PLACE_TAB && here?.cells) { const p = now.find(here.cells); items = p ? p.items.filter(x => !cx.gone(x)) : []; if (items.length) { renderGrid(); } else { const l = gridLayer; gridLayer = null; leave(); l?.close(); } }
+    if (t === PLACE_TAB && here?.cells) { const p = now.find(here.cells, here.one); items = p ? p.items.filter(x => !cx.gone(x)) : []; if (items.length) { renderGrid(); } else { const l = gridLayer; gridLayer = null; leave(); l?.close(); } }
     cx.infoChanged();
   }
 
@@ -120,7 +120,7 @@ export function createPlacesLink(cx) {
 
   // ---- 그 장소 사진 격자: 사진 화면의 지금 격자·고르기·크게 보기 그대로 ----
   function openGrid(place) {
-    here = {title: place.title, shown: STEP, cells: place.cells}; items = place.items.filter(x => !cx.gone(x)); copies = place.copies || null; useCopies();
+    here = {title: place.title, shown: STEP, cells: place.cells, one: place.one}; items = place.items.filter(x => !cx.gone(x)); copies = place.copies || null; useCopies();
     cx.stopSelect(); cx.setTab(PLACE_TAB);
     gridLayer = layer('photos-place-all', {reopen: () => {}, close: () => { gridLayer = null; if (cx.tab() === PLACE_TAB) leave(); return true; }});
     cx.render(); window.scrollTo?.(0, 0);
