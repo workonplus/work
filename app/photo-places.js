@@ -6,10 +6,10 @@
 // - 지도를 못 쓰면(아직 켜지 않음·사용량 끝) 지도 대신 한 줄 + 목록. 지도가 없는 목록에도 이름 출처('Google Maps')를 적는다(구글 정책).
 // - 이 파일이 장소 칸(host 안 하나)의 유일한 그리는 곳이다. 장소 하나의 사진 격자([모두 보기])는 사진 화면의 지금 격자를 쓴다(cx.showAll).
 import {joinSources, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, cellOf, NO_NAME} from './photo-places-model.mjs';
-import {mergePlaces} from './photo-place-names.mjs';
+import {mergePlaces, SAME_M} from './photo-place-names.mjs';
 import {readMapConfig, readPoints, readNames, askNames, renamePlaces, readPhonePlaces, readCanPut} from './photo-places-data.js';
 import {putPlaces} from './photo-user-places.js';
-import {putText} from './photo-noloc-model.mjs';
+import {putText, recentSpots} from './photo-noloc-model.mjs';
 import {PLACE_M, distanceM} from './time-photos-model.mjs';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {chevHtml} from './fold-chevron.mjs';
@@ -89,7 +89,13 @@ export function createPhotoPlaces(cx) {
   // 같은 이름의 자리는 목록에서 한 줄로. 지도 점과 이름 묻기는 자리(300m)마다 그대로. 연 판(at)은 점이면 자리, 줄이면 합친 장소(spots가 있다).
   function merge() {
     places = mergePlaces(spots, names);
-    if (at) { const from = at.spots ? places : spots; at = from.find(p => p.key === at.key) || from.find(p => p.cells.includes(at.key)) || null; }
+    at = again(at);
+  }
+  // 전에 본 장소(줄이면 합친 장소, 점이면 자리)의 지금 것: 사진이 가장 많던 자리가 없어졌으면 남은 다른 자리·칸으로 잇는다. 하나도 없으면 null.
+  function again(p) {
+    if (!p) return null;
+    const from = p.spots ? places : spots;
+    return from.find(x => x.key === p.key) || from.find(x => x.cells.includes(p.key)) || from.find(x => x.cells.some(c => p.cells.includes(c))) || null;
   }
 
   // ---- 지도(장소 화면을 열 때만, 장소가 하나라도 있을 때만 부른다) ----
@@ -105,6 +111,7 @@ export function createPhotoPlaces(cx) {
   const wide = () => !!WIDE?.matches;
   function paint() {
     if (!data || (mapping && !mapBad)) { host.innerHTML = failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72}); return; }
+    if (!at && sheetLayer) { const l = sheetLayer; sheetLayer = null; l.close(); } // 보던 장소의 사진이 모두 없어졌다: 판의 뒤로가기 칸도 거둔다
     if (!places.length && !phoneLine(data.ph) && !canOpen()) { host.innerHTML = emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 지도로 볼 수 있어요.'); return; }
     if (wrap.parentElement !== host || host.childElementCount !== 1) host.replaceChildren(wrap);
     wrap.classList.toggle('is-wide', wide()); wrap.classList.toggle('no-map', !map);
@@ -134,14 +141,22 @@ export function createPhotoPlaces(cx) {
     if (isAt(p)) b.setAttribute('aria-current', 'true');
     const item = make('div', 'photos-pl-item'); item.setAttribute('role', 'listitem'); item.append(b); return item;
   }
+  // 다시 그려도 보던 줄이 그 자리에 있게: 초점이 있는 줄, 없으면 굴려 둔 목록의 맨 위 줄. 합쳐졌으면 그 줄이 들어간 줄로 잇는다.
+  function looking() {
+    const box = list.getBoundingClientRect(), on = document.activeElement?.closest?.('[data-pl-place]'), focus = !!on && list.contains(on), seen = b => { const r = b.getBoundingClientRect(); return r.height > 0 && r.bottom > box.top + 1 && r.top < box.bottom; };
+    const b = focus ? on : list.scrollTop > 0 ? [...list.querySelectorAll('[data-pl-place]')].find(seen) : null;
+    return b ? {key: b.dataset.plPlace, top: seen(b) ? b.getBoundingClientRect().top : null, focus} : null;
+  }
   let io = null;
   function paintList() {
     io?.disconnect();
     if (!opened()) { list.replaceChildren(); return; }
-    const y = list.scrollTop, out = places.slice(0, shownRows).map(row);
+    const y = list.scrollTop, hold = looking(), to = hold ? places.findIndex(p => p.cells.includes(hold.key)) : -1; if (to >= shownRows) shownRows = Math.ceil((to + 1) / STEP) * STEP;
+    const out = places.slice(0, shownRows).map(row);
     // 이름은 구글 지도가 준 것이라 출처를 적는다(고치거나 옮겨 쓰지 않는 글자).
     const from = make('p', 'photos-pl-from'), g = make('span', '', 'Google Maps'); g.setAttribute('translate', 'no'); from.append(g);
     tail = make('span', 'photos-pl-tail'); list.replaceChildren(...out, ...(places.length ? [from] : []), tail); list.scrollTop = y;
+    if (to >= 0) { const b = out[to].firstElementChild; if (hold.top !== null) list.scrollTop += b.getBoundingClientRect().top - hold.top; if (hold.focus) b.focus({preventScroll: true}); }
     if (places.length > shownRows && typeof IntersectionObserver === 'function') {
       io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { shownRows += STEP; paintList(); } }, {root: list, rootMargin: '300px'}); io.observe(tail);
     }
@@ -162,7 +177,7 @@ export function createPhotoPlaces(cx) {
     if (!p) return;
     if (!map) { at = p; showAll(); at = null; return; } // 지도가 없으면 판 자리도 없으니 바로 그 장소 사진 격자
     at = p; if (!wide()) listOpen = false;
-    if (!sheetLayer) sheetLayer = window.KPTURouter?.layer?.open('photos-place', {reopen: () => { if (cx.shown()) openPlace(p); }, close: () => { sheetLayer = null; at = null; if (cx.shown()) { paintSheet(); mark(); } return true; }}) || null;
+    if (!sheetLayer) sheetLayer = window.KPTURouter?.layer?.open('photos-place', {reopen: () => { if (cx.shown()) openPlace(again(p)); }, close: () => { sheetLayer = null; at = null; if (cx.shown()) { paintSheet(); mark(); } return true; }}) || null;
     paintLine(); paintList(); paintSheet();
   }
   const mark = () => { for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current'); };
@@ -204,6 +219,8 @@ export function createPhotoPlaces(cx) {
     const p = spots.find(x => distanceM(x, at) <= PLACE_M), n = p && placeName(p, names); if (n?.known) return n.text;
     const c = names.get(cellOf(at.lat, at.lon)); return c?.custom || (c && c.auto !== null ? c.auto || NO_NAME : null);
   }
+  // 같은 동네의 두 점인가(이름이 같고 가깝다) — 위치 창 '최근'에 한 번만.
+  const alike = (a, b) => { const n = knownName(a); return !!n && n !== NO_NAME && distanceM(a, b) <= SAME_M && n === knownName(b); };
   // 모르면 서버에 그 칸 하나를 묻는다(하루 몫 안에서). 끝내 모르면 ''.
   async function nameOfSpot(at) {
     if (!data && !names.size) { try { names = (await readNames(rt)).names; } catch { /* 아래에서 묻는다 */ } }
@@ -212,13 +229,15 @@ export function createPhotoPlaces(cx) {
     try { for (const [c, auto] of (await askNames(rt, [cell])).names) names.set(c, {auto, custom: names.get(c)?.custom || null}); } catch { /* 이름 없이 */ }
     return knownName(at) ?? '';
   }
+  const rowEl = p => { const now = again(p); return now && list.querySelector(`[data-pl-place="${now.key}"]`); };
   function rename(p, trigger) {
     if (!p) return;
-    // 합친 장소면 그 안 자리 모두에 같은 이름을 붙인다(하나만 바꾸면 그 줄이 갈라진다).
-    const now = nameOf(p), was = p.spots.map(s => { const {cell} = placeName(s, names); return [cell, names.get(cell)?.custom || null]; }); let input;
+    // 합친 장소면 그 안 자리 모두에 같은 이름을 붙인다(하나만 바꾸면 그 줄이 갈라진다). 창을 연 사이 줄이 합쳐질 수 있어 자리는 처음 저장할 때 센다.
+    const now = nameOf(p); let input, was = null;
     const put = list => { for (const [cell, custom] of list) names.set(cell, {auto: names.get(cell)?.auto ?? null, custom: custom || null}); named(); };
     const send = async (list, old) => { put(list); const bad = new Set(await renamePlaces(rt, list)); if (bad.size) put(old.filter(([c]) => bad.has(c))); return !bad.size; };
     openFormModal({id: 'photosPlaceName', className: 'photos-name-modal', title: '이름 바꾸기', okLabel: '저장', trigger, foot: '비우고 저장하면 원래 이름으로 돌아가요',
+      onClose: () => { if (document.activeElement === document.body) rowEl(p)?.focus({preventScroll: true}); }, // 그사이 줄을 다시 그려 누른 줄이 없어졌을 때
       fill: body => {
         input = make('input'); input.type = 'text'; input.maxLength = 60; input.autocomplete = 'off'; input.dataset.plName = ''; input.setAttribute('aria-label', '장소 이름'); input.value = now.known ? now.text : '';
         body.append(input); requestAnimationFrame(() => input.select()); return '[data-pl-name]';
@@ -226,6 +245,7 @@ export function createPhotoPlaces(cx) {
       onSubmit: async () => {
         const name = cleanPlaceName(input.value);
         if (name === now.text || (!name && !now.custom)) return true;
+        was ||= (again(p) || p).spots.map(s => { const {cell} = placeName(s, names); return [cell, names.get(cell)?.custom || null]; });
         const next = was.map(([c]) => [c, name || null]);
         if (!await send(next, was)) return '저장하지 못했어요. 다시 눌러 주세요.';
         cx.notify(name ? '이름을 바꿨어요' : '원래 이름으로 돌렸어요', {label: '이름 바꾸기', undo: async () => { if (!await send(was, next)) throw new Error('photo_places'); return true; }});
@@ -259,7 +279,7 @@ export function createPhotoPlaces(cx) {
     if (b.dataset.plPlace) { const p = places.find(x => x.key === b.dataset.plPlace); if (!p) return; openPlace(p); map?.focus(p, wrap.querySelector('[data-pl-sheet]')?.offsetHeight || 0); }
   });
   // 줄 메뉴: 우클릭·Shift+F10·메뉴 키, 폰은 꾹 누르기 — 공용 길(row-menu.js PCM2). 지도 위 점·작은 그림에서는 브라우저 그림 메뉴를 막는다.
-  bindRowMenuInput(list, {item: '[data-pl-place]', open: (el, spot) => { const p = places.find(x => x.key === el.dataset.plPlace); if (p) openRowMenu(el, {key: p.key, label: spoken(p), at: spot, row: el, items: [{id: 'rename', label: '이름 바꾸기'}], run: () => rename(p, el)}); }});
+  bindRowMenuInput(list, {item: '[data-pl-place]', open: (el, spot) => { const p = places.find(x => x.key === el.dataset.plPlace); if (p) openRowMenu(el, {key: p.key, label: spoken(p), at: spot, row: el, items: [{id: 'rename', label: '이름 바꾸기'}], run: () => rename(again(p), rowEl(p) || el)}); }});
   mapBox.addEventListener('contextmenu', e => e.preventDefault());
   function toggleList(on) { if (listOpen === on || wide() || !map) return; listOpen = on; if (on && at) closeSheet(); paintLine(); paintList(); }
   // 끝 줄을 위로 끌면 목록이 열리고 아래로 끌면 닫힌다.
@@ -335,7 +355,7 @@ export function createPhotoPlaces(cx) {
     /** 원래 위치가 없는 원드라이브 사진 전부(내가 넣은 것도) — 카메라 묶음을 나누는 재료. */
     bare: () => (data ? data.od.filter(x => x.mine || typeof x.lat !== 'number') : []),
     spot: id => held.get(id) || null,
-    often: n => places.slice(0, n), find: (cells, one) => { const from = one ? spots : places; return from.find(p => p.key === cells[0]) || from.find(p => cells.includes(p.key)) || null; }, dateOf: p => spanText(p.from, p.to, today()),
+    often: n => places.slice(0, n), recent: rows => recentSpots(rows, undefined, alike), alike, find: (cells, one) => { const from = one ? spots : places; return from.find(p => p.key === cells[0]) || from.find(p => cells.includes(p.key)) || null; }, dateOf: p => spanText(p.from, p.to, today()),
     /** 위치 고르기 창이 지도를 잠깐 빌린다(into = 놓을 칸). 못 쓰면 null. end()면 지도 화면의 보던 자리 그대로. */
     async lendMap(into, hooks) {
       await needMap(true); if (!map || !into.isConnected) return null;

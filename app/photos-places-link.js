@@ -69,9 +69,9 @@ export function createPlacesLink(cx) {
     if (!scopes[0].items.length) return;
     const [pick, server] = await Promise.all([import('./photo-place-pick.js'), import('./photo-user-places.js'), need().then(() => now?.ready())]).catch(() => []);
     if (!pick || !now?.canPut) { cx.notify('지금은 위치를 넣을 수 없어요. 잠시 뒤 다시 해 주세요.', {error: true}); return; }
-    const recent = await (recents ||= server.readRecent(rt())), model = await import('./photo-noloc-model.mjs'), often = now.often(6);
+    const recent = await (recents ||= server.readRecent(rt())), often = now.often(6);
     pickWin = pick.openPlacePick({title, scopes, trigger, photo: cx.photo, known: now.knownName, ask: now.nameOfSpot, map: now.lendMap,
-      recent: model.recentSpots([...mineSpots, ...recent]), often: often.map(p => ({lat: p.lat, lon: p.lon, n: p.n, rep: p.items[0]})),
+      recent: now.recent([...mineSpots, ...recent]), alike: now.alike, often: often.map(p => ({lat: p.lat, lon: p.lon, n: p.n, rep: p.items[0]})),
       pick: (list, at, name) => { mineSpots.unshift(at); put(list, at, name); }});
   }
   let recents = null; const mineSpots = []; // 최근 = 이번에 고른 것 먼저, 그다음 서버에 남은 것(창을 처음 열 때 한 번 읽는다)

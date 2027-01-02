@@ -12,7 +12,7 @@ const many = n => Number(n).toLocaleString('ko-KR');
 export const PICK_ID = 'photosPlacePick';
 
 /**
- * o: {title, scopes:[{id, text, items}](하나면 고르기 줄 없음), recent:[{lat, lon}], often:[{lat, lon, n, rep, when}], known(at) → 이름|null, ask(at) → Promise<이름|''>,
+ * o: {title, scopes:[{id, text, items}](하나면 고르기 줄 없음), recent:[{lat, lon}], often:[{lat, lon, n, rep, when}], known(at) → 이름|null, alike(a, b) → 같은 동네인가, ask(at) → Promise<이름|''>,
  *  photo(item) → 작은 그림, map(into, hooks) → Promise<빌린 지도 | null>, trigger, pick(items, at, name)}
  */
 export function openPlacePick(o) {
@@ -32,6 +32,11 @@ export function openPlacePick(o) {
     const known = o.known(at); text = known ?? ''; waiting = known === null; paint(); if (go) map?.go(at);
     if (waiting) void o.ask(at).then(n => { if (closed || mine !== turn) return; text = n; waiting = false; paint(); });
   }
+  // 이름을 늦게 받은 '최근' 칩이 앞 칩과 같은 동네면 하나만 남긴다(먼저 = 더 최근). 고른 칩은 그대로.
+  function once() {
+    const own = spots.flatMap((s, i) => (s.kind === 'recent' && buttons[i].isConnected ? [[s, buttons[i]]] : []));
+    own.forEach(([s, b], i) => { const first = own.slice(0, i).find(([x, y]) => y.isConnected && o.alike(x, s)); if (!first || (at && near(s, at))) return; if (document.activeElement === b) first[1].focus(); b.remove(); });
+  }
   let scopeBox = null;
   function fill(body) {
     if (o.scopes.length > 1) {
@@ -48,7 +53,7 @@ export function openPlacePick(o) {
         const b = buttons[i] = make('button', 'photos-pk-spot'); b.type = 'button'; b.dataset.pkSpot = kind;
         if (s.rep) { const im = make('span', 'photos-pk-im'); im.append(o.photo(s.rep)); b.append(im); }
         const nm = make('span', 'photos-pk-name'), known = o.known(s); b.append(nm);
-        if (known === null) { nm.innerHTML = waitInlineHtml(); void o.ask(s).then(n => { nm.textContent = n || '이름 없는 장소'; }); } else nm.textContent = known;
+        if (known === null) { nm.innerHTML = waitInlineHtml(); void o.ask(s).then(n => { nm.textContent = n || '이름 없는 장소'; once(); }); } else nm.textContent = known;
         if (s.n) b.append(make('span', 'photos-pk-n', `${many(s.n)}장`));
         b.addEventListener('click', () => choose(s, {go: true})); row.append(b);
       });
