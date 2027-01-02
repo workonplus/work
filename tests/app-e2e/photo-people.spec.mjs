@@ -446,8 +446,8 @@ for (const [title, width, touch] of [['폰 412', 412, true], ['폴드 690', 690,
       await cells(page).nth(0).tap(); await expect(cover).toBeHidden(); await expect(page.locator('[data-photos-act-share]')).toBeVisible(); await cells(page).nth(0).tap(); await cover.tap();
       await expect(page.locator('[data-photos-sel]')).toBeHidden();
     } else { await cell.click({button: 'right'}); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/right-${width}.png`}); await page.locator('[data-pm-cover]').click(); }
-    await expect(page.getByText('대표 사진을 바꿨어요')).toBeVisible(); await expect.poll(() => s.people[0].cover_face_id).toBe(id);
-    await page.getByRole('button', {name: '되돌리기', exact: true}).click(); await expect.poll(() => s.people[0].cover_face_id).toBe(null); expect(state.errors).toEqual([]);
+    await expect(page.getByText('대표 사진을 바꿨어요')).toBeVisible();
+    await page.getByRole('button', {name: '되돌리기', exact: true}).click(); await expect.poll(() => s.covers).toEqual([id, null]); expect(state.errors).toEqual([]);
   });
   test('대표 사진 바꾸기 창에서도 꾹 누르기·우클릭 = [대표 사진으로]', async ({page}) => {
     const s = peopleServer({marks: true}), state = await start(page, width, s); await enter(page, 4); await push(page, page.locator('[data-photos-head-more]').first()); await push(page, page.locator('[data-photos-pp-menu="cover"]'));

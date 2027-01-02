@@ -8,7 +8,7 @@ const COLORS = {[A]: '#c96f5f', [B]: '#3f5877', [G]: '#6f8f63'};
 // marks = 서버가 없는 사진을 표시하는 새 DB(20270215000000). 기본은 옛 DB — 화면이 둘 다에서 돌아야 한다.
 export function peopleServer({asksA = 5, asksB = 2, photosA = 4, marks = false} = {}) {
   const day = n => { const back = Math.floor(n / 28), m = 9 - back; return `${2026 + Math.floor(m / 12)}-${String(((m % 12) + 12) % 12 + 1).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`; }; // 얼굴이 많으면 지난해로
-  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set(), marks, syncs: []};
+  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set(), marks, syncs: [], covers: []};
   const add = (state, who, extra = {}) => { const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'phone', item_key: `ms:${100 + n}`, box: n % 2 ? [350, 200, 550, 470] : [600, 300, 720, 460], taken_day: day(n * 5), quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra}); };
   for (let i = 0; i < photosA; i++) add('auto', A, {person_id: A});
   for (let i = 0; i < 2; i++) add('me', B, {person_id: B});
@@ -105,7 +105,7 @@ export async function routePeople(page, s, {features = ['photo_people'], scan = 
     const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(); s.urls.push(decodeURIComponent(req.url())); s.calls.push(`${m} ${key}`); if (s.fail === 'write') return r.fulfill({status: 500, json: {message: 'x'}});
     if (m === 'GET') return r.fulfill({json: s[key].filter(x => match(x, q)).map(x => ({cover_face_id: x.cover_face_id || null}))});
     if (m === 'POST') for (const x of [req.postDataJSON()].flat()) { if (!s[key].some(y => y.id === x.id)) s[key].push(key === 'people' ? {id: x.id, name: x.name} : {id: x.id, hidden_at: null}); }
-    else if (m === 'PATCH') s[key].filter(x => match(x, q)).forEach(x => Object.assign(x, req.postDataJSON()));
+    else if (m === 'PATCH') { const b = req.postDataJSON(); if ('cover_face_id' in b) s.covers.push(b.cover_face_id); s[key].filter(x => match(x, q)).forEach(x => Object.assign(x, b)); }
     else for (const x of s[key].filter(y => match(y, q))) { s[key] = s[key].filter(y => y !== x); if (key === 'people') { s.faces = s.faces.filter(f => f.person_id !== x.id); s.faces.filter(f => f.cand_person_id === x.id).forEach(f => { f.cand_person_id = null; }); } else s.faces.filter(f => f.cluster_id === x.id).forEach(f => { f.cluster_id = null; }); }
     return r.fulfill({status: 204, body: ''});
   });
