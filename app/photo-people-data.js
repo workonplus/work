@@ -6,6 +6,9 @@ const FACE_COLS = 'id,source,item_key,box,taken_day', CHUNK = 80;
 export const ASK_MAX = 1000, PAGE = 300;
 const workspace = rt => { const id = rt?.context?.read?.()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const faces = (rt, query) => `/rest/v1/app_photo_faces?workspace_id=eq.${encodeURIComponent(workspace(rt))}&${query}`;
+// 없는 사진의 얼굴을 빼는 거름. 서버가 표시를 아는지는 목록 답(marks)이 알려 준다 — DB가 아직 옛 모양이면 붙이지 않는다.
+let marks = false, snooze = false;
+const HERE = () => (marks ? '&gone_at=is.null' : '');
 const rows = v => { if (!Array.isArray(v)) throw new Error('people'); return v; };
 const parts = ids => Array.from({length: Math.ceil(ids.length / CHUNK)}, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
 
@@ -13,14 +16,14 @@ const parts = ids => Array.from({length: Math.ceil(ids.length / CHUNK)}, (_, i) 
 export async function readPeople(rt) {
   const v = await rt.api('/rest/v1/rpc/app_photo_people_list', {singleFlight: false});
   if (!Array.isArray(v?.people)) throw new Error('people');
-  return parsePeople(v);
+  marks = v.marks === true; snooze = v.snooze === true; return parsePeople(v);
 }
 /** 누구인지 물어볼 얼굴. '그 사람 아님' 짝을 함께 받아 다시 묻지 않게 한다. */
-export const readAsks = async rt => rows(await rt.api(faces(rt, `state=eq.pending&cand_person_id=not.is.null&select=${FACE_COLS},cand_person_id,nots:app_photo_face_nots(person_id)&order=taken_day.desc.nullslast,id&limit=${ASK_MAX}`)));
+export const readAsks = async rt => rows(await rt.api(faces(rt, `state=eq.pending&cand_person_id=not.is.null${HERE()}&select=${FACE_COLS},cand_person_id,nots:app_photo_face_nots(person_id)&order=taken_day.desc.nullslast,id&limit=${ASK_MAX}`)));
 /** 한 사람(또는 이름 없는 묶음)의 얼굴 한 쪽: {faces, more, read}(read = 서버에서 읽은 줄 수 — 못 쓰는 줄도 센다. 다음 쪽 자리는 이것으로). 최근 사진 먼저. */
 export async function readFaces(rt, {person = '', group = ''}, offset = 0) {
   const who = person ? `state=in.(auto,me)&person_id=eq.${encodeURIComponent(person)}` : `state=eq.cluster&cluster_id=eq.${encodeURIComponent(group)}`;
-  const got = rows(await rt.api(faces(rt, `${who}&select=${FACE_COLS},state&order=taken_day.desc.nullslast,item_key.desc,id&limit=${PAGE}&offset=${offset}`)));
+  const got = rows(await rt.api(faces(rt, `${who}${HERE()}&select=${FACE_COLS},state&order=taken_day.desc.nullslast,item_key.desc,id&limit=${PAGE}&offset=${offset}`)));
   return {faces: got.map(r => { const f = toFace(r.id, r.source, r.item_key, r.box); return f && {...f, day: r.taken_day || '', state: r.state}; }).filter(Boolean), more: got.length === PAGE, read: got.length};
 }
 const patch = async (rt, ids, where, body) => { for (const part of parts(ids)) await rt.api(faces(rt, `${where}&id=in.(${part.join(',')})`), {method: 'PATCH', prefer: 'return=minimal', body}); };
@@ -98,8 +101,12 @@ export async function undoName(rt, {group, person, made, moved, nots}) {
   if (made) await dropEmpty(rt, person);
 }
 export const renamePerson = (rt, person, name) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: {name}});
-/** [안 모으기]: 묶음에 때만 적는다. 숫자값을 비우는 정리는 10분 뒤 폰 앱이 한다(photo-people-db-fix.md). */
-export const hideGroup = (rt, group, on) => rt.api(clusters(rt, `id=eq.${encodeURIComponent(group)}`), {method: 'PATCH', prefer: 'return=minimal', body: {hidden_at: on ? new Date().toISOString() : null}});
+/**
+ * [안 모으기]: 서버가 30일(다시 누르면 90일) 동안 목록에서 빼고, 그사이 사진이 3장 늘면 다시 준다(docs/design/photo-people-snooze.md). 지우지 않는다.
+ * 그 함수가 없는 옛 DB에서는 예전처럼 때만 적는다(숫자값을 비우는 정리는 폰 앱이 한다).
+ */
+export const hideGroup = (rt, group, on) => (snooze ? rt.api('/rest/v1/rpc/app_photo_people_snooze', {method: 'POST', body: {p_group: group, p_on: on}, singleFlight: false})
+  : rt.api(clusters(rt, `id=eq.${encodeURIComponent(group)}`), {method: 'PATCH', prefer: 'return=minimal', body: {hidden_at: on ? new Date().toISOString() : null}}));
 
 // ---- ③-3 옮기기·이 사람 아님·합치기·대표 얼굴·삭제 ----
 const ofPerson = person => `state=in.(auto,me)&person_id=eq.${encodeURIComponent(person)}`;
@@ -133,7 +140,7 @@ export async function notFaces(rt, person, list) { await addNots(rt, person, ids
 export async function undoNot(rt, {person, list}) { await putBack(rt, list, 'state=eq.pending&cand_person_id=is.null', person); await dropNots(rt, person, ids(list)); }
 const setCover = (rt, person, face) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: {cover_face_id: face}});
 const coverOf = async (rt, person) => rows(await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}&select=cover_face_id`)))[0]?.cover_face_id || null;
-/** 대표 얼굴 고르기. 앞서 고른 것(없으면 null)을 돌려준다. */
+/** 대표 사진 고르기. 앞서 고른 것(없으면 null)을 돌려준다. */
 export async function chooseCover(rt, person, face) { const old = await coverOf(rt, person); await setCover(rt, person, face); return {person, old}; }
 export const undoCover = (rt, {person, old}) => setCover(rt, person, old);
 /** 합치기: drop의 얼굴을 모두 keep으로. 서버 함수 하나라 일부만 합쳐지지 않는다. 되돌릴 값은 화면 메모리에만 둔다. */

@@ -10,6 +10,8 @@ await partStyles('photo-place-pick');
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const many = n => Number(n).toLocaleString('ko-KR');
 export const PICK_ID = 'photosPlacePick';
+// 창의 뒤로가기 칸이 먼저 빠진 뒤에 넣는다: 넣기는 고르기 겹도 닫으므로, 두 겹이 한꺼번에 닫히면 뒤로가기가 한 칸 더 가 격자까지 닫혔다.
+export function closeThen(modal, close, go) { const h = window.KPTUMobileModalHistory; if (h?.closeThen) h.closeThen(modal, go); else { close(); go(); } return true; }
 
 /**
  * o: {title, scopes:[{id, text, items}](하나면 고르기 줄 없음), recent:[{lat, lon}], often:[{lat, lon, n, rep, when}], known(at) → 이름|null, ask(at) → Promise<이름|''>,
@@ -36,7 +38,7 @@ export function openPlacePick(o) {
   function fill(body) {
     if (o.scopes.length > 1) {
       scopeBox = make('div', 'photos-pk-scope'); const seg = make('span', 'ds-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', '넣을 사진');
-      for (const s of o.scopes) { const b = make('button', 'ds-seg-btn', `${s.text} ${many(s.items.length)}`); b.type = 'button'; b.dataset.pkScope = s.id; b.addEventListener('click', () => { scope = s; paint(); }); seg.append(b); }
+      for (const s of o.scopes) { const b = make('button', 'ds-seg-btn'); b.append(make('span', '', s.text), ' ', make('span', '', many(s.items.length))); b.type = 'button'; b.dataset.pkScope = s.id; b.addEventListener('click', () => { scope = s; paint(); }); seg.append(b); }
       scopeBox.append(seg); body.append(scopeBox);
     }
     const main = make('div', 'photos-pk-main'), list = make('div', 'photos-pk-list');
@@ -59,12 +61,9 @@ export function openPlacePick(o) {
   }
   const {modal, close} = openFormModal({id: PICK_ID, className: 'photos-pk', title: o.title, okLabel: '넣기', cancel: false, trigger: o.trigger, fill,
     onClose: () => { closed = true; map?.end(); map = null; },
-    // 창의 뒤로가기 칸이 먼저 빠진 뒤에 넣는다: 넣기는 고르기 겹도 닫으므로, 두 겹이 한꺼번에 닫히면 뒤로가기가 한 칸 더 가 격자까지 닫혔다.
     onSubmit: async () => {
       if (!at) return '위치를 선택해 주세요';
-      const go = () => o.pick(scope.items, at, text), h = window.KPTUMobileModalHistory;
-      if (h?.closeThen) h.closeThen(modal, go); else { close(); go(); }
-      return true;
+      return closeThen(modal, close, () => o.pick(scope.items, at, text));
     }});
   modal.querySelector('.sfm-foot').prepend(say); paint();
   void o.map(mapBox, {tap: p => choose(p), place: p => choose(p)}).then(got => {

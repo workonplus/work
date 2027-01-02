@@ -40,9 +40,10 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   record: '업무 기록에 넣기…',
   // PHOTO-더하기 ⑤(요청 4180번 ①-5): 사진 속 글자를 폰 안에서 읽는 판(photo-text.js). 이 기능을 아는 폰 앱에서만 보인다.
   text: '글자 꺼내기',
-  // PHOTO-사람 ③-3: [사람] 한 사람 화면에서 고르면 별표·옮기기 자리에 서는 두 칸(photos.js paintSelect).
+  // PHOTO-사람 ③-3: [사람] 한 사람 화면에서 고르면 별표·옮기기 자리에 서는 두 칸, 한 장만 골랐을 때 공유 자리에 서는 [대표 사진으로](photos-people-link.js bar).
   personMove: '다른 사람으로',
   personNot: '이 사람 아님',
+  personCover: '대표 사진으로',
 });
 
 // 아이콘 줄처럼 칸이 좁은 곳에서 보이는 앞부분. PHOTO-아래줄정돈(S49-34)부터 아래 줄에 [일기]·[업데이트] 단추가 없어 비어 있다(메뉴 안에서는 온이름).

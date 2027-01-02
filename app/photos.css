@@ -444,12 +444,13 @@
 .photos-name-modal .photos-name-add .photos-face{ width:36px; }
 .photos-name-modal .photos-name-add small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
 .modal.photos-name-modal .sfm-foot .photos-name-hide.secondary{ margin-right:auto; }
-/* PHOTO-사람 ③-3: 사람 고르기(목록이 길면 그 안에서 밀기)·대표 얼굴 고르기. */
+/* PHOTO-사람 ③-3: 사람 고르기(목록이 길면 그 안에서 밀기)·대표 사진 고르기. 꾹 누르기가 메뉴라 얼굴이 글자처럼 선택되지 않게 한다. */
 .photos-name-modal .photos-name-same.is-all{ max-height:44vh; overflow-y:auto; overscroll-behavior:contain; }
 .photos-name-modal .photos-name-covers{ display:grid; grid-template-columns:repeat(auto-fill,minmax(72px,1fr)); gap:6px; max-height:50vh; overflow-y:auto; overscroll-behavior:contain; }
-.photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; }
-#appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]){ flex:1 0 auto; }
-#appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot]) .kptu-act-tx{ white-space:nowrap; }
+.photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+#appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personcover]:not([hidden]){ flex:1 0 auto; }
+#appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot],[data-photos-act-personcover]) .kptu-act-tx{ white-space:nowrap; }
+#appView #photosView .photos-act:has([data-photos-act-personcover]:not([hidden]))>:is([data-photos-act-delete],[data-photos-act-more]){ min-width:var(--kptu-touch-target,44px); }
 
 /* PHOTO-더하기 ⑤ [글자 꺼내기] 판(photo-text.js): 글 칸 높이는 미리 잡는다(읽은 글이 와도 판이 출렁이지 않게). 글은 꾹 눌러 일부만 고를 수 있다. */
 .ptx-text{ min-height:30dvh; padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); font-size:var(--ds-text-row); line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }

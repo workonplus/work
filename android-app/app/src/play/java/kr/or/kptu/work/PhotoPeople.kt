@@ -9,6 +9,8 @@ import android.content.Context
 object PhotoPeople {
     const val available: Boolean = false
 
+    fun progress(context: Context): PhotoWordsRules.Progress = PhotoWordsRules.Progress()
+
     fun sync(context: Context) = Unit
 
     fun stateMessage(context: Context): String = PhotoPeopleDriveRules.NONE_MESSAGE
