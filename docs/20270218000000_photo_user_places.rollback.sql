@@ -1,12 +1,12 @@
 begin;
--- 20270215000000_photo_user_places의 짝 되돌리기(SQL Editor·폰 경로 C 전용). 지도 읽기를 앞 원문(20270125000000)으로 돌리고 새 표·함수 넷과 기록 1행을 지운다.
+-- 20270218000000_photo_user_places의 짝 되돌리기(SQL Editor·폰 경로 C 전용). 지도 읽기를 앞 원문(20270125000000)으로 돌리고 새 표·함수 넷과 기록 1행을 지운다.
 -- 넣은 위치가 한 줄이라도 있으면 멈춘다(사용자 자료이고, 원본에 이미 적은 사진을 되돌릴 단서다). 위치 넣기 화면(2단계)이 나가 있으면 화면을 먼저 되돌린다.
 -- 줄은 남기고 지도만 급히 앞 모양으로 돌릴 때는 아래 create or replace function … $$; 한 덩어리와 그다음 revoke 한 줄만 begin;·commit; 사이에 넣어 실행한다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 do $$
 begin
-  if not ((select count(*) from supabase_migrations.schema_migrations where version='20270215000000' and name='photo_user_places')=1)
+  if not ((select count(*) from supabase_migrations.schema_migrations where version='20270218000000' and name='photo_user_places')=1)
      or not ((select count(*) from pg_proc p where p.oid=to_regprocedure('public.app_photo_place_points(boolean,text,integer)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and md5(p.prosrc)='3be498d4e55e4913371a1c479e9b565e' and has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))=1) then
     raise exception 'PHOTO_USER_PLACES_ROLLBACK_BLOCKED: migration record or function differs';
   end if;
@@ -67,5 +67,5 @@ drop function public.app_photo_user_places_todo(uuid,integer);
 drop function public.app_photo_user_places_put(jsonb);
 drop function private.app_photo_place_ours(double precision,double precision,double precision,double precision,double precision,double precision,double precision,double precision);
 drop table public.app_photo_user_places;
-delete from supabase_migrations.schema_migrations where version = '20270215000000' and name = 'photo_user_places';
+delete from supabase_migrations.schema_migrations where version = '20270218000000' and name = 'photo_user_places';
 commit;

@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, OneDrive or production credentials. All data synthetic (가짜 좌표·가짜 번호).
-// 위치 없는 사진에 내가 위치 넣기 1단계(20270215000000_photo_user_places, 이슈 5619, 설계 docs/design/photo-location.md 4·5·6절):
+// 위치 없는 사진에 내가 위치 넣기 1단계(20270218000000_photo_user_places, 이슈 5619, 설계 docs/design/photo-location.md 4·5·6절):
 // - 주인이고 full_app이 켜진 작업공간만. 표에 직접 쓰는 길은 없고 읽기는 주인 줄만.
 // - 넣기: 남의 번호·원본 위치가 있는 사진·1,001줄·(0,0)은 묶음 전부 거절. 넣기 → 답을 되넣기 = 처음 상태.
 // - 할 일: 두 기기가 같은 줄을 못 받고, 옛 rev·다른 기기의 결과는 버린다.
@@ -18,7 +18,7 @@ import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
 import {rowsItems,joinSources,groupPlaces} from '../../app/photo-places-model.mjs';
-const version='20270215000000',stem=version+'_photo_user_places',MEMBER='20000000-0000-4000-8000-000000000003';
+const version='20270218000000',stem=version+'_photo_user_places',MEMBER='20000000-0000-4000-8000-000000000003';
 const PC1='30000000-0000-4000-8000-000000000001',PC2='30000000-0000-4000-8000-000000000002',NO_REV='30000000-0000-4000-8000-000000000009';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;

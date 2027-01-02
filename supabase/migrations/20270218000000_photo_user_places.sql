@@ -12,13 +12,13 @@ begin;
 -- 권한(보안 규칙 3절): 새 표는 RLS 켬·정책 하나(authenticated, 읽기 = 주인). 쓰기 권한은 아무 API 역할에도 없다. 쓰는 함수는 SECURITY DEFINER·search_path ''·authenticated만.
 --   작업공간은 인자로 받지 않고 있는 문지기 private.app_photo_place_workspace()(auth.uid()의 주인 줄 + full_app)로만 정한다.
 -- 안 하는 것: 사진 색인 줄 고치기, 있는 표의 권한·정책·칸·행 바꾸기, 공유 경로, rtw_* 객체.
--- 짝: docs/20270215000000_photo_user_places.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20270218000000_photo_user_places.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270215000000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270218000000')
      or not ((select count(*) from supabase_migrations.schema_migrations where version='20270125000000' and name='photo_place_names')=1)
      or not (to_regclass('public.app_photo_user_places') is null and not exists(select 1 from pg_proc where pronamespace in ('public'::regnamespace,'private'::regnamespace) and (proname like 'app\_photo\_user\_places%' or proname='app_photo_place_ours')))
      or not (exists(select 1 from pg_proc p where p.oid=to_regprocedure('private.app_photo_place_workspace()') and p.prosecdef and p.prosrc ~ 'full_app' and not has_function_privilege('authenticated',p.oid,'execute')) and exists(select 1 from pg_proc where oid=to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset))
@@ -321,5 +321,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20270215000000', 'photo_user_places', array['User-entered photo places (issue 5619): new owner-only table public.app_photo_user_places, functions app_photo_user_places_put/todo/report and private.app_photo_place_ours; app_photo_place_points replaced with the same signature and grants, merging user-entered places and adding one trailing column; SECURITY DEFINER, empty search_path, authenticated only, full_app feature required; no existing table, grant, policy or row changed']);
+values ('20270218000000', 'photo_user_places', array['User-entered photo places (issue 5619): new owner-only table public.app_photo_user_places, functions app_photo_user_places_put/todo/report and private.app_photo_place_ours; app_photo_place_points replaced with the same signature and grants, merging user-entered places and adding one trailing column; SECURITY DEFINER, empty search_path, authenticated only, full_app feature required; no existing table, grant, policy or row changed']);
 commit;
