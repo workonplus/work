@@ -1,4 +1,4 @@
-// 사진 [달력] '날짜 | 장소'의 장소 보기 화면(이슈 5455번, 설계 docs/design/photo-more-features.md 4절, 눌러 보는 사이트 docs/design/prototypes/photo-more).
+// 사진 [지도] 화면(장소별 보기, 이슈 5455번, 설계 docs/design/photo-more-features.md 4절, 눌러 보는 사이트 docs/design/prototypes/photo-more).
 // - 폰: 세계 지도 + 아래 끝 한 줄('장소 12곳 · 위치 없는 사진 n장', 누르거나 위로 끌면 장소 목록). 넓은 화면(폴드 펼침·PC): 왼쪽 지도 | 오른쪽 목록(칸마다 자기 스크롤).
 // - 원드라이브 사진과 폰 사진이 한 지도·한 목록. 묶음 계산은 photo-places-model.mjs 한 곳이라 지도 점과 목록 장수가 같다. 폰 위치를 못 받으면 원드라이브만.
 // - 자료(위치·아는 이름·지도 열쇠)를 다 받은 뒤 한 번에 그린다. 모르는 이름은 '…' 자리를 잡아 두고 받은 이름으로 한 번만 바꾼다(줄 차례·높이는 그대로).
@@ -25,7 +25,7 @@ const button = (className, attrs = {}, text = null) => { const b = make('button'
 
 /**
  * cx: {rt, phone, host(그릴 칸), use() → {onedrive, gdrive, phone}(지금 켠 출처), hide() → 끈 폰 폴더 인자, photo(item) → 작은 그림 요소, isStarred(item), gone(item) → 지운 사진인가,
- *  shown() → 지금 이 보기인가, open(items, index)(크게 보기), showAll({title, items, back})(그 장소 사진 격자), notify(text, opts), head() → 위쪽 '날짜 | 장소' 줄 요소, dark()}
+ *  shown() → 지금 이 보기인가, open(items, index)(크게 보기), showAll({title, items, back})(그 장소 사진 격자), notify(text, opts), dark()}
  */
 export function createPhotoPlaces(cx) {
   const {rt, phone, host} = cx;
@@ -86,9 +86,9 @@ export function createPhotoPlaces(cx) {
   // ---- 그리기 ----
   const wide = () => !!WIDE?.matches;
   function paint() {
-    if (!data || (mapping && !mapBad)) { host.replaceChildren(cx.head()); host.insertAdjacentHTML('beforeend', failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72})); return; }
-    if (!places.length && !phoneLine(data.ph)) { host.replaceChildren(cx.head()); host.insertAdjacentHTML('beforeend', emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 장소로 볼 수 있어요.')); return; }
-    if (wrap.parentElement !== host || host.childElementCount !== 2) host.replaceChildren(cx.head(), wrap); else host.firstElementChild.replaceWith(cx.head());
+    if (!data || (mapping && !mapBad)) { host.innerHTML = failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72}); return; }
+    if (!places.length && !phoneLine(data.ph)) { host.innerHTML = emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 지도로 볼 수 있어요.'); return; }
+    if (wrap.parentElement !== host || host.childElementCount !== 1) host.replaceChildren(wrap);
     wrap.classList.toggle('is-wide', wide()); wrap.classList.toggle('no-map', !map);
     paintMap(); paintLine(); paintList(); paintSheet(); size();
     void askMissing();
@@ -143,7 +143,7 @@ export function createPhotoPlaces(cx) {
     if (!p) return;
     if (!map) { at = p; showAll(); at = null; return; } // 지도가 없으면 판 자리도 없으니 바로 그 장소 사진 격자
     at = p; if (!wide()) listOpen = false;
-    if (!sheetLayer) sheetLayer = window.KPTURouter?.layer?.open('photos-place', {reopen: () => openPlace(p), close: () => { sheetLayer = null; at = null; if (cx.shown()) { paintSheet(); mark(); } return true; }}) || null;
+    if (!sheetLayer) sheetLayer = window.KPTURouter?.layer?.open('photos-place', {reopen: () => { if (cx.shown()) openPlace(p); }, close: () => { sheetLayer = null; at = null; if (cx.shown()) { paintSheet(); mark(); } return true; }}) || null;
     paintLine(); paintList(); paintSheet();
   }
   const mark = () => { for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current'); };
@@ -243,6 +243,8 @@ export function createPhotoPlaces(cx) {
   return {
     render() { if (!data || sig !== keyOf()) { if (!loading || sig !== keyOf()) void load(); } else group(); paint(); },
     refresh() { sig = ''; },
+    items: () => data?.joined.items || [],
+    setItems(list) { if (data) data.joined = {...data.joined, items: list}; },
     drop({fromBack = false} = {}) { const l = sheetLayer; sheetLayer = null; at = null; if (!fromBack) l?.close(); },
     get place() { return at; },
     reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; map?.stop(); map = null; mapBad = ''; },

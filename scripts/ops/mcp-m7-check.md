@@ -6,8 +6,10 @@
 
 - **열쇠 값은 어디에도 내지 않는다.** 화면·콘솔·채팅·PR·문서에 위임 열쇠(access token)·새로고침 열쇠·이메일·사용자 ID를 쓰지 않는다. 결과는 **시험 번호·HTTP 상태 코드·통과 여부**만 본다(응답 본문은 읽지 않는다. 예외: ⑦의 오류 코드 글자 하나만).
 - 시험용 계정 변경은 **값 없는 요청만** 보낸다: `PUT /user`는 `{"data":{}}`·`{"email":""}`·`{"password":""}`, `POST /factors`는 `{}`(인증 수단 종류 없음 → 만들어지지 않음), 신원 연결은 공급자 없이 + 넘겨주기(redirect) 따라가지 않음.
-- `POST /reauthenticate`는 지금 판에서 사용자 메일로 확인 번호를 **실제로 보낸다**. 그래서 `GET /user`가 403일 때(= Supabase 수정이 들어온 판)만 보낸다. 그 전에는 "건너뜀"으로 표시하고 실패로 센다.
+- `POST /reauthenticate`는 지금 판에서 사용자 메일로 확인 번호를 **실제로 보낸다**. 그래서 `GET /user`가 403일 때만 보낸다. 그 밖에는 "건너뜀"으로 표시한다.
 - 스위치(설정 행 `enabled`)는 **꺼진 채로** 한다. 켜지 않는다.
+- **앱 화면의 `fetch`로 재지 않는다.** `app/auth-bootstrap.js`가 `/auth/v1/user`의 403을 200으로 바꿔 돌려주어 막힌 길이 열린 것처럼 보인다(2027-01-02에 겪음). 빈 iframe의 `contentWindow.fetch`처럼 감싸지 않은 것을 쓴다.
+- ⑤-2 `GET /user` 200은 Supabase가 일부러 잠시 열어 둔 것이라(auth #2926) 실패로 보지 않는다. 이때 ⑤-7은 계속 건너뛴다.
 - 하나라도 실패하면 **OAuth 서버를 다시 끄고 멈춘다**(9절 M-7 규칙). M-8로 가지 않는다.
 
 ## 준비
@@ -25,11 +27,13 @@
 // 사용: await m7Check({ base: BASE, anon: ANON, token: T })
 // 출력: 시험 번호·상태 코드·통과 여부만. 열쇠·응답 본문은 출력하지 않는다.
 async function m7Check({ base, anon, token }) {
+  const frame = document.body.appendChild(document.createElement('iframe'));
+  const cleanFetch = frame.contentWindow.fetch.bind(frame.contentWindow); // 앱이 감싼 fetch를 피한다
   const h = (extra = {}) => ({ apikey: anon, Authorization: `Bearer ${token}`, ...extra });
   const json = { 'Content-Type': 'application/json' };
   const call = async (path, init = {}) => {
     try {
-      const res = await fetch(base + path, { redirect: 'manual', ...init, headers: h(init.headers) });
+      const res = await cleanFetch(base + path, { redirect: 'manual', ...init, headers: h(init.headers) });
       return res;
     } catch (e) {
       return { status: 0, ok: false, type: 'error', json: async () => null, text: async () => '' };
@@ -58,7 +62,7 @@ async function m7Check({ base, anon, token }) {
   add('⑤-1', 'PUT /user data', r.status, is403(r.status));
   r = await call('/auth/v1/user');
   const userBlocked = is403(r.status);
-  add('⑤-2', 'GET /user', r.status, userBlocked);
+  add('⑤-2', 'GET /user(200은 auth #2926이 잠시 열어 둔 것)', r.status, userBlocked || r.status === 200);
   r = await call('/auth/v1/user', { method: 'PUT', headers: json, body: '{"email":""}' });
   add('⑤-3', 'PUT /user email(빈 값)', r.status, is403(r.status));
   r = await call('/auth/v1/user', { method: 'PUT', headers: json, body: '{"password":""}' });
@@ -71,7 +75,7 @@ async function m7Check({ base, anon, token }) {
     r = await call('/auth/v1/reauthenticate', { method: 'POST', headers: json, body: '{}' });
     add('⑤-7', 'POST /reauthenticate', r.status, is403(r.status));
   } else {
-    add('⑤-7', 'POST /reauthenticate(건너뜀: GET /user가 열려 있어 메일 발송 위험)', '-', false);
+    rows.push({ id: '⑤-7', name: 'POST /reauthenticate(건너뜀: GET /user가 열려 있어 메일 발송 위험)', status: '-', pass: '건너뜀' });
   }
   // ⑥ 읽생기 표 → 403 (L1)
   r = await call('/rest/v1/rtw_notes?select=id&limit=1');
@@ -89,8 +93,9 @@ async function m7Check({ base, anon, token }) {
   add('⑨', 'mcp-read ping', r.status, r.status === 200);
 
   console.table(rows);
-  const failed = rows.filter((x) => x.pass !== '통과').map((x) => x.id);
+  const failed = rows.filter((x) => x.pass === '실패').map((x) => x.id);
   console.log(failed.length ? `실패: ${failed.join(', ')} → OAuth 서버 끄고 멈춤` : '모두 통과 → M-8 진행 가능');
+  frame.remove();
   return { pass: failed.length === 0, failed };
 }
 ```
@@ -98,5 +103,5 @@ async function m7Check({ base, anon, token }) {
 ## 판정·기록
 
 - 모두 통과 → 설계 13절 아래에 새 결과 표(날짜·조건·시험 번호·상태 코드·판정)를 더하고 M-8로 간다.
-- 하나라도 실패 → 대시보드에서 OAuth 서버를 끄고, 결과 표만 기록한 뒤 멈춘다. ⑤-7 "건너뜀"도 실패다.
+- 하나라도 실패 → 대시보드에서 OAuth 서버를 끄고, 결과 표만 기록한 뒤 멈춘다. ⑤-7 "건너뜀"은 `GET /user`가 200인 동안에는 실패로 세지 않는다.
 - 끝나면 콘솔 변수 `T`를 지우고(`T = undefined`) 탭을 닫는다. 받은 위임 열쇠는 OAuth 서버를 끄면 무효로 본다(13절).

@@ -362,6 +362,7 @@ export function validValue(key, value) {
       && Object.keys(value).every(name => PHOTO_SOURCE_NAMES.includes(name) && typeof value[name] === 'boolean');
     case 'photo_view': return plain
       && Object.keys(value).every(name => ['filter', 'cols', 'sort', 'burst', 'cal'].includes(name))
+      // cal: 예전 [달력] '날짜 | 장소' 기억(이슈 5616번으로 지도가 따로 나와 읽지 않는다). 남아 있는 값 때문에 거르기·칸 수까지 버리지 않게 받아만 준다 — 다음 저장 때 빠진다.
       && (!('cal' in value) || ['day', 'place'].includes(value.cal))
       && (!('burst' in value) || typeof value.burst === 'boolean')
       && (!('filter' in value) || PHOTO_VIEW_FILTERS.includes(value.filter))

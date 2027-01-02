@@ -17,7 +17,7 @@ for (const [name, width] of [['폰 412', 412], ['접은 폴드 344', 344], ['펼
   test.use({userAgent: ANDROID, viewport: {width, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
   test('목록 → 한 사람 사진 → 뒤로가기, 얼굴이 칸 가운데에 오고 옆으로 넘치지 않는다', async ({page}) => {
     const s = peopleServer(), state = await start(page, width, s);
-    await expect(options(page)).toHaveText(['사진', '달력', '폴더', '앨범', '사람', '휴지통']);
+    await expect(options(page)).toHaveText(['사진', '달력', '지도', '폴더', '앨범', '사람', '휴지통']);
     await people(page);
     const todo = root(page).locator('[data-pp-asks]');
     await expect(todo).toContainText('맞는지 확인할 사진'); await expect(todo).toContainText('7');
@@ -90,7 +90,7 @@ test.describe('폰 412', () => {
   });
   test('서버 허용이 없으면 보기 상자에 [사람]이 없고 서버에 묻지 않는다', async ({page}) => {
     const s = peopleServer(); await start(page, 412, s, {features: []}); await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
-    await expect(options(page)).toHaveText(['사진', '달력', '폴더', '앨범', '휴지통']); expect(s.calls).toEqual([]);
+    await expect(options(page)).toHaveText(['사진', '달력', '지도', '폴더', '앨범', '휴지통']); expect(s.calls).toEqual([]);
   });
 });
 
