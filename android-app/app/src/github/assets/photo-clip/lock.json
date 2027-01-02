@@ -1,6 +1,7 @@
 {
- "note": "PHOTO-찾는말 ② PV2(설계 docs/design/photo-clip-words.md): 앱에 넣는 사진 뜻 모델 파일의 지문 한 곳. 빌드(android-app/scripts/fetch-photo-clip.py)가 이 값과 다르면 멈춘다. 모델·사전·고르기 값을 바꾸면 scan_version을 1 올린다(폰이 처음부터 다시 훑어 더한다).",
- "scan_version": 1,
+ "note": "PHOTO-찾는말 ② PV2(설계 docs/design/photo-clip-words.md): 앱에 넣는 사진 뜻 모델 파일의 지문 한 곳. 빌드(android-app/scripts/fetch-photo-clip.py)가 이 값과 다르면 멈춘다. 모델·사전·고르기 값을 바꾸면 scan_version을 1 올린다(폰이 처음부터 다시 훑어 더한다). look_version은 모델이 바뀔 때만 올린다(올리면 닮은 사진 숫자 묶음을 모두 다시 만들어 올린다). 문턱은 서버 규칙 app_photo_word_shown과 같아야 한다.",
+ "scan_version": 2,
+ "look_version": 1,
  "model": "siglip2-b16-224",
  "precision": "fp16",
  "method": "mix",
@@ -9,7 +10,7 @@
  "artifact": "photo-clip-siglip2-b16-224",
  "dict_sha256": "0a3f2db8eeb778aca7c3de1869910915f0fe3bbd2fc44169b7b3b5eb592e166e",
  "dict_count": 4664,
- "pick": {"threshold": 0.001, "top": 8, "near": 0.9, "text_top": 5},
+ "pick": {"threshold": 0.01, "top": 8, "near": 0.9, "text_top": 5},
  "ocr": {"max": 8},
  "files": {
   "vision-fp16.onnx": {"sha256": "f2768a77b9ede511e34dbffce2a2db09e25056027e404442db6e69a93f0d9f4e", "bytes": 186107095},

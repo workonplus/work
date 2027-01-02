@@ -8,6 +8,8 @@
   async function init(){
     // SEC-기능PIN잠금 ②: PIN을 잊었을 때 '구글로 다시 로그인'은 again=1로 온다 — 로그인돼 있어도 돌려보내지 않고 다시 로그인하게 한다(서버가 최근 로그인을 본다).
     if(!params.has('again')&&await window.KPTURuntime.session.ensure()){goBack();return}
+    // 로그인이 끝난 기기에 남은 작은 사진 사본을 지운다(나갈 때 못 다 지운 것까지 — app/loader-v2.js leaveAfterClear가 먼저 지운다). 잠깐 끊긴 것뿐이면 그대로.
+    if(!window.KPTURuntime.session.read())import('../od-thumb-cache.js').then(()=>window.ODThumbCache.clearAll()).catch(()=>{});
     const btn=$('#googleLoginBtn'),unlock=()=>{btn.disabled=false};
     btn.onclick=async()=>{
       btn.disabled=true;status('Google 로그인으로 이동합니다…');

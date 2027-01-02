@@ -188,7 +188,7 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
         PhotoWords.saveProgress(ctx, p)
         val todo = PhotoWordsRules.plan(ids, p)
         // PHO5 ⑤: 찾는 말을 다 만들었어도 생김새 숫자 묶음(닮은 사진)이 남았으면 모델을 연다.
-        val ver = PhotoLooksRules.modelVer(lock.scanVersion)
+        val ver = PhotoLooksRules.modelVer(lock.lookVersion)
         val photosDone = todo.isEmpty() && !PhotoLooks.pending(ctx, ids, ver)
         if (photosDone && !PhotoLooks.driveLeft(ctx, ver)) return PhotoWordsRules.End.Finished
         val session = WidgetGuard.get { WidgetHub.session(ctx) } ?: return PhotoWordsRules.End.SignedOut

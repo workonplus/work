@@ -16,6 +16,15 @@ function workspace(rt) {
 const COLS = 'source,item_key,word,origin,hidden_at,created_at';
 export const wordRowId = r => JSON.stringify([r.source, r.item_key, r.word]);
 const withId = r => ({...r, id: wordRowId(r)});
+// 요청 5626번: 쓸 자동 말인지는 서버 규칙 한 곳(DB 20270217000000 app_photo_word_shown — 옛 인식기·낮은 점수·빼는 낱말)이 정한다. 화면은 규칙을 따로 갖지 않는다.
+// 그 함수가 아직 없거나 되돌린 서버는 이 칸을 400(42703)으로 거절하므로, 그때는 규칙 없이 다시 읽어 전처럼 모두 보인다.
+const RULE = 'app_photo_word_shown';
+let rule = true;
+const noRule = e => Number(e?.status) === 400 && new RegExp(`42703|${RULE}`).test(`${e?.code || ''} ${e?.message || ''}`);
+export async function withWordRule(read) {
+  if (rule) try { return await read(`&${RULE}=is.true`, `,shown:${RULE}`); } catch (e) { if (!noRule(e)) throw e; rule = false; }
+  return read('', '');
+}
 
 // 서버 한 번에 찾기. q = photo-find-query.mjs findQueries의 한 물음. 답 {items:[{s,k,d,w}], more}.
 export const findPhotoWords = (rt, q) => rt.api('/rest/v1/rpc/app_photo_find', {method: 'POST', body: q, singleFlight: false});
@@ -43,7 +52,7 @@ export async function readDayKeys(rt, {p_words: list}, day) {
   };
   const tags = await rt.api(`/rest/v1/app_photo_tags?workspace_id=eq.${ws}&select=id,name&order=id.asc&limit=1000`, {singleFlight: false});
   for (const w of words) {
-    const rows = await readAllRows(rt, `${TABLE}?workspace_id=eq.${ws}&hidden_at=is.null&word_key=like.${enc(`${w.replace(/[\\%_]/g, c => `\\${c}`)}*`)}&${when}&select=source,item_key,taken_day,word_key&order=source.asc,item_key.asc,word.asc`);
+    const rows = await withWordRule(only => readAllRows(rt, `${TABLE}?workspace_id=eq.${ws}&hidden_at=is.null${only}&word_key=like.${enc(`${w.replace(/[\\%_]/g, c => `\\${c}`)}*`)}&${when}&select=source,item_key,taken_day,word_key&order=source.asc,item_key.asc,word.asc`));
     for (const r of rows) if (String(r.word_key).startsWith(w)) add(r, w, 'word'); // 낱말 속 '*'는 서버가 아무 글자로 보므로 여기서 한 번 더
     const ids = (Array.isArray(tags) ? tags : []).filter(t => String(t.name ?? '').toLowerCase().includes(w)).map(t => t.id);
     for (let i = 0; i < ids.length; i += 40) {
@@ -54,11 +63,11 @@ export async function readDayKeys(rt, {p_words: list}, day) {
   return [...hits.values()].filter(h => h.words.size === words.length && (day ? !!h.d : true)).map(({s, k, d, w}) => ({s, k, d, w}));
 }
 
-// 사진 한 장의 찾는 말(숨긴 자동 말 포함 — 다시 넣을 때 되살리려고).
+// 사진 한 장의 찾는 말(숨긴 자동 말과 쓰지 않는 자동 말(shown=false) 포함 — 다시 넣을 때 그 줄을 되살리려고).
 export async function readPhotoWords(rt, item) {
   const t = wordTarget(item);
   if (!t) return [];
-  const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(workspace(rt))}&source=eq.${t.source}&item_key=eq.${enc(t.key)}&select=${COLS}&order=created_at.asc&limit=200`);
+  const rows = await withWordRule((only, flag) => rt.api(`${TABLE}?workspace_id=eq.${enc(workspace(rt))}&source=eq.${t.source}&item_key=eq.${enc(t.key)}&select=${COLS}${flag}&order=created_at.asc&limit=200`));
   return Array.isArray(rows) ? rows.map(withId) : [];
 }
 
@@ -92,6 +101,7 @@ export async function applyWordOp(rt, item, op) {
 }
 
 // 여러 장에 같은 말 더하기(설계 6절 '모두에 더하기'). 이미 있는 말은 그대로(겹침 무시), 숨긴 자동 말은 되살리지 않는다(한 장씩 하는 일).
+// 쓰지 않는 자동 말(규칙)로만 있던 줄은 겹침 무시로 남아 안 보이므로 내 말로 바꾼다.
 export async function addWordsToMany(rt, items, words) {
   const ws = workspace(rt);
   const rows = [];
@@ -102,6 +112,12 @@ export async function addWordsToMany(rt, items, words) {
   }
   for (let i = 0; i < rows.length; i += 200) {
     await rt.api(`${TABLE}?on_conflict=workspace_id,source,item_key,word`, {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: rows.slice(i, i + 200)});
+  }
+  const bySource = new Map();
+  for (const r of rows) bySource.set(r.source, (bySource.get(r.source) || new Set()).add(r.item_key));
+  for (const [source, set] of bySource) for (let keys = [...set], i = 0; i < keys.length; i += KEYS_STEP) {
+    await withWordRule(only => only && rt.api(`${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&word=in.${enc(inList(words))}&origin=eq.auto&hidden_at=is.null&${RULE}=is.false`,
+      {method: 'PATCH', prefer: 'return=minimal', body: {origin: 'me', updated_at: new Date().toISOString()}}));
   }
   return rows.length;
 }
@@ -124,7 +140,7 @@ export async function readCommonWords(rt, items) {
   const rows = [];
   for (const [source, keys] of bySource) {
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      rows.push(...await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,created_at&order=created_at.asc,id.asc`, {soft: true}));
+      rows.push(...await withWordRule(only => readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null${only}&select=source,item_key,word,created_at&order=created_at.asc,item_key.asc,word.asc`, {soft: true})));
     }
   }
   const hits = new Map();
@@ -145,7 +161,7 @@ export async function readWordsOf(rt, targets) {
   for (const [source, set] of bySource) {
     const keys = [...set];
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      const rows = await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,origin,label,score&order=id.asc`, {soft: true});
+      const rows = await withWordRule(only => readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null${only}&select=source,item_key,word,origin,label,score&order=item_key.asc,word.asc`, {soft: true}));
       for (const r of rows) if (typeof r?.word === 'string') (out[`${r.source}|${r.item_key}`] ||= []).push({word:r.word, origin:r.origin, label:r.label || '', score:Number(r.score) || 0});
     }
   }
@@ -165,7 +181,7 @@ export async function readNearWords(rt, items) {
   const rows = [];
   for (const [source, keys] of bySource) {
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      rows.push(...await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&origin=eq.me&hidden_at=is.null&select=source,item_key,word,origin,hidden_at&order=id.asc`, {soft: true}));
+      rows.push(...await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&origin=eq.me&hidden_at=is.null&select=source,item_key,word,origin,hidden_at&order=item_key.asc,word.asc`, {soft: true}));
     }
   }
   return rows;

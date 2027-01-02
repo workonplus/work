@@ -101,7 +101,7 @@ object PhotoLooks {
     ): PhotoWordsRules.End {
         val dim = clip.dim
         if (dim !in 1..PhotoLooksRules.DIM_MAX) return PhotoWordsRules.End.Finished
-        val ver = PhotoLooksRules.modelVer(clip.lock.scanVersion)
+        val ver = PhotoLooksRules.modelVer(clip.lock.lookVersion)
         val ids = list.map { it.id }
         val byId = list.associateBy { it.id }
         val keep = ids.toHashSet()

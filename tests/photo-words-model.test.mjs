@@ -1,7 +1,7 @@
 // S73-129 PHOTO-찾는말 ③: 찾는 말 칩 규칙(photo-words-model.mjs)·서버 찾기 물음(photo-find-query.mjs). 가짜 낱말·가짜 열쇠만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tidyWord, splitWords, wordTarget, chipsOf, planAdd, planRemove, planRestore, planEdit, chipName, ME_MAX, nearbyOf, suggestWords, alikeTargets, mergeTargets, ALIKE_MAX} from '../app/photo-words-model.mjs';
+import {tidyWord, splitWords, wordTarget, chipsOf, planAdd, planRemove, planRestore, planEdit, chipName, ME_MAX, nearbyOf, suggestWords, alikeTargets, mergeTargets, ALIKE_MAX, withCopyWords} from '../app/photo-words-model.mjs';
 import {findWords, findQueries, mergeFound, keysBySource, foundText, FIND_LIMIT} from '../app/photo-find-query.mjs';
 
 const row = (id, word, origin = 'me', extra = {}) => ({id, word, origin, hidden_at: null, created_at: `2026-11-30T00:00:0${id.slice(-1)}Z`, ...extra});
@@ -136,4 +136,18 @@ test('PHO5 ⑤ 닮은 사진 열쇠: 이 사진이 어느 쪽에 있든 다른 �
   const near = [{id: 'a', source: 'phone', key: 'ms:2'}, {id: 'b', source: 'phone', key: 'ms:7'}];
   assert.deepEqual(mergeTargets(near, alikeTargets(rows, me)).map(t => t.key), ['ms:2', 'ms:7', 'ms:3']);
   assert.deepEqual(mergeTargets([], null, [{source: 'x', key: 'y'}]), []);
+});
+
+test('요청 5626 쓰지 않는 자동 말(shown=false): 칩에 없고, 다시 넣으면 그 줄이 내 말이 되고, 사본의 내 말·추천을 막지 않는다', () => {
+  const off = {id: 'o', source: 'phone', item_key: 'ms:1', word: '가짜안경', origin: 'auto', shown: false, hidden_at: null};
+  const on = {id: 'n', source: 'phone', item_key: 'ms:1', word: '가짜꽃', origin: 'auto', shown: true, hidden_at: null};
+  assert.deepEqual(chipsOf([off, on]).map(r => r.word), ['가짜꽃']);
+  assert.deepEqual(chipsOf([{...off, origin: 'me'}]).map(r => r.word), ['가짜안경']);
+  assert.deepEqual(planAdd([off], '가짜안경'), {op: 'revive', id: 'o', word: '가짜안경'});
+  const copy = {id: 'c', source: 'onedrive', item_key: 'A', word: '가짜안경', origin: 'me', hidden_at: null};
+  assert.deepEqual(chipsOf(withCopyWords([off], [copy])).map(r => r.id), ['c']);
+  assert.deepEqual(chipsOf(withCopyWords([copy], [off])).map(r => r.id), ['c']);
+  assert.equal(planAdd(withCopyWords([off], [copy]), '가짜안경').why, 'have');
+  assert.deepEqual(suggestWords([off], [copy]), ['가짜안경']);
+  assert.deepEqual(suggestWords([{...off, hidden_at: 'x'}], [copy]), [], '사람이 지운 말은 그대로 추천하지 않는다');
 });
