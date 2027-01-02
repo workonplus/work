@@ -348,6 +348,11 @@
 #appView #photosView .photos-fx-focus .photos-fx-here b{ font-size:15px; font-weight:700; }
 #appView #photosView .photos-fx-focus .ft-box-body{ padding:0 0 8px; }
 #appView #photosView .photos-fx-focus .ft-box-body > [data-photos-fx-grid]{ padding:8px 8px 0; }
+/* 이슈 5643번: 크게 보기 정보 칸 맨 위 '설명' 줄 — 글을 누르면 그 자리가 글 칸. 줄이 보이는 동안 그림 밑 같은 글은 겹쳐 보이지 않는다. */
+#appView #photosView .diary-viewer-caption{ white-space:pre-line; }
+#appView #photosView .diary-viewer-info dd[data-strip-desc]{ max-height:9lh; overflow-y:auto; white-space:pre-line; }
+#appView #photosView .diary-viewer-info .photos-desc-text{ display:block; width:100%; min-width:0; min-height:0; height:auto; margin:0; padding:0; border:0; background:transparent; box-shadow:none; color:var(--ds-photo-ink); font:inherit; text-align:start; white-space:pre-line; overflow-wrap:anywhere; cursor:text; }
+#appView #photosView .diary-viewer-info .photos-desc-input{ display:block; box-sizing:border-box; width:100%; min-height:0; margin:0; padding:2px 4px; border:1px solid var(--ds-photo-muted); border-radius:var(--kptu-radius-sm); background:transparent; box-shadow:none; color:var(--ds-photo-ink); font:inherit; resize:none; }
 /* S71-62 PHOTO-설명: 크게 보기 [수정 ▾] '설명'·고르기 '설명 붙이기' 작은 칸. 폰은 아래에서 올라오는 칸(하단바 위), 넓은 화면은 가운데 작은 창. */
 .photo-desc-sheet{width:min(480px,calc(100vw - 16px));max-height:calc(100dvh - var(--kptu-mobile-tab-height,56px) - 24px);margin:auto auto calc(var(--kptu-mobile-tab-height,56px) + env(safe-area-inset-bottom,0px) + 8px);padding:0;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface-subtle);color:var(--kptu-ink);display:none;flex-direction:column}
 .photo-desc-sheet[open]{display:flex}

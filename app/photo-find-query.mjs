@@ -45,7 +45,7 @@ export function mergeFound(answers, {limit = FIND_LIMIT} = {}) {
       const source = x?.s, key = typeof x?.k === 'string' ? x.k : '';
       if (!['phone', 'onedrive', 'gdrive'].includes(source) || !key || key.length > 300) continue;
       const id = `${source}\u0000${key}`;
-      if (!seen.has(id)) seen.set(id, {source, key, day: dayOf(x.d), why: x.w === 'album' ? 'album' : x.w === 'date' ? 'date' : 'word'});
+      if (!seen.has(id)) seen.set(id, {source, key, day: dayOf(x.d), why: ['album', 'date', 'desc'].includes(x.w) ? x.w : 'word'});
     }
   }
   const list = [...seen.values()].sort((a, b) => String(b.day || '').localeCompare(String(a.day || '')) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

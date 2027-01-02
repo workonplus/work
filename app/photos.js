@@ -45,7 +45,7 @@ import {connectNoteFor, connectText, cloudNoneHtml} from './connect-note.mjs'; /
 //   [사진]에 섞이고(거르기 '전체'·'동영상'만 — ★·스크린샷·달력·빠른 이동 막대·앨범은 아직 원드라이브·폰만), [폴더]는 '구글 드라이브' 묶음(맨 위부터 한 층씩, 스위치·⋯).
 //   사진 이름 바꾸기·옮기기·지우기(드라이브 휴지통)는 사진 ⋯(PC 우클릭)·고른 사진 아래 줄에서, 지우기는 확인 창 한 번. 권한이 없으면 칩·목록 위에 '권한 없음 · [구글 드라이브 다시 연결]'.
 import {gdStatus, gdFolders, gdFolderToggle, gdSync, gdList, gdRename, gdTrash, gdFolderCreate, gdReconnect,
-  gdThumbBlob, gdMediaBlob, gdPhotoElement, gdForget, gdClear, gdContentFind, gdDescGet} from './gdrive-photos.js';
+  gdThumbBlob, gdMediaBlob, gdPhotoElement, gdForget, gdClear, gdContentFind} from './gdrive-photos.js';
 import {ownerScope} from './diary-data.js';
 import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사진으로: 홈 '오늘 사진'이 보낸 "그날·그 사진" 요청
 import {seoulParts, seoulDateKey} from './meeting-time.js';
@@ -84,6 +84,7 @@ import {folderPathHtml} from './folder-path.mjs';
 import {phoneLocationParts, odLocationParts, gdLocationParts} from './photo-location-model.mjs';
 import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderToggle} from './diary-onedrive.js';
 import {findQueries, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
+import {createDescLink} from './photos-desc-link.js'; // 사진 설명(이슈 5643번)
 import {createFound} from './photo-find-walk.mjs'; // PHOTOFIND: 찾은 사진을 끝까지 이어 받기
 import {findPhotoWords, readDayKeys, readPhotoWords, applyWordOp, readNearWords, readWordSkips, addWordSkip, readAlikes} from './photo-words.js';
 import {wordTarget, withCopyWords, nearbyOf, alikeTargets, mergeTargets} from './photo-words-model.mjs';
@@ -205,13 +206,13 @@ const hitText = text => !photoQ || !!photoFinder().hit(String(text ?? ''));
 // 기능 키가 없으면 부르지 않는다 = 지금과 같이 이름만. 설명으로만 걸린 칸에는 작은 '설명으로 찾음' 표시(cell·cellLabel).
 let contentQ = '', contentIds = new Set(), contentHits = [], contentSig = '', contentTimer = 0, contentRun = 0, contentOff = false, hitsAdded = 0;
 const CONTENT_WAIT_MS = 400;
-const byContentSelf = item => (contentQ === photoQ && !!item?.gdId && contentIds.has(item.gdId)) || byDesc(item);
+const byContentSelf = item => (contentQ === photoQ && !!item?.gdId && contentIds.has(item.gdId)) || !!found?.descKeys().has(wordKeyOf(item)) || byDesc(item);
 // PHO1(요청 3652번 ②): 같은 사진이 한 장으로 합쳐 보이면 숨은 사본(copyMap)의 설명·색인으로도 걸린다. contentTwins = 서버가 준 걸린 칸의 보이는 짝(withHits).
 const byContent = item => !!photoQ && (byContentSelf(item) || contentTwins.has(item?.id) || copiesOf(item, copyMap).some(byContentSelf));
-// S71-62 PHOTO-설명: 이 화면에서 읽거나 저장한 설명(드라이브 id → 글, 화면 메모리만). 저장 직후 드라이브 색인을 기다리지 않고 바로 찾기에 잡히게.
-const descById = new Map();
-const descOf = item => (item?.kind === 'gdrive' && item.gdId ? descById.get(item.gdId) || '' : '');
-const byDesc = item => { const d = descOf(item); return !!d && hitText(d); };
+// S71-62 PHOTO-설명: 이 화면이 아는 설명. 저장 직후 색인을 기다리지 않고 바로 찾기에 잡히게.
+const descs = createDescLink({rt, owner:() => owner, gdUsable:() => gdUsable(), copies:item => copiesOf(item, copyMap), list:() => shownList(), readOnly:() => tab === 'trash',
+  caption:() => photoStripRefresh(), info:() => photoStripPlantsChanged(), loaded:() => { if (select.active) paintSelect(); }, saved:() => { if (photoQ) { askWords({force:true}); repaintShown(); } }, added:() => { select.stop(); paintSelect(); }});
+const byDesc = item => { const d = descs.peek(item); return !!d && hitText(d); };
 // S73-129 PHOTO-찾는말 ③(사용자 11/30 "애초에 내 폰에 있는 파일을 뭘 받고 말고 하는지 모르겠음", 설계 docs/design/photo-search-index.md 5절, 결정 장부 Q7):
 // 찾기는 받아 둔 칸이 아니라 사진 전체에서 서버가 한 번에 — app_photo_find(찾는 말·앨범 이름, 주인 RLS) + 구글 드라이브 글자 찾기(content-find·drive-find).
 // 걸린 사진만 받아(원드라이브 = library 고른 id, 폰 = 앱 다리 ids) 받은 칸에 더해 그린다(withHits). [더 찾기] 없음, 밑 줄 '찾은 사진 N장'.
@@ -226,7 +227,7 @@ const byDesc = item => { const d = descOf(item); return !!d && hitText(d); };
 // 붙는데 목록은 원드라이브 사본을 보이므로, 사본도 걸린 칸으로 본다.
 let found = null, foundBar = [], wordSig = '', wordRun = 0, wordTimer = 0, wordBusy = false, wordTwins = new Set(), contentTwins = new Set();
 const wordKeyOf = item => `${item?.source}\u0000${item?.key}`;
-const byWord = item => { if (!photoQ) return false; const keys = found?.keys(); return !!keys?.has(wordKeyOf(item)) || wordTwins.has(item?.id) || (!!keys && copiesOf(item, copyMap).some(c => keys.has(wordKeyOf(c)))); };
+const byWord = item => { if (!photoQ) return false; const keys = found?.wordKeys(); return !!keys?.has(wordKeyOf(item)) || wordTwins.has(item?.id) || (!!keys && copiesOf(item, copyMap).some(c => keys.has(wordKeyOf(c)))); };
 const photoHit = item => byWord(item) || hitText(item?.name) || byContent(item);
 const wordOnly = item => !found?.who && byWord(item) && !hitText(item?.name);
 const contentOnly = item => !wordOnly(item) && byContent(item) && !hitText(item?.name);
@@ -817,7 +818,7 @@ function withHits(list) {
   for (const it of words) {
     if (have.has(it.id) || hidden.has(it.id)) continue;
     const twin = twins.find(it);
-    if (twin) { if (!hidden.has(twin.id)) wordTwins.add(twin.id); continue; }
+    if (twin) { if (!hidden.has(twin.id)) (found.descKeys().has(wordKeyOf(it)) ? contentTwins : wordTwins).add(twin.id); continue; }
     put(it);
   }
   hitsAdded = add.length;
@@ -1664,6 +1665,7 @@ function renderNow({join = false} = {}) {
   paintTools(); paintSortButton();
   paintOd(); paintBodyPinch();
   // S48-17: 비운 사진 목록(폰 앱 + 원드라이브 연결). 받으면 보이는 목록에 섞는다.
+  if (anyUse()) descs.load();
   if (kept === null && phone.usable && ready()) ensureKept().then(() => { if (kept?.length) keptChanged(); });
   askContent({again:true}); askWords(); // 친 말이 있으면 지금 쓸 수 있는 곳에서(이미 물은 것이면 그대로)
   if (tab === 'calendar') { select.stop(); paintSelect(); paintRail(); renderCalendar(); return; }
@@ -2201,7 +2203,7 @@ function runStripAct(id, item, btn) {
     case 'restore': return restorePicked([item]);
     case 'rename': return gdRenamePhoto(item);
     case 'info': return openInfo(btn, [item]);
-    case 'desc': return openDesc(btn, [item], 'set');
+    case 'desc': return descs.open(btn, [item], 'set');
     default: return undefined;
   }
 }
@@ -2227,12 +2229,12 @@ const nearOn = () => !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
 const nearReader = () => (nearLoad ||= import('./photo-near.js').then(m => m.createPhotoNear(rt)).catch(error => { nearLoad = null; throw error; }));
 function openViewer(index, own = null) {
   if (photoStripOpen()) return;
-  const shown = tab;
+  const shown = tab; descs.opened();
   openPhotoStrip({host:root, list:own?.list || (() => listFor(shown)), index, title:'사진', layerName:'photos-photo',
     // 요청 4246(사용자 결정 "로컬 사진 영상은 무조건 로컬 우선"): 크게 보기 그림·확대 원본·재생은 같은 사진의 폰 사본부터(mediaOrder 한 곳).
     element:(item, size, opts) => photoEl(mediaOrder(item)[0], size, opts), label:(item, i) => `${item.video ? '동영상' : '사진'} ${i + 1}`, when:whenText,
-    // S71-62: 구글 드라이브 사진은 설명 한 줄을 그림 밑에(글자로만 그림). 처음 보는 장은 서버에서 한 번 읽는다(descFetch).
-    caption:item => { descFetch(item); return descOf(item); },
+    // S71-62: 설명을 그림 밑에(글자로만 그림). 처음 보는 장은 서버에서 한 번 읽는다.
+    caption:item => descs.caption(item), desc:descs, // 정보 칸 맨 위 '설명' 줄은 그 자리에서 적는다
     info:item => [['찍은 때', whenText(item)], ['파일', item.name], ['크기', item.width && item.height ? `${item.width} × ${item.height}` : ''], ['길이', durationLabel(item.duration_ms)], ['출처', placesText(item, copyMap)]],
     original:item => (item.kind === 'phone' ? {} : {download:true}), download:downloadOne,
     // PHOTO-정보위치: [정보] '위치' 줄(폰 폴더·원드라이브 폴더·구글 드라이브 폴더), 누르면 [폴더]에서 그 폴더.
@@ -2275,7 +2277,7 @@ function openViewer(index, own = null) {
     // 요청 4246: 실패 글 머리는 동작별(재생 실패에 '삭제'가 붙지 않게, stripFailText 한 곳). 폰 휴지통 거절은 지우기 때만.
     errorText:(error, act = 'delete') => (act === 'delete' && error?.message === 'phone_trash_refused' ? phoneTrashText(error.phoneTrash || '') : stripFailText(act, mediaReason(error))), onError:note,
     faces:people.on() ? people.faces : null,
-    onClose:({starChanged, restore}) => { people.now?.viewerClosed(); if (!own && starChanged && filter === 'star' && restore && shown === 'all') { setListFor('all', items.filter(isStarred)); paintList({full:true}); } }});
+    onClose:({starChanged, restore}) => { descs.leave(); people.now?.viewerClosed(); if (!own && starChanged && filter === 'star' && restore && shown === 'all') { setListFor('all', items.filter(isStarred)); paintList({full:true}); } }});
 }
 
 // ---- PHOTO-정보위치: 크게 보기 [정보] '위치' 줄 ----
@@ -2392,14 +2394,12 @@ function actAvail(id, group, on = true) {
     case 'info': return {hidden: !(on && canInfo(group)), disabled: none || busy};
     case 'untag': return {hidden: !(tab === 'albums' && album), disabled: none || busy};
     case 'edit': return {hidden: !(on && group.length === 1 && editable(group[0])), disabled: busy};
-    // S71-62 PHOTO-설명: 구글 드라이브 사진만(드라이브 파일 '설명' 칸에 저장). 다른 출처·권한 없음은 흐리게 + 까닭 한 줄.
-    // 폰·원드라이브 사진에는 항목이 없다(저장할 곳 없음). 구글 드라이브 사진인데 권한이 없으면 흐리게 + 까닭 한 줄.
-    case 'desc': { const gdOne = group.length === 1 && group[0].kind === 'gdrive'; return {hidden: !(on && gdOne), disabled: busy && gdUsable(), ...(gdOne && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
+    // S71-62 PHOTO-설명 → 이슈 5643번: 모든 사진. 구글 드라이브 사진만 골랐는데 권한이 없으면 흐리게 + 까닭 한 줄.
+    case 'desc': case 'descAdd': return descs.avail(id, group, {on, busy, why:photoOffWhy('desc', 'gdrive')});
     // PHOTO-더하기 P7(요청 4180번 ①-7): 운영자 작업공간만(recordOn), 휴지통 칸에는 없다. 동영상만이면 흐리게(넣을 사진이 없음).
     case 'record': return {hidden: !(on && recordOn() && !inTrash), disabled: none || !group.some(x => !x.video)};
     // PHOTO-더하기 ⑤(요청 4180번 ①-5): 운영자 작업공간 + 이 기능을 아는 폰 앱에서만. 크게 보기의 사진 한 장(동영상·휴지통 아님).
     case 'text': return {hidden: !(on && recordOn() && phone.canText() && !inTrash && group.length === 1 && !group[0].video)};
-    case 'descAdd': { const anyGd = group.some(x => x.kind === 'gdrive'); return {hidden: !on || inTrash || !anyGd, disabled: busy && gdUsable(), ...(anyGd && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
     default: return {};
   }
 }
@@ -2413,7 +2413,7 @@ function runBarItem(id, btn) {
     case 'restore': return restorePicked();
     case 'rename': { const one = pickedItems(); if (one.length === 1) gdRenamePhoto(one[0]); return undefined; }
     case 'info': return openInfo(btn, pickedItems());
-    case 'descAdd': return openDesc(btn, pickedItems(), 'add');
+    case 'descAdd': return descs.open(btn, pickedItems(), 'add');
     default: return undefined;
   }
 }
@@ -4566,32 +4566,6 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
 // S50-31 ②: 원드라이브(쓰기 권한 있을 때)·구글 드라이브(쓸 수 있을 때) 사진도 — PC에서도 보인다(폰 사진은 폰 앱 0.4.15+에서만). JPEG만 고치는 판단은 서버가 한다.
 // S73-129: '찾는 말'은 서버 표라 폰 앱 판·원드라이브 지우기 권한과 상관없이 모든 출처 사진에 연다(찍은 날·위치 줄만 그 조건).
 const canInfo = list => tab !== 'trash' && list.some(x => !!wordTarget(x) || (x.kind === 'phone' && phone.canMeta()) || (x.kind === 'od' && od.canDelete) || (x.kind === 'gdrive' && gdUsable()));
-// ---- S71-62 PHOTO-설명 ----
-const descAsked = new Set();
-// 크게 보기에서 처음 보는 구글 드라이브 사진의 설명을 한 번 읽는다(이 화면 메모리, 실패하면 다음에 다시).
-function descFetch(item) {
-  if (item?.kind !== 'gdrive' || !item.gdId || !gdUsable() || descById.has(item.gdId) || descAsked.has(item.gdId)) return;
-  const id = item.gdId, who = owner;
-  descAsked.add(id);
-  gdDescGet(rt, id).then(d => {
-    if (who !== owner) return;
-    descById.set(id, typeof d?.description === 'string' ? d.description : '');
-    if (descById.get(id)) photoStripRefresh();
-  }, () => { descAsked.delete(id); });
-}
-function descSaved(done) {
-  for (const d of done || []) if (typeof d?.id === 'string') descById.set(d.id, typeof d.description === 'string' ? d.description : '');
-  if (done?.some(d => !d.read)) { photoStripRefresh(); if (photoQ) repaintShown(); }
-}
-function openDesc(trigger, group, mode) {
-  const list = group.filter(x => x.kind === 'gdrive' && gdUsable());
-  if (!list.length) return undefined;
-  const one = list[0];
-  return void import('./photo-desc.js').then(m => m.openPhotoDesc(trigger, mode === 'set' ? [one] : list, {rt, mode, owner,
-    current:mode === 'set' && descById.has(one.gdId) ? descById.get(one.gdId) : undefined,
-    onSaved:done => { if (mode === 'add' && done.some(d => !d.read)) { select.stop(); paintSelect(); } descSaved(done); }}))
-    .catch(() => notify('설명 창을 열지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}));
-}
 // S73-140: 크게 보기 정보 칸 '찾는 말' 칩 누르기 = 그 낱말로 사진 찾기. 맨 위 칸이 쓰는 같은 등록 찾기(screen-find.js)를 부르고 칸 글자도 맞춘다.
 function findByWord(word) {
   const f = screenFind();
@@ -5246,7 +5220,7 @@ window.addEventListener('kptu:session-changed', () => {
   batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; findLate = contentBusy = listStale = false; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; placeView.reset(); paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
-  descById.clear(); descAsked.clear(); people.reset(); paintPeopleOption(); oldShot = null; oldShotFor = ''; oldShotBusy = false; nearLoad = null; alike?.reset(); alikeFailed = false;
+  descs.reset(); people.reset(); paintPeopleOption(); oldShot = null; oldShotFor = ''; oldShotBusy = false; nearLoad = null; alike?.reset(); alikeFailed = false;
   gd = {allowed:false, problem:'', foldersOn:0, checked:false}; gdItems = []; gdEnded = false; gdCursor = null; gdSyncAt = 0; gdLevels.clear(); gdLevelFailed.clear(); gdAt = null; gdFFor = null; gdFItems = []; gdClear();
   if (gdPlayUrl) { URL.revokeObjectURL(gdPlayUrl); gdPlayUrl = ''; }
   fxInline.clear(); fxOpen.clear(); fxGroupShut.clear(); coverWait.length = 0; // 폴더 안 처음 몇 장·표지 기억은 그 사람 것이라 사람이 바뀌면 비운다

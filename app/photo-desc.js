@@ -1,9 +1,9 @@
 // S71-62 PHOTO-설명(사용자 결정 2026-11-26: 설명과 태그를 나누지 않고 '설명' 하나로).
 // - 크게 보기 [수정 ▾] '설명' = 그 한 장의 설명 바꾸기(지금 설명이 칸에 채워짐). 고르기 [메뉴] '설명 붙이기' = 고른 사진마다 있던 설명 뒤에 더하기.
 // - 칸 하나에 문장이든 낱말이든 자유롭게. 칸 아래 자주 쓴 낱말 칩(서버 desc-words)을 누르면 칸 끝에 한 번 넣는다. 따로 '태그' 칸·목록 관리는 없다.
-// - 저장 자리는 그 사진 구글 드라이브 파일의 '설명' 칸(서버 gdrive-photos desc-set, 목록 안 내 사진만). 드라이브가 바로 색인해 사진 찾기에 잡힌다.
-//   기기 저장 없음. 글은 그릴 때 늘 글자(textContent)로만 넣는다.
-import {gdDescGet, gdDescSet, gdDescWords} from './gdrive-photos.js';
+// - 모든 사진(원드라이브·폰·구글 드라이브)이 같은 창이다. 어디에 저장하는지는 photo-desc-store.js 한 곳이 정한다(이슈 5643번). 기기 저장 없음. 글은 그릴 때 늘 글자(textContent)로만 넣는다.
+// - 크게 보기 [정보] 칸에서는 이 창 없이 그 자리에서 적는다(photos-desc-link.js).
+import {createDescStore, descErrorText, savedText, whyText} from './photo-desc-store.js';
 import {DESC_MAX, tidyDesc, descLength as len, addWord, canSave} from './photo-desc-model.mjs';
 import {notify} from './small-notice.js';
 import {waitInlineHtml} from './wait-state.js';
@@ -11,14 +11,6 @@ import {dialogLeave} from './sheet-written.js';
 
 let dialog = null, leaving = null, state = null, layer = null, words = null, wordsFor = '';
 const $ = sel => dialog.querySelector(sel);
-const FAIL_TEXT = {too_long: `설명이 ${DESC_MAX}자를 넘어 붙이지 못했어요`, missing: '사진을 찾지 못했어요', forbidden: '이 사진은 수정할 권한이 없어요', unavailable: '드라이브가 답하지 않았어요'};
-function errorText(error) {
-  const code = String(error?.message || error?.code || '');
-  if (code === 'scope_missing' || code === 'drive_auth_expired' || code === 'drive_not_connected') return '구글 드라이브를 다시 연결해 주세요.';
-  if (code === 'photo_not_in_index') return '사진 목록에 없는 사진이에요. 목록을 새로 읽어 주세요.';
-  if (code === 'text_invalid') return `설명을 확인해 주세요(${DESC_MAX}자까지).`;
-  return '잠시 뒤 다시 해 주세요.';
-}
 
 function ensureDialog() {
   if (dialog) return dialog;
@@ -51,7 +43,7 @@ function paint() {
   const value = tidyDesc($('[data-pd-text]').value), n = len(value);
   $('[data-pd-count]').textContent = `${n}/${DESC_MAX}`;
   $('[data-pd-save]').disabled = state.saving || state.loading || !canSave({mode: state.mode, text: value, before: state.before});
-  const used = new Set(value.split(' '));
+  const used = new Set(value.split(/\s/));
   dialog.querySelectorAll('[data-pd-word]').forEach(b => b.setAttribute('aria-pressed', String(used.has(b.dataset.pdWord))));
 }
 function paintWords() {
@@ -62,11 +54,11 @@ function paintWords() {
   box.hidden = !list.length;
   paint();
 }
-async function loadWords(rt, owner) {
+async function loadWords(store, owner) {
   if (wordsFor === owner && words) return paintWords();
   wordsFor = owner; words = null; paintWords();
-  try { const d = await gdDescWords(rt); if (wordsFor === owner) { words = Array.isArray(d?.words) ? d.words : []; if (state) paintWords(); } }
-  catch { /* 칩만 안 보인다 */ }
+  const got = await store.words().catch(() => []); // 못 읽으면 칩만 안 보인다
+  if (wordsFor === owner) { words = got; if (state) paintWords(); }
 }
 function close() {
   const l = layer; layer = null; l?.close();
@@ -81,27 +73,25 @@ async function save() {
   const s = state;
   s.saving = true; paint(); say('저장하는 중…');
   try {
-    const d = await gdDescSet(s.rt, s.items.map(x => x.gdId), text, s.mode);
-    const done = Array.isArray(d?.done) ? d.done : [], failed = Array.isArray(d?.failed) ? d.failed : [];
-    if (done.length) { wordsFor = ''; words = null; }
-    if (failed.length && !done.length) { if (state !== s) return; s.saving = false; paint(); return say(FAIL_TEXT[failed[0]?.why] || FAIL_TEXT.unavailable, true); }
+    const r = await s.store.save(s.items, text, s.mode);
+    if (r.done) { wordsFor = ''; words = null; }
+    if (!r.done) { if (state !== s) return; s.saving = false; paint(); return say(whyText(r.failed[0]), true); }
     // 창(겹)을 먼저 닫고 화면에 알린다 — 화면이 선택을 풀 때 겹 순서가 섞이지 않게.
     if (state === s) close();
-    s.onSaved?.(done);
-    notify(failed.length ? `설명을 ${done.length}장에 저장했어요(${failed.length}장은 ${FAIL_TEXT[failed[0]?.why] || FAIL_TEXT.unavailable})`
-      : s.mode === 'add' ? `설명을 ${done.length}장에 붙였어요` : text ? '설명을 저장했어요' : '설명을 삭제했어요');
+    s.onSaved?.();
+    notify(savedText(r, s.mode, text), {deleted: s.mode === 'set' && !text, ...(r.undo ? {undo: async () => { await r.undo(); s.onSaved?.(); }} : {})});
   } catch (error) {
     if (state !== s) return;
-    s.saving = false; paint(); say(`저장하지 못했어요: ${errorText(error)}`, true);
+    s.saving = false; paint(); say(`저장하지 못했어요: ${descErrorText(error)}`, true);
   }
 }
-// items = 구글 드라이브 사진들({gdId}). mode 'set'(한 장, current = 이미 아는 설명 또는 undefined = 서버에서 읽음) | 'add'(여러 장).
-// onSaved(done = [{id: 드라이브 id, description}]) — 화면이 크게 보기 한 줄·찾기에 바로 쓰게.
-export async function openPhotoDesc(trigger, items, {rt = window.KPTURuntime, mode = 'set', current, owner = '', onSaved = null} = {}) {
-  const list = (items || []).filter(x => x?.kind === 'gdrive' && x.gdId).slice(0, 50);
+// items = 사진 칸들. mode 'set'(한 장, current = 이미 아는 설명 또는 undefined = 읽어 온다) | 'add'(여러 장). store = 화면의 설명 자리(photos-desc-link.js가 준다).
+// onSaved() — 저장·되돌리기 뒤. 화면이 크게 보기·찾기를 다시 맞춘다.
+export async function openPhotoDesc(trigger, items, {rt = window.KPTURuntime, store = createDescStore({rt}), mode = 'set', current, owner = '', onSaved = null} = {}) {
+  const list = (items || []).filter(store.can);
   if (!list.length || (mode === 'set' && list.length !== 1)) return false;
   ensureDialog();
-  state = {trigger, rt, mode, items: list, onSaved, before: '', saving: false, loading: false};
+  state = {trigger, store, mode, items: list, onSaved, before: '', saving: false, loading: false};
   const s = state;
   $('[data-pd-title]').textContent = mode === 'add' ? `설명 붙이기 · ${list.length}장` : '설명';
   const box = $('[data-pd-text]');
@@ -111,19 +101,19 @@ export async function openPhotoDesc(trigger, items, {rt = window.KPTURuntime, mo
     if (typeof current === 'string') { s.before = tidyDesc(current); box.value = current; }
     else {
       s.loading = true; $('[data-pd-status]').innerHTML = waitInlineHtml();
-      gdDescGet(rt, list[0].gdId).then(d => {
+      store.read(list[0]).then(text => {
         if (state !== s) return;
-        s.loading = false; s.before = tidyDesc(d?.description || '');
-        if (!box.value) box.value = d?.description || '';
-        say(''); paint(); onSaved?.([{id: list[0].gdId, description: d?.description || '', read: true}]);
-      }, error => { if (state !== s) return; s.loading = false; say(`설명을 읽지 못했어요: ${errorText(error)}`, true); paint(); });
+        s.loading = false; s.before = tidyDesc(text || '');
+        if (!box.value) box.value = text || '';
+        say(''); paint();
+      }, error => { if (state !== s) return; s.loading = false; say(`설명을 읽지 못했어요: ${descErrorText(error)}`, true); paint(); });
     }
   }
   paintWords();
   if (!dialog.open) dialog.showModal();
   if (!layer) layer = window.KPTURouter?.layer?.open('photo-desc', {close: o => leaving.byLayer(o, () => { layer = null; })}) || null;
   box.focus({preventScroll: true});
-  void loadWords(rt, owner);
+  void loadWords(store, owner);
   return true;
 }
 export const photoDescOpen = () => !!dialog?.open;

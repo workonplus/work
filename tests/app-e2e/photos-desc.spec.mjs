@@ -16,7 +16,7 @@ const GD = [
   { id: 'G3', folder: 'GF1', name: 'IMG_3.jpg', day: '2026-10-27', taken_at: '2026-10-27T03:00:00+00:00', size_bytes: 30 },
 ].map(m => ({ ...m, video: false, approx: false }));
 
-async function fixture(page, { drive = {}, words = ['가상바다', '가상산'], refuse = false } = {}) {
+async function fixture(page, { drive = {}, words = ['가상바다', '가상산'], refuse = false, broken = false } = {}) {
   const state = { errors: [], gd: [], desc: { G1: '', G2: '가상 앞설명', G3: '' } };
   page.on('pageerror', e => state.errors.push(e.message));
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
@@ -45,6 +45,7 @@ async function fixture(page, { drive = {}, words = ['가상바다', '가상산']
         // 드라이브 글자 찾기: 지어낸 드라이브는 정해 둔 낱말만 안다(저장한 설명은 일부러 모름 — 화면이 바로 걸어야 한다).
         case 'drive-find': return r.fulfill({ json: { ok: true, ids: drive[body.q] || [], more: false } });
         case 'desc-get':
+          if (broken) return r.fulfill({ status: 502, json: { ok: false, error: 'gdrive_unavailable' } });
           if (!known(body.id)) return r.fulfill({ status: 404, json: { ok: false, error: 'photo_not_in_index' } });
           return r.fulfill({ json: { ok: true, id: body.id, description: state.desc[body.id] } });
         case 'desc-words': return r.fulfill({ json: { ok: true, words } });
@@ -213,4 +214,20 @@ for (const [width, mode] of [[412, 'set'], [690, 'set'], [1280, 'set'], [690, 'a
   await page.locator('.kptu-ask').getByRole('button', { name: '머물기' }).click(); await sheet(page).locator('[data-pd-save]').click();
   await expect(sheet(page)).toBeHidden(); await expect(page.locator('.kptu-ask-text')).toHaveCount(0);
   expect(sets(state)).toHaveLength(1); expect(state.errors).toEqual([]);
+});
+
+// 이슈 5643번: 못 읽은 설명을 화면을 다시 그릴 때마다 묻지 않는다(끝없이 돌면 정보 칸의 다른 단추도 눌리지 않는다). [다시]를 누르면 한 번 더.
+test.describe('PC 1280 못 읽음', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test('드라이브 설명을 못 읽으면 한 번만 묻고, 줄의 [다시]로 다시 묻는다', async ({ page }) => {
+    const state = await fixture(page, { broken: true }), asked = () => state.gd.filter(b => b.action === 'desc-get').length;
+    await openPhotos(page, 1280); await cell(page, 'gd:G1').click();
+    const v = viewer(page), line = v.locator('[data-strip-desc]');
+    await v.locator('[data-strip-act="more"]').click(); await page.locator('#photoBarMenu').getByRole('button', { name: '정보', exact: true }).click();
+    await expect(line).toHaveText('불러오지 못했어요 · 다시');
+    await page.evaluate(() => import('./photo-strip.js').then(m => { for (let i = 0; i < 5; i++) { m.photoStripRefresh(); m.photoStripPlantsChanged(); } }));
+    await expect(line).toHaveText('불러오지 못했어요 · 다시'); expect(asked()).toBe(1);
+    await line.getByRole('button').click(); await expect.poll(asked).toBe(2);
+    await expect(line).toHaveText('불러오지 못했어요 · 다시'); expect(state.errors).toEqual([]);
+  });
 });

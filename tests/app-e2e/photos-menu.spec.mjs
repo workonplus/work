@@ -124,7 +124,7 @@ for (const width of [390, 1280]) {
     const viewer = root(page).locator('[data-diary-viewer]');
     await expect(viewer).toBeVisible();
     await expect(viewer.locator('[data-diary-viewer-count]')).toHaveText('1 / 7');
-    await expect(viewer.locator('.diary-viewer-actions button:not([hidden])')).toHaveText(['별표', '공유▾', '삭제', '메뉴']); // S49-34 PHOTO-아래줄정돈: 다섯 칸까지(이 흉내는 앱이 아니라 [편집 ▾] 없음)
+    await expect(viewer.locator('.diary-viewer-actions button:not([hidden])')).toHaveText(['별표', '공유▾', '수정▾', '삭제', '메뉴']); // S49-34 PHOTO-아래줄정돈: 다섯 칸까지([수정 ▾]에는 이슈 5643번부터 모든 사진의 '설명')
     await viewer.locator('[data-strip-act="more"]').click(); await page.locator('#photoBarMenu').getByRole('button', { name: '정보', exact: true }).click();
     await expect(viewer.locator('[data-strip-original]')).toHaveText('⤓ 원본 다운로드');
     await page.keyboard.press('s');

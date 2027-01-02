@@ -126,6 +126,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_repeat_entries', label: '습관 기록', ...ws },
     { name: 'app_repeat_checks', label: '습관 체크', ...ws, order: 'track_id,day' },
     { name: 'app_diary_stars', label: '일기 별표', ...ws },
+    { name: 'app_photo_descs', label: '사진 설명', ...ws, order: 'source,item_key' }, // 이슈 5643번: 원드라이브·폰 사진에 쓴 설명(구글 드라이브 사진은 드라이브 파일에 있음). 표가 아직 없으면 handler가 건너뜀
     { name: 'app_body_measures', label: '몸 치수', ...ws },
     { name: 'app_body_shapes', label: '몸 모양', ...ws },
     { name: 'app_reading_items', label: '저장한 글', ...ws },

@@ -36,7 +36,7 @@ test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: tru
 test('묶음·남길 한 장·이유, 누르면 남길 사진이 바뀌고 다른 칸은 제자리, [나머지 삭제]는 지우기 창으로', async ({page}) => {
   const {state, prefs, asked} = await start(page);
   await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
-  await expect(filter(page).locator('option')).toHaveText(['전체', '★', '동영상', '스크린샷', '비슷한 사진']);
+  await expect(filter(page).locator('option')).toHaveText(['전체', '★ 별표', '동영상', '스크린샷', '비슷한 사진']);
   await filter(page).selectOption('alike');
   await expect(root(page).locator('[data-alike-sum]')).toHaveText('비슷한 묶음 2 · 삭제할 사진 3장');
   await expect(root(page).locator('[data-alike-group] .photos-pp-head')).toHaveText(['3장10월 20일', '2장10월 18일']);
@@ -101,6 +101,6 @@ test('서버 허용이 없는 작업공간은 거르기 줄이 없고 닮은 사
   asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
   const {state, asked} = await start(page, {features: []});
   await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
-  await expect(filter(page).locator('option')).toHaveText(['전체', '★', '동영상', '스크린샷']);
+  await expect(filter(page).locator('option')).toHaveText(['전체', '★ 별표', '동영상', '스크린샷']);
   expect(asked.alikes).toBe(0); expect(state.errors).toEqual([]);
 });

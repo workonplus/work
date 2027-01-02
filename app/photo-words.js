@@ -30,7 +30,7 @@ export async function withWordRule(read) {
 export const findPhotoWords = (rt, q) => rt.api('/rest/v1/rpc/app_photo_find', {method: 'POST', body: q, singleFlight: false});
 
 // PHOTOFIND(12/20): 하루(day) 또는 날짜 없는(day=null) 사진의 열쇠를 모두 — app_photo_find가 한 번에 주는 2000장으로 넘어갈 수 없는 자리만 쓴다
-// (photo-find-walk.mjs). 걸리는 규칙은 그 함수와 같다: 낱말마다 찾는 말 앞부분 또는 앨범 이름 포함, 모두 걸린 사진만. 주인 RLS가 그대로 걸린다.
+// (photo-find-walk.mjs). 걸리는 규칙은 그 함수와 같다: 낱말마다 찾는 말 앞부분 또는 앨범 이름·설명 포함, 모두 걸린 사진만. 주인 RLS가 그대로 걸린다.
 const DAY_STEP = 1000;
 async function readAllRows(rt, url) {
   const out = [];
@@ -40,6 +40,11 @@ async function readAllRows(rt, url) {
     out.push(...rows);
   }
 }
+// 그날 설명 글(DB 20270221000000 app_photo_descs)에 이 낱말이 든 사진. 표가 아직 없는 서버(404)는 빈 목록.
+async function readDescRows(rt, ws, w, when) {
+  try { return await readAllRows(rt, `/rest/v1/app_photo_descs?workspace_id=eq.${ws}&or=(${when})&body=ilike.${enc(`*${w.replace(/[\\%_]/g, c => `\\${c}`)}*`)}&select=source,item_key,taken_day&order=source.asc,item_key.asc`); }
+  catch (e) { if (Number(e?.status) === 404) return []; throw e; }
+}
 export async function readDayKeys(rt, {p_words: list}, day) {
   const ws = enc(workspace(rt)), words = [...new Set((list || []).map(w => String(w).trim().toLowerCase()).filter(Boolean))];
   if (!words.length) return [];
@@ -47,13 +52,15 @@ export async function readDayKeys(rt, {p_words: list}, day) {
   const hits = new Map();
   const add = (r, w, why) => {
     const id = `${r.source}|${r.item_key}`, h = hits.get(id) || {s: r.source, k: r.item_key, d: null, w: why, words: new Set()};
-    h.words.add(w); if (r.taken_day) h.d = r.taken_day; if (why === 'word') h.w = why;
+    h.words.add(w); if (r.taken_day) h.d = r.taken_day; if (why === 'word' || h.w === 'desc') h.w = why;
     hits.set(id, h);
   };
+  const day1 = day ? `taken_day.eq.${day},taken_day.is.null` : 'taken_day.is.null';
   const tags = await rt.api(`/rest/v1/app_photo_tags?workspace_id=eq.${ws}&select=id,name&order=id.asc&limit=1000`, {singleFlight: false});
   for (const w of words) {
     const rows = await withWordRule(only => readAllRows(rt, `${TABLE}?workspace_id=eq.${ws}&hidden_at=is.null${only}&word_key=like.${enc(`${w.replace(/[\\%_]/g, c => `\\${c}`)}*`)}&${when}&select=source,item_key,taken_day,word_key&order=source.asc,item_key.asc,word.asc`));
     for (const r of rows) if (String(r.word_key).startsWith(w)) add(r, w, 'word'); // 낱말 속 '*'는 서버가 아무 글자로 보므로 여기서 한 번 더
+    for (const r of await readDescRows(rt, ws, w, day1)) add(r, w, 'desc');
     const ids = (Array.isArray(tags) ? tags : []).filter(t => String(t.name ?? '').toLowerCase().includes(w)).map(t => t.id);
     for (let i = 0; i < ids.length; i += 40) {
       const part = await readAllRows(rt, `/rest/v1/app_photo_tag_items?workspace_id=eq.${ws}&tag_id=in.(${ids.slice(i, i + 40).map(enc).join(',')})&${when}&select=source,item_key,taken_day&order=source.asc,item_key.asc,tag_id.asc`);

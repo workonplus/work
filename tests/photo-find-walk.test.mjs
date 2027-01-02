@@ -92,11 +92,13 @@ test('하루치 열쇠 읽기: 서버 찾기와 같은 규칙(앞부분·앨범 
   words.push({source: 'onedrive', item_key: 'zz', taken_day: null, word_key: '100%풀', word: '100%풀'}, {source: 'onedrive', item_key: 'odd', taken_day: '2026-01-01', word_key: '100칸풀', word: '100칸풀'});
   const items = [{tag_id: 't1', source: 'phone', item_key: 'ms:7', taken_day: '2026-01-01'}];
   const urls = [];
+  let descs = null; // 설명 표가 아직 없는 서버
   const rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async url => {
     urls.push(url);
     const u = new URL(url, 'https://x.example'), p = u.searchParams, at = Number(p.get('offset') || 0);
     if (u.pathname.endsWith('/app_photo_tags')) return [{id: 't1', name: '내 100%풀 앨범'}, {id: 't2', name: '딴것'}];
     const none = p.get('taken_day') === 'is.null';
+    if (u.pathname.endsWith('/app_photo_descs')) { if (!descs) throw Object.assign(new Error('no table'), {status: 404}); return descs.slice(at, at + Number(p.get('limit'))); }
     const rows = (u.pathname.endsWith('/app_photo_tag_items') ? items : words).filter(r => !none || !r.taken_day);
     return rows.slice(at, at + Number(p.get('limit')));
   }};
@@ -106,4 +108,9 @@ test('하루치 열쇠 읽기: 서버 찾기와 같은 규칙(앞부분·앨범 
   assert.equal(got.some(x => x.k === 'odd' || x.k === 'zz'), false);
   assert.ok(urls.some(u => u.includes(`word_key=like.${encodeURIComponent('100\\%풀*')}`)));
   assert.deepEqual((await readDayKeys(rt, {p_words: ['100%풀']}, null)).map(x => x.k), ['zz']);
+  // 이슈 5643번: 설명 글 가운데에 든 낱말도 같은 규칙으로 걸린다(찾는 말로도 걸리면 찾는 말).
+  descs = [{source: 'phone', item_key: 'ms:8', taken_day: '2026-01-01'}, {source: 'onedrive', item_key: id('a', 0), taken_day: '2026-01-01'}];
+  const more = await readDayKeys(rt, {p_words: ['100%풀']}, '2026-01-01');
+  assert.equal(more.length, 2302); assert.equal(more.find(x => x.k === 'ms:8').w, 'desc'); assert.equal(more.find(x => x.k === id('a', 0)).w, 'word');
+  assert.ok(urls.some(u => u.includes(`body=ilike.${encodeURIComponent('*100\\%풀*')}`)));
 });
