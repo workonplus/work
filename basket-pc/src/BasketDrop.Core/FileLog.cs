@@ -14,6 +14,10 @@ public enum LogCode
     DoorEdited,
     // S69-31: something dropped on the corner box or the desktop tile went into the queue (count = memos).
     Enqueued,
+    // PHOTO-위치넣기 '사진 위치 적기': turned on (count = how many photos, 0 = all), stopped or waiting (count = PhotoState),
+    // one photo written, put back to the first file, not written (count = place in PhotoWhy.All + 1), an unfinished write
+    // settled after a start, a copy kept aside, kept copies deleted by a person. Never a name, path or place.
+    PhotoOn, PhotoState, PhotoWritten, PhotoUndone, PhotoNotWritten, PhotoRecovered, PhotoHeld, PhotoCopiesDeleted,
 }
 
 public interface ILog

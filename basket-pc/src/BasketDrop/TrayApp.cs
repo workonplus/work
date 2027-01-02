@@ -36,6 +36,11 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _cornerMenu = new("화면 구석 칸");
     private readonly ToolStripMenuItem _desktopTileItem = new("바탕화면 칸");
     private readonly ToolStripMenuItem _doorItem = new("복둥닷컴에서 이 PC 보기");
+    private readonly ToolStripMenuItem _photoMenu = new("사진 위치 적기");
+    private readonly ToolStripMenuItem _photoStateItem = new("꺼짐") { Enabled = false };
+    private readonly ToolStripMenuItem _photoStopItem = new("멈추기");
+    private readonly ToolStripMenuItem _photoHeldItem = new("확인할 사진") { Visible = false };
+    private readonly ToolStripMenuItem _photoDeleteItem = new("사본 지우기");
     private readonly ToolStripMenuItem _restartForUpdateItem = new("새 버전으로 다시 시작") { Visible = false };
     private readonly SettingsStore _settings = new(AppPaths.Settings);
     private readonly AutoStartManager _autoStart;
@@ -46,6 +51,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly HttpWebUserVerifier _webUsers = new();
     private readonly CachedWebUserVerifier _webUsersCached;
     private PcDoor? _door;
+    // PHOTO-위치넣기(docs/design/photo-location.md 3절): off until the menu turns it on. Nothing outside this PC's menu can start it.
+    private readonly HttpPhotoPlacesApi _photoApi = new();
+    private readonly PhotoPlacesRunner _photos;
     private CancellationTokenSource? _signInCts;
     private StatusForm? _status;
     private PasteForm? _paste;
@@ -73,10 +81,15 @@ internal sealed class TrayApp : ApplicationContext
         _processor.Finished += f => Ui(() => OnFinished(f));
         _processor.Changed += () => Ui(RefreshTray);
 
+        _photos = new PhotoPlacesRunner(_photoApi, _auth, new OneDrivePc(), new PcFiles(AppPaths.Root), AppPaths.PhotoPlaces, _log);
+        _photos.Changed += () => Ui(RefreshPhotoMenu);
+
         if (_store.RecoverInterrupted() > 0) _log.Write(LogCode.QueueRecovered);
 
         _tray = new NotifyIcon { Icon = AppIcon.ForTray(), Visible = true, Text = TrayStatus.Name };
         _tray.ContextMenuStrip = BuildMenu();
+        _photoShown = _photos.State; // what it stopped for last time is not announced again
+        RefreshPhotoMenu();
         _tray.DoubleClick += (_, _) => HelperForm.ShowOrFocus();
         _helperWait = ThreadPool.RegisterWaitForSingleObject(_helperSignal, (_, _) => Ui(HelperForm.ShowOrFocus), null, Timeout.Infinite, false);
 
@@ -105,6 +118,7 @@ internal sealed class TrayApp : ApplicationContext
         }
         _log.Write(LogCode.Started);
         _ = Task.Run(PumpAsync);
+        _ = Task.Run(() => _photos.RunAsync(_stop.Token));
         _wake.Release();
         RefreshJunkLabel();
         RefreshTray();
@@ -144,6 +158,27 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(_desktopTileItem);
         _doorItem.Click += (_, _) => ToggleDoor();
         menu.Items.Add(_doorItem);
+        _photoMenu.DropDownItems.Add(_photoStateItem);
+        foreach (var step in new[] { PhotoPlacesRunner.Test, 10, 200, 0 })
+        {
+            var item = new ToolStripMenuItem(PhotoWords.Step(step)) { Tag = step };
+            item.Click += (_, _) => StartPhotos(step);
+            _photoMenu.DropDownItems.Add(item);
+        }
+        _photoStopItem.Click += (_, _) => _photos.Stop();
+        _photoMenu.DropDownItems.Add(_photoStopItem);
+        _photoMenu.DropDownItems.Add("결과 보기", null, (_, _) =>
+        {
+            var (state, waiting, copies, held) = (_photos.State, _photos.Waiting, _photos.Deletable, _photos.Held);
+            try { new PhotoResultForm(_photos.Look(m => PhotoWords.Result(state, m, waiting, copies, held)) + PhotoWords.Photos(_photos.TurnPhotos())).Show(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.Write(LogCode.Error); }
+        });
+        _photoHeldItem.Click += (_, _) => _ = ReviewHeldAsync();
+        _photoMenu.DropDownItems.Add(_photoHeldItem);
+        _photoDeleteItem.Click += (_, _) => _ = DeleteCopiesAsync();
+        _photoMenu.DropDownItems.Add(_photoDeleteItem);
+        _photoMenu.DropDownOpening += (_, _) => RefreshPhotoMenu();
+        menu.Items.Add(_photoMenu);
         _autoStartItem.Click += (_, _) => ToggleAutoStart();
         menu.Items.Add(_autoStartItem);
         _restartForUpdateItem.Click += (_, _) => RestartForUpdate();
@@ -187,6 +222,81 @@ internal sealed class TrayApp : ApplicationContext
         ToastForm.Show(on
             ? "바탕화면 칸을 켰어요. 눌러서 끌면 위치를 옮길 수 있어요."
             : "바탕화면 칸을 껐어요. 트레이 메뉴에서 다시 켤 수 있어요.");
+    }
+
+    // ---- 사진 위치 적기 ----
+
+    private void StartPhotos(int step)
+    {
+        var what = step switch
+        {
+            PhotoPlacesRunner.Test => $"원드라이브 사진 폴더 안 '{PhotoPlacesRunner.TestFolder}' 폴더에 있는 사진에만 위치를 적을까요?",
+            0 => "원드라이브에 있는 남은 사진 모두의 원본에 위치를 적을까요?",
+            _ => $"원드라이브에 있는 사진 {step}장의 원본에 위치를 적을까요?",
+        };
+        var copies = step == 0
+            ? "적기 전에 원본을 이 PC에 보관하고, 원드라이브에 올라간 것을 다시 확인한 뒤에 그 사본을 지워요."
+            : "적기 전에 원본을 이 PC에 보관해요. 그 사본은 [사본 지우기]를 누를 때까지 그대로 있어요.";
+        if (MessageBox.Show($"{what}\n\n{copies}\n이 메뉴는 PC 한 대에서만 켜 주세요.",
+                "사진 위치 적기", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (!_photos.Start(step)) ToastForm.Show("사진 위치 적기를 켜지 못했어요.", true);
+        RefreshPhotoMenu();
+    }
+
+    /// <summary>The names are shown to the person at this PC only; they are not logged or sent.</summary>
+    private async Task ReviewHeldAsync()
+    {
+        try
+        {
+            foreach (var copy in await _photos.HeldCopiesAsync(_stop.Token))
+            {
+                var answer = MessageBox.Show(
+                    $"{copy.Path ?? "이름을 알 수 없는 사진"}\n\n이 사진은 적은 뒤에 다른 프로그램이 바꿨거나, 옮겨졌거나, 쓰다가 끊겼어요.\n적기 전의 처음 사진을 되살릴까요?\n\n[예] 처음 사진을 되살리기\n[아니요] 지금 사진을 그대로 두기\n[취소] 나중에 정하기",
+                    "사진 위치 적기", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (answer == DialogResult.No) await _photos.LeaveAsync(copy, _stop.Token);
+                if (answer != DialogResult.Yes) continue;
+                var (how, path) = await _photos.GiveBackAsync(copy, _stop.Token);
+                MessageBox.Show(PhotoWords.Return(how) + (path == null ? "" : "\n" + path), "사진 위치 적기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Write(LogCode.Error);
+            ToastForm.Show("보관한 사본을 읽지 못했어요.", true);
+        }
+    }
+
+    private async Task DeleteCopiesAsync()
+    {
+        if (MessageBox.Show($"보관 중인 원본 사본 {_photos.Deletable}장을 지울까요?\n지운 사본은 되살릴 수 없어요. 사진 몇 장을 열어 본 뒤에 지워 주세요.",
+                "사진 위치 적기", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        try { ToastForm.Show($"원본 사본 {await _photos.DeleteCopiesAsync(_stop.Token)}장을 지웠어요."); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Write(LogCode.Error);
+            ToastForm.Show("사본을 모두 지우지는 못했어요.", true);
+        }
+    }
+
+    private PhotoState _photoShown = PhotoState.Off;
+
+    private void RefreshPhotoMenu()
+    {
+        var state = _photos.State;
+        _photoStateItem.Text = _photos.Look(m => PhotoWords.State(state, m));
+        _photoMenu.Checked = _photos.On;
+        _photoStopItem.Enabled = _photos.On;
+        _photoHeldItem.Visible = _photos.Held > 0;
+        _photoHeldItem.Text = $"확인할 사진 {_photos.Held}장";
+        _photoDeleteItem.Enabled = _photos.Deletable > 0;
+        foreach (var item in _photoMenu.DropDownItems.OfType<ToolStripMenuItem>())
+            if (item.Tag is int step) item.Enabled = _photos.CanStart(step);
+        // A notice only when it stops by itself: the turn is over or something needs a look.
+        if (state != _photoShown && state >= PhotoState.Finished)
+            ToastForm.Show($"사진 위치 적기: {_photoStateItem.Text}", state != PhotoState.Finished);
+        _photoShown = state;
     }
 
     // ---- 복둥닷컴에서 이 PC 보기 ----
@@ -324,6 +434,7 @@ internal sealed class TrayApp : ApplicationContext
         _desktopTile.Dispose();
         _paste?.Dispose();
         CloseDoor();
+        _photos.WaitUntilQuiet(TimeSpan.FromSeconds(10));
         _tray.Visible = false;
         _log.Write(LogCode.Stopped);
         _updates.ApplyAndRestart();
@@ -351,6 +462,7 @@ internal sealed class TrayApp : ApplicationContext
         switch (outcome)
         {
             case SignInOutcome.Ok:
+                _photos.Wake();
                 ToastForm.Show("로그인됐어요. 기다리던 항목을 보냅니다.");
                 Kick();
                 RefreshJunkLabel();
@@ -429,6 +541,7 @@ internal sealed class TrayApp : ApplicationContext
         _desktopTile.Dispose();
         _paste?.Dispose();
         CloseDoor();
+        _photos.WaitUntilQuiet(TimeSpan.FromSeconds(10));
         _tray.Visible = false;
         _log.Write(LogCode.Stopped);
         ExitThread();
@@ -655,6 +768,7 @@ internal sealed class TrayApp : ApplicationContext
             _authClient.Dispose();
             _door?.Dispose();
             _webUsers.Dispose();
+            _photoApi.Dispose();
         }
         base.Dispose(disposing);
     }
