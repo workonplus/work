@@ -45,10 +45,13 @@ export function createPhotoPeople(ctx) {
     const show = (src, done = () => {}) => slotImg(box, img, src, {passive: !tap, retry: tap ? load : null, onShown: () => {
       done(); const c = faceCrop(face.box, img.naturalWidth, img.naturalHeight); if (!c) return;
       for (const k of ['width', 'height', 'left', 'top']) img.style[k] = `${c[k]}%`;
-    }, onFailed: () => { done(); if (tries++) return; slotLoading(box); setTimeout(() => { if (box.isConnected) load(); }, AGAIN_MS); }});
-    const load = () => {
+    }, onFailed: () => { done(); if (tries++) return; slotLoading(box); setTimeout(() => { if (box.isConnected) load({late: true}); }, AGAIN_MS); }});
+    const load = ({late = false} = {}) => {
       // 폰: 보이는 칸부터 몇 장씩만(face-lane.js). 주소는 차례가 됐을 때 만든다(그사이 앱 열쇠가 바뀔 수 있다).
-      if (onPhoneKey(face.key)) { slotLoading(box); lane(box, done => show(phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box)), done)); return; }
+      if (onPhoneKey(face.key)) { slotLoading(box); lane(box, done => {
+        show(phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box)), done);
+        return () => { img.onload = img.onerror = null; img.removeAttribute('src'); slotLoading(box); }; // 화면에서 멀어지면 거둔다
+      }, {late}); return; }
       // 원드라이브: 주소는 여러 장을 한 번에 묻는 사진 대기열(od-thumb-loader)로. 못 받으면 ↻.
       slotLoading(box); odPhotoUrl(face.key, OD_SIZE, {rt}).then(src => show(src), e => slotFailed(box, tap ? load : null, e?.code || 'error', {passive: !tap}));
     };
@@ -477,7 +480,9 @@ export function createPhotoPeople(ctx) {
   function paintAsks() {
     const out = [backRow('맞는지 확인', '')];
     if (!asks.loading && !asks.failed) out.push(...asks.groups.map(g => (g.el ||= askSection(g)))); // 한 사람을 저장해도 남은 사람의 칸은 그대로 둔다(그림을 다시 받지 않게)
-    host.replaceChildren(...out);
+    // 이미 그려 둔 사람 칸은 떼었다 붙이지 않는다(끄는 중인 손짓과 받는 중인 그림이 끊기지 않게). 달라진 것만 빼고 끼운다.
+    for (const el of [...host.children]) if (!asks.groups.some(g => g.el === el) || !out.includes(el)) el.remove();
+    out.forEach((el, i) => { if (host.children[i] !== el) host.insertBefore(el, host.children[i] || null); });
     if (asks.loading) host.insertAdjacentHTML('beforeend', waitHtml({rows: 3, h: 72}));
     else if (asks.failed) host.insertAdjacentHTML('beforeend', failHtml({text: '확인할 사진을 읽지 못했어요.', retry: 'data-pp-asks-retry'}));
     else if (!asks.groups.length) host.insertAdjacentHTML('beforeend', emptyHtml(asks.shut ? '확인할 사진이 폰에서 선택한 사진에 없어요.' : '확인할 사진이 없어요.'));
