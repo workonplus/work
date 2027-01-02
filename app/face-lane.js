@@ -9,7 +9,7 @@ import {PHOTO_LANES as LANES, NEAR_MARGIN, nearOptions} from './photo-queue.mjs'
 export const SLOW_MS = 1500;
 
 export function createFaceLane() {
-  const jobs = new WeakMap(), near = new Set(); // 칸 → {start, late, stop(받는 중이면)}, 가까이 있고 아직 시작하지 않은 칸
+  const jobs = new WeakMap(), near = new Set(); // 칸 → {start, late, stop(시작했으면)}, 가까이 있고 아직 시작하지 않은 칸
   let busy = 0, io = null, asked = false;
   // 보이는 칸 먼저(위에서부터), 그다음 가까운 칸, 다시 받기는 맨 뒤.
   function next() {
