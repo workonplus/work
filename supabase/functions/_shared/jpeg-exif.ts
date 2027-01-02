@@ -8,6 +8,8 @@
 //    시간대 칸(OffsetTime*)이 이미 있으면 "+09:00"으로 맞춘다(없으면 더하지 않음).
 //  - 위치 지우기는 GPS 칸 목록과 그 값을 0으로 덮고 가리키는 칸을 뺀다(파일 안에 옛 위치가 남지 않게). XMP에도 위치가 있으면 못 고침(xmp_location).
 //  - 결과는 다시 읽어 요청한 값과 같은지 확인한 뒤에만 돌려준다(다르면 못 고침).
+//  - EXIF가 아예 없는 JPEG는 못 고침(no_exif)이다. 부르는 쪽이 addExif를 켰을 때만 빈 EXIF 조각을 하나 끼우고 거기에 적는다(PHOTO-위치넣기, 이슈 5619 — 지금 Edge 함수는 켜지 않는다).
+// 같은 규칙의 C# 부품이 PC 도우미에 있다(basket-pc/src/BasketDrop.Core/JpegExif.cs, 위치만). 여기를 고치면 그쪽도 고치고 tests/fixtures/jpeg-exif-parity.json을 다시 만든다.
 // 처음 판은 JPEG만(E5). PNG·WebP·HEIC·동영상은 부르는 쪽이 "못 고침"으로 뺀다.
 
 export type JpegMeta = { taken: string | null; lat: number | null; lon: number | null; make: string | null; model: string | null };
@@ -21,6 +23,8 @@ const EXIF_HEAD = [0x45, 0x78, 0x69, 0x66, 0, 0]; // "Exif\0\0"
 const SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 const T = { DATETIME: 0x0132, MAKE: 0x010f, MODEL: 0x0110, EXIF_PTR: 0x8769, GPS_PTR: 0x8825, ORIGINAL: 0x9003, DIGITIZED: 0x9004, OFFSET: 0x9010, OFFSET_ORIGINAL: 0x9011, OFFSET_DIGITIZED: 0x9012 };
 const MAX_ENTRIES = 1000;
+// 칸이 하나도 없는 EXIF 본문: 작은 끝 순서 머리 8바이트 + 빈 IFD0.
+const EMPTY_TIFF = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 class Bad extends Error {
   reason: ExifFail;
@@ -84,6 +88,12 @@ function findSegments(b: Uint8Array, partial = false): { exif: App1 | null; xmpG
     i += 2 + len;
   }
   return { exif, xmpGps };
+}
+// 빈 EXIF 조각을 끼울 자리: 시작 표시 바로 뒤, JFIF·JFXX 조각(APP0)이 있으면 그 뒤.
+function exifPlace(b: Uint8Array): number {
+  let i = 2;
+  while (i + 4 <= b.length && b[i] === 0xff && b[i + 1] === 0xe0) i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  return i;
 }
 function startsWithText(b: Uint8Array, s: string) {
   if (b.length < s.length) return false;
@@ -310,14 +320,19 @@ export function readJpegMeta(bytes: Uint8Array, partial = false): { ok: true; me
 }
 
 // 사진 정보 고치기. 그림·다른 조각은 그대로 두고 EXIF 조각만 바꾼 새 바이트를 돌려준다.
-export function writeJpegMeta(bytes: Uint8Array, change: MetaChange):
+export function writeJpegMeta(bytes: Uint8Array, change: MetaChange, opts: { addExif?: boolean } = {}):
   { ok: true; bytes: Uint8Array<ArrayBuffer>; before: JpegMeta; after: JpegMeta } | { ok: false; reason: ExifFail } {
   try {
     const wall = change.taken === undefined ? null : seoulExifTime(change.taken);
     if ((change.taken !== undefined && !wall) || (change.loc !== undefined && change.loc !== null && !validLoc(change.loc)) ||
       (change.taken === undefined && change.loc === undefined)) throw new Bad("change_invalid");
-    const { exif, xmpGps } = findSegments(bytes);
-    if (!exif) throw new Bad("no_exif");
+    const found = findSegments(bytes), xmpGps = found.xmpGps;
+    let exif = found.exif;
+    if (!exif) {
+      if (!opts.addExif) throw new Bad("no_exif");
+      const at = exifPlace(bytes);
+      exif = { start: at, end: at, tiff: Uint8Array.from(EMPTY_TIFF) };
+    }
     if (change.loc !== undefined && xmpGps) throw new Bad("xmp_location");
     const t = new Tiff(exif.tiff);
     const before = readTiff(t);

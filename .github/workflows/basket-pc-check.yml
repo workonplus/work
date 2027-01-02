@@ -5,6 +5,7 @@ on:
     paths:
       - 'basket-pc/**'
       - 'tests/fixtures/basket-pc-content-disposition.json'
+      - 'tests/fixtures/jpeg-exif-parity.json'
       - '.github/workflows/basket-pc-check.yml'
   workflow_dispatch:
 

@@ -1,5 +1,6 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import { test, expect } from '@playwright/test';
+import { touchDrag } from './helpers/touch-drag.mjs';
 import { enterLogin } from './helpers/login-entry.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { expandLibraryTree, openLibraryPhotoFolds } from './helpers/library-tree.mjs';
@@ -156,6 +157,10 @@ test.describe('폰 앱 412', () => {
     }
     const attach = line.locator('[data-tp-attach]');
     await expect(attach).toBeDisabled();
+    // 꾹 눌러 끌기 = 지나간 칸을 한꺼번에(고른 칸에서 끌면 모두 빠짐).
+    const held = on => () => expect(strip(page).nth(0)).toHaveAttribute('aria-pressed', on);
+    await touchDrag(page, strip(page).nth(0), strip(page).nth(1), { hold: 650, armed: held('true') }); await expect(attach).toHaveText('붙이기 2');
+    await touchDrag(page, strip(page).nth(0), strip(page).nth(1), { hold: 650, armed: held('false') }); await expect(attach).toBeDisabled();
     // 한 장 고르기 → [붙이기 1].
     await strip(page).nth(1).click();
     await expect(strip(page).nth(1)).toHaveAttribute('aria-pressed', 'true');

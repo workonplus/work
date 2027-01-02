@@ -8,7 +8,8 @@ import {notify} from './small-notice.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
 import {sbActHtml, sbAllHtml, sbCloseHtml} from './select-bar-model.mjs';
 import {fitSelectBar} from './select-bar.js';
-import {LONG_PRESS_MS, LONG_PRESS_MOVE, CLICK_SWALLOW_MS} from './photo-longpress.js';
+import {bindGridDrag} from './photo-grid-drag.js';
+import {rangeIds} from './library-select.js';
 import {odPhotoElement} from './diary-onedrive.js';
 import {photoElement, ownerScope} from './diary-data.js';
 import {dayHead, plantCover} from './note-timeline-model.mjs';
@@ -139,11 +140,11 @@ export function createPlantAsks({rt = window.KPTURuntime, noteOf}) {
     const show = key => { if (!big) view.top = p.scrollTop; big = key; view.at = a.items.findIndex(x => x.key === key); view.paint(); p.scrollTop = 0; if (!one.contains(document.activeElement)) head.querySelector('button').focus({preventScroll: true}); }; // 초점이 숨은 격자에 남지 않게(←→·Esc가 판에 닿는다)
     const hide = () => { const key = big; big = null; view.paint(); p.scrollTop = view.top || 0; (cells.get(key)?.firstElementChild || grid.querySelector('button'))?.focus({preventScroll: true}); };
     const leave = () => { if (!p.isConnected) return; if (big) hide(); else if (pick.active) { pick.stop(); view.paint(); } };
-    let held = 0; // 꾹 눌러 고르기를 켠 손가락의 뒤따르는 누름은 삼킨다
+    let ate = false; // 꾹 누르기·끌어 고르기 뒤에 따라오는 누름은 삼킨다
     function click(b, e) {
       const d = b.dataset;
       if (d.paPic) {
-        if (held && Date.now() - held < CLICK_SWALLOW_MS) { held = 0; return; }
+        if (ate && e?.detail !== 0) { ate = false; return; }
         if (e?.shiftKey) { if (!pick.active) pick.start([d.paPic], d.paPic); else pick.range(a.items.map(x => x.key), d.paPic); view.paint(); }
         else if (pick.active) { pick.toggle([d.paPic]); view.paint(); }
         else if (e?.ctrlKey || e?.metaKey) { pick.start([d.paPic], d.paPic); view.paint(); }
@@ -159,17 +160,12 @@ export function createPlantAsks({rt = window.KPTURuntime, noteOf}) {
       else if (b.matches('[data-pa-back]')) leave();
       else if (b.matches('[data-pa-close]')) void closeAll();
     }
-    // 꾹 누르기(손가락) = 그 사진부터 고르기.
-    let press = null; const lift = () => { clearTimeout(press?.timer); press = null; };
-    grid.addEventListener('pointerdown', e => {
-      lift(); held = 0; const b = e.target.closest?.('[data-pa-pic]'); if (!b || pick.active || e.pointerType === 'mouse') return;
-      const fire = () => { lift(); held = Date.now(); pick.start([b.dataset.paPic], b.dataset.paPic); view.paint(); };
-      press = {x: e.clientX, y: e.clientY, t: e.timeStamp, fire, timer: setTimeout(fire, LONG_PRESS_MS)};
-    });
-    // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 그때도 누른 시간이 LONG_PRESS_MS를 넘었으면 꾹 누르기다(event-open.js·feed-hold.js와 같은 규칙).
-    grid.addEventListener('pointerup', e => { if (press && e.timeStamp - press.t >= LONG_PRESS_MS) press.fire(); });
-    grid.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > LONG_PRESS_MOVE) lift(); });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) grid.addEventListener(t, lift);
+    // 꾹 누르기(손가락) = 그 사진부터 고르기, 이어 끌면 지나간 사진까지(사진 격자와 같은 부품).
+    grid.addEventListener('pointerdown', () => { ate = false; }, true);
+    bindGridDrag(grid, {keyOf: t => t.closest('[data-pa-pic]')?.dataset.paPic ?? null, span: (x, y) => rangeIds(a.items.map(i => i.key), x, y), active: () => pick.active, items: () => pick.items,
+      apply: next => { pick.items = next; view.paint(); }, eat: () => { ate = true; }, skip: (key, e) => e.pointerType === 'mouse' && !pick.active,
+      hold: key => { if (pick.active) pick.hold([key]); else pick.start([key], key); view.paint(); return true; }});
+    grid.addEventListener('dragstart', e => e.preventDefault());
     grid.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-pa-pic]')) e.preventDefault(); });
     p.addEventListener('keydown', e => {
       const stop = () => { e.preventDefault(); e.stopPropagation(); };
