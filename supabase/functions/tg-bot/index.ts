@@ -34,6 +34,8 @@ Deno.serve(withWebCors(createTgBotHandler({
     botUsername: Deno.env.get("TG_BOT_USERNAME") || "",
     appUrl: Deno.env.get("TG_BOT_APP_URL") || "https://bokdoong.com/work/app/",
     functionUrl: `${supabaseUrl}/functions/v1/tg-bot`,
+    // 텔레그램 찾기 Worker(공개 주소, 비밀값 아님). 설계 docs/design/tg-search-d1.md
+    tgSearchUrl: "https://find.bokdoong.com",
   },
   features: FEATURES,
   commands,

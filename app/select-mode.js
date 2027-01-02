@@ -21,6 +21,7 @@ export function holdPick(items, keys) {
 // 추정 원인 대비: 크롬 계열은 누름(사용자 활성) 없이 넣은 기록 칸을 브라우저 뒤로가기에서 건너뛸 수 있다(그러면 뒤로가기가 고르기를 끄지 않고
 // 직전 화면으로 간다). 꾹 누르기(contextmenu·타이머)처럼 누름이 아직 없을 때 켜지면 겹은 손을 떼는(누름이 생기는) 순간 연다.
 // leaveText(선택): 글을 돌려주면 뒤로가기로 닫기 전에 라우터의 공용 확인창이 그 글로 묻는다([나가기]·[머물기], [머물기]면 겹 그대로).
+// reopen(선택): 뒤로가기로 닫은 겹에 [앞으로]로 돌아오면 부른다. 받는 값 = 그 겹에서 마지막으로 sync(true, {at})·open({at})에 준 것(한 겹에서 여러 개를 이어 봤으면 마지막 것). 그사이 지워졌으면 아무것도 열지 말고 false를 돌려준다(라우터가 온 칸으로 돌아간다).
 // 반환: sync(on) 켜짐에 맞춰 열거나 닫기, close() 닫기(뒤로가기로 이미 빠졌으면 fromBack), get isOpen, settled()(닫은 겹의 뒤로가기 도착).
 const ACTIVATION_EVENTS = ['pointerup', 'touchend', 'mousedown', 'keydown', 'click'];
 function whenActivated(run) {
@@ -32,10 +33,11 @@ function whenActivated(run) {
   for (const t of ACTIVATION_EVENTS) w.addEventListener(t, go, true);
   return () => { if (!done) { done = true; off(); } };
 }
-export function createBackLayer(layer, {router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null, leaveText = null} = {}) {
-  let opened = null, waiting = null;
-  const put = adoptOnly => router()?.layer?.open(layer, {close: ({ask} = {}) => { if (canLeave?.() === false) return false; const text = leaveText?.(); if (text && ask && !ask(text, {ok: '나가기'})) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
-  const open = ({adoptOnly = false} = {}) => {
+export function createBackLayer(layer, {router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null, leaveText = null, reopen = null} = {}) {
+  let opened = null, waiting = null, seat = {at: undefined};
+  const put = adoptOnly => { const mine = seat; return router()?.layer?.open(layer, {close: ({ask} = {}) => { if (canLeave?.() === false) return false; const text = leaveText?.(); if (text && ask && !ask(text, {ok: '나가기'})) return false; opened = null; onBack?.(); return true; }, adoptOnly, ...(reopen ? {reopen: () => reopen(mine.at)} : {})}) || null; };
+  const open = ({adoptOnly = false, at} = {}) => {
+    if (at !== undefined) { if (!opened && !waiting) seat = {at}; else seat.at = at; }
     if (!layer || opened || waiting) return;
     // 새로고침으로 돌아온 기록 칸에 이 겹이 이미 적혀 있으면 새 칸을 넣지 않으므로 누름을 기다리지 않고 바로 이어받는다(기다리는 사이 뒤로 가면 닫히지 않던 것).
     opened = put(true); if (opened) return;
@@ -52,7 +54,7 @@ export function createBackLayer(layer, {router = () => globalThis.window?.KPTURo
   const close = ({fromBack = false} = {}) => { waiting?.(); waiting = null; const l = opened; opened = null; if (!fromBack && l) last = Promise.resolve(l.close()); return last; };
   return {
     // adoptOnly: 새 칸을 쌓지 않고, 새로고침·앞으로 가기로 돌아온 기록에 이 겹이 적혀 있을 때만 이어받는다.
-    sync(on, {adoptOnly = false} = {}) { if (on) open({adoptOnly}); else if (opened || waiting) close(); },
+    sync(on, {adoptOnly = false, at} = {}) { if (on) open({adoptOnly, at}); else if (opened || waiting) close(); },
     open, close,
     get isOpen() { return !!opened; },
     // 마지막으로 닫은 겹의 뒤로가기가 도착하면 풀린다.
