@@ -37,13 +37,17 @@ export function placeRequest(body) {
 const clean = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '');
 // 큰 고장 이름은 짧게('○○특별시' → '○○', '○○도'는 그대로).
 const short = v => v.replace(/(특별자치시|특별자치도|특별시|광역시)$/, '') || v;
+// 한 단계의 이름 고르기: 답 하나에 결과가 여럿이고 이름마다 쓰인 언어가 다를 수 있어(AddressComponent.languageCode), 한글로 적힌 것을 먼저 쓴다.
+// 다른 글자로 된 이름이 둘 이상이면 서로 다른 곳이 섞였을 수 있어 첫 결과를 그대로 둔다. 한글이 없으면 받은 글자 그대로(옮겨 적지 않는다).
+const HANGUL = /[가-힣]/;
+const pick = list => { if (!list?.length) return ''; const other = new Set(list.filter(v => !HANGUL.test(v))); return other.size > 1 ? list[0] : list.find(v => HANGUL.test(v)) || list[0]; };
 // 역지오코딩 답(v4 GeocodeLocation: {results:[{addressComponents:[{longText, types:[]}]}]}) → 이름.
 // 나라 안(KR): '시·도 구·시·군 동·읍·면'(길·건물·번지는 넣지 않음). 나라 밖: '도시, 나라'. 아무것도 없으면 ''(이름 없는 곳 — 다시 묻지 않는다). 모양이 틀리면 null(저장하지 않음).
 export function placeName(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const results = raw.results === undefined ? [] : raw.results;
   if (!Array.isArray(results)) return null;
-  const got = {};
+  const all = {}, got = {};
   let country = '';
   const KINDS = ['administrative_area_level_1', 'administrative_area_level_2', 'locality', 'sublocality_level_1', 'sublocality_level_2', 'postal_town'];
   for (const r of results.slice(0, 10)) {
@@ -51,10 +55,11 @@ export function placeName(raw) {
     for (const p of parts) {
       const types = Array.isArray(p?.types) ? p.types : [], text = clean(p?.longText);
       if (!text) continue;
-      if (types.includes('country')) { got.country ||= text; country ||= clean(p.shortText).toUpperCase(); }
-      for (const k of KINDS) if (types.includes(k)) got[k] ||= text;
+      if (types.includes('country')) { (all.country ||= []).push(text); country ||= clean(p.shortText).toUpperCase(); }
+      for (const k of KINDS) if (types.includes(k)) (all[k] ||= []).push(text);
     }
   }
+  for (const k of Object.keys(all)) got[k] = pick(all[k]);
   const uniq = list => list.filter((v, i) => v && list.indexOf(v) === i);
   if (country === 'KR') {
     return uniq([short(got.administrative_area_level_1 || ''), short(got.locality || ''), got.administrative_area_level_2, got.sublocality_level_1, got.sublocality_level_2]).slice(-3).join(' ').slice(0, NAME_MAX);

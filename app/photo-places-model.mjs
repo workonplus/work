@@ -3,6 +3,7 @@
 // - 위치를 정하는 차례: 그 사진 원본 → 같은 사진의 다른 사본 원본 → 내가 넣은 위치(이슈 5619번). 여기 한 곳이 정하고 모든 화면이 같이 쓴다.
 // - 같은 사진 한 장으로 세기는 있는 규칙(photo-sources-model.mjs pairUp) 하나를 쓴다. 한쪽에만 위치가 있으면 그 위치를 빌린다.
 // - 장소 = 약 150m 칸(지오해시 7글자)을 사진 많은 칸부터 PLACE_M(300m) 안의 칸끼리 묶은 것. 열쇠는 가장 많은 칸(이름을 묻는 칸)이라 늘 같은 자료면 같은 답이다.
+// - 이름을 안 뒤에는 같은 이름의 자리를 한 줄로 합친다(photo-place-names.mjs, 이슈 5627번). 이름을 묻는 것은 자리마다, 보이는 것은 합친 것이다.
 // - 지도 점과 목록은 이 묶음 하나를 같이 쓴다(두 곳의 장수가 다를 수 없다). 좌표는 화면 메모리에만 있다.
 import {pairUp, twinCopies, phoneToItem} from './photo-sources-model.mjs';
 import {toItem} from './photos-model.mjs';
@@ -57,7 +58,7 @@ export function joinSources({od = [], phone = [], odNone = 0} = {}) {
   return {items, noloc, phoneNone, none: noloc.length + phoneNone + (Number.isInteger(odNone) && odNone > 0 ? odNone : 0), copies: twinCopies(pairs)};
 }
 
-const newer = (a, b) => (a.taken_at < b.taken_at ? 1 : a.taken_at > b.taken_at ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+export const newer = (a, b) => (a.taken_at < b.taken_at ? 1 : a.taken_at > b.taken_at ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /** 대표 사진(Q13 추천안): 별표한 것 가운데 가장 최근, 없으면 가장 최근. items는 최근 먼저. */
 export const repOf = (items, isStarred = () => false) => items.find(isStarred) || items[0] || null;
 
@@ -80,8 +81,9 @@ export function groupPlaces(items) {
     const photos = mine.flatMap(c => c.own).sort(newer);
     out.push({key: seed.cell, cells: mine.map(c => c.cell), lat: seed.lat, lon: seed.lon, items: photos, n: photos.length, to: photos[0].day, from: photos.reduce((d, x) => (x.day < d ? x.day : d), photos[0].day)});
   }
-  return out.sort((a, b) => b.n - a.n || newer(a.items[0], b.items[0]) || (a.key < b.key ? -1 : 1));
+  return out.sort(bigger);
 }
+export const bigger = (a, b) => b.n - a.n || newer(a.items[0], b.items[0]) || (a.key < b.key ? -1 : 1);
 
 /** 서버 이름 줄 [[칸, 자동, 바꾼]] → Map(칸 → {auto, custom}). auto ''= 이름 없는 곳, null = 아직 모름. */
 export function namesMap(rows) {

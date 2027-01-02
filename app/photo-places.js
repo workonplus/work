@@ -6,7 +6,8 @@
 // - 지도를 못 쓰면(아직 켜지 않음·사용량 끝) 지도 대신 한 줄 + 목록. 지도가 없는 목록에도 이름 출처('Google Maps')를 적는다(구글 정책).
 // - 이 파일이 장소 칸(host 안 하나)의 유일한 그리는 곳이다. 장소 하나의 사진 격자([모두 보기])는 사진 화면의 지금 격자를 쓴다(cx.showAll).
 import {joinSources, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, cellOf, NO_NAME} from './photo-places-model.mjs';
-import {readMapConfig, readPoints, readNames, askNames, renamePlace, readPhonePlaces, readCanPut} from './photo-places-data.js';
+import {mergePlaces} from './photo-place-names.mjs';
+import {readMapConfig, readPoints, readNames, askNames, renamePlaces, readPhonePlaces, readCanPut} from './photo-places-data.js';
 import {putPlaces} from './photo-user-places.js';
 import {putText} from './photo-noloc-model.mjs';
 import {PLACE_M, distanceM} from './time-photos-model.mjs';
@@ -34,7 +35,7 @@ const button = (className, attrs = {}, text = null) => { const b = make('button'
  */
 export function createPhotoPlaces(cx) {
   const {rt, phone, host} = cx;
-  let run = 0, loading = null, data = null, failed = false, places = [], names = new Map(), config = null, map = null, mapBad = '', mapping = null;
+  let run = 0, loading = null, data = null, failed = false, spots = [], places = [], names = new Map(), config = null, map = null, mapBad = '', mapping = null;
   let at = null, sheetLayer = null, listOpen = false, shownRows = STEP, asking = false, naming = false, sig = '', tail = null;
   const asked = new Set(); // 이번 접속에서 이미 물은 칸(이름을 못 받아도 되풀이해 묻지 않는다)
 
@@ -83,7 +84,11 @@ export function createPhotoPlaces(cx) {
   const canOpen = () => data.put && (data.full ? nolocItems().length : data.odNone) > 0;
   function group() {
     const items = data.joined.items.filter(it => !cx.gone(it));
-    places = groupPlaces(items);
+    spots = groupPlaces(items); merge();
+  }
+  // 같은 이름의 자리는 한 줄로(묻는 것은 자리마다, 보이는 것은 합친 것).
+  function merge() {
+    places = mergePlaces(spots, names);
     if (at) at = places.find(p => p.key === at.key) || places.find(p => p.cells.includes(at.key)) || null;
   }
 
@@ -169,7 +174,7 @@ export function createPhotoPlaces(cx) {
     asking = true;
     try {
       for (let i = 0; naming && i < ASKS; i++) {
-        const [cells] = askCells(places, names, asked), mine = run;
+        const [cells] = askCells(spots, names, asked), mine = run;
         if (!cells || !cx.shown()) break;
         cells.forEach(c => asked.add(c));
         let got; try { got = await askNames(rt, cells); } catch { break; }
@@ -178,7 +183,12 @@ export function createPhotoPlaces(cx) {
         if (got.names.length) paintNames();
         if (!got.more) break;
       }
-    } finally { asking = false; if (naming) { naming = false; if (data) paintNames(); } }
+    } finally { asking = false; if (naming) { naming = false; if (data) named(); } }
+  }
+  // 이름이 정해진 뒤: 합쳐지거나 갈라지는 줄이 있을 때만 한 번 다시 그리고, 아니면 글자만 바꾼다.
+  function named() {
+    const sign = () => places.map(p => `${p.key}|${p.n}`).join(), was = sign(); merge();
+    if (sign() !== was && cx.shown()) paint(); else paintNames();
   }
   // 받은 이름만 그 자리 글자로 바꾼다(줄을 다시 만들지 않는다).
   function paintNames() {
@@ -190,7 +200,7 @@ export function createPhotoPlaces(cx) {
   }
   // 좌표 하나의 이름: 가까운 장소가 있으면 그 이름, 없으면 그 칸 이름. 모르면 null.
   function knownName(at) {
-    const p = places.find(x => distanceM(x, at) <= PLACE_M), n = p && placeName(p, names); if (n?.known) return n.text;
+    const p = spots.find(x => distanceM(x, at) <= PLACE_M), n = p && placeName(p, names); if (n?.known) return n.text;
     const c = names.get(cellOf(at.lat, at.lon)); return c?.custom || (c && c.auto !== null ? c.auto || NO_NAME : null);
   }
   // 모르면 서버에 그 칸 하나를 묻는다(하루 몫 안에서). 끝내 모르면 ''.
@@ -203,19 +213,21 @@ export function createPhotoPlaces(cx) {
   }
   function rename(p, trigger) {
     if (!p) return;
-    const now = nameOf(p); let input;
+    // 합친 장소면 그 안 자리 모두에 같은 이름을 붙인다(하나만 바꾸면 그 줄이 갈라진다).
+    const now = nameOf(p), was = p.spots.map(s => { const {cell} = placeName(s, names); return [cell, names.get(cell)?.custom || null]; }); let input;
+    const put = list => { for (const [cell, custom] of list) names.set(cell, {auto: names.get(cell)?.auto ?? null, custom: custom || null}); named(); };
+    const send = async (list, old) => { put(list); const bad = new Set(await renamePlaces(rt, list)); if (bad.size) put(old.filter(([c]) => bad.has(c))); return !bad.size; };
     openFormModal({id: 'photosPlaceName', className: 'photos-name-modal', title: '이름 바꾸기', okLabel: '저장', trigger, foot: '비우고 저장하면 원래 이름으로 돌아가요',
       fill: body => {
         input = make('input'); input.type = 'text'; input.maxLength = 60; input.autocomplete = 'off'; input.dataset.plName = ''; input.setAttribute('aria-label', '장소 이름'); input.value = now.known ? now.text : '';
         body.append(input); requestAnimationFrame(() => input.select()); return '[data-pl-name]';
       },
       onSubmit: async () => {
-        const name = cleanPlaceName(input.value), had = names.get(now.cell);
+        const name = cleanPlaceName(input.value);
         if (name === now.text || (!name && !now.custom)) return true;
-        const put = custom => { names.set(now.cell, {auto: had?.auto ?? null, custom: custom || null}); paintNames(); };
-        put(name);
-        try { await renamePlace(rt, now.cell, name); } catch { put(had?.custom); return '저장하지 못했어요. 다시 눌러 주세요.'; }
-        cx.notify(name ? '이름을 바꿨어요' : '원래 이름으로 돌렸어요', {label: '이름 바꾸기', undo: async () => { await renamePlace(rt, now.cell, had?.custom || ''); put(had?.custom); return true; }});
+        const next = was.map(([c]) => [c, name || null]);
+        if (!await send(next, was)) return '저장하지 못했어요. 다시 눌러 주세요.';
+        cx.notify(name ? '이름을 바꿨어요' : '원래 이름으로 돌렸어요', {label: '이름 바꾸기', undo: async () => { if (!await send(was, next)) throw new Error('photo_places'); return true; }});
         return true;
       }});
   }
@@ -337,7 +349,7 @@ export function createPhotoPlaces(cx) {
     regroup() { if (data) group(); },
     drop({fromBack = false} = {}) { const l = sheetLayer; sheetLayer = null; at = null; if (!fromBack) l?.close(); },
     get place() { return at; },
-    reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; map?.stop(); map = null; mapBad = ''; },
+    reset() { run++; loading = null; data = null; failed = false; spots = []; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; map?.stop(); map = null; mapBad = ''; },
     view: () => map?.view() || null,
   };
 }
