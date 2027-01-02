@@ -1,0 +1,75 @@
+# 자동 찾는 말을 쓸지 정하는 서버 규칙(app_photo_word_shown)의 낱말 목록 — 설계 docs/design/photo-clip-words.md 15-5절
+# 이 파일이 기준이다. 서버 함수의 목록과 다르면 tests/photo-clip-dict.test.mjs가 실패한다. 사진으로 알 수 없어 빼는 낱말은 ko-dict-off.tsv에 따로 있다.
+# 칸(TAB 구분): 갈래	번호	ko
+# keep = 옛 인식기(mlkit:)가 붙였어도 쓰는 낱말: 사진 전체로 보이는 큰 것(자연·장소·동물·음식·탈것·큰 가구). 몸에 걸친 것·작은 물건·표정·행사·분위기 말은 넣지 않는다.
+# face = 얼굴에 걸친 작은 것: 훑기 판 1이 사진 전체로 붙인 줄(clip:1:<번호>)은 쓰지 않는다. 얼굴 자리를 따로 보는 판 2부터는 쓴다.
+keep	nature-0064	하늘
+keep	nature-0066	구름
+keep	nature-0071	노을
+keep	nature-0081	달
+keep	weather-0004	눈
+keep	nature-0091	무지개
+keep	food-0031	밤
+keep	nature-0019	바다
+keep	nature-0018	해변
+keep	nature-0044	강
+keep	nature-0050	호수
+keep	nature-0058	폭포
+keep	nature-0001	산
+keep	nature-0108	숲
+keep	nature-0093	사막
+keep	plant-0003	나무
+keep	plant-0004	나뭇잎
+keep	plant-0002	식물
+keep	plant-0001	꽃
+keep	plant-0005	풀
+keep	plant-0006	정원
+keep	place-0088	공원
+keep	place-0021	도로
+keep	place-0030	다리
+keep	place-0003	건물
+keep	place-0004	고층 건물
+keep	place-0031	탑
+keep	place-0032	성
+keep	animal-0001	개
+keep	animal-0039	고양이
+keep	animal-0167	새
+keep	animal-0218	물고기
+keep	animal-0246	나비
+keep	animal-0059	반려동물
+keep	food-0001	음식
+keep	food-0012	채소
+keep	food-0011	과일
+keep	food-0748	빵
+keep	food-0682	피자
+keep	food-0775	케이크
+keep	food-0631	초밥
+keep	food-0390	국수
+keep	food-0818	디저트
+keep	food-0914	와인
+keep	food-0841	커피
+keep	vehicle-0001	자동차
+keep	vehicle-0012	버스
+keep	vehicle-0045	기차
+keep	vehicle-0058	자전거
+keep	vehicle-0061	오토바이
+keep	vehicle-0106	비행기
+keep	food-0014	배
+keep	place-0256	방
+keep	place-0261	부엌
+keep	place-0257	침실
+keep	place-0265	욕실
+keep	object-0020	책상
+keep	object-0021	의자
+keep	object-0022	소파
+keep	place-0072	수영장
+keep	animal-0244	수족관
+keep	event-0007	불꽃놀이
+keep	event-0008	모닥불
+keep	scene-0038	셀카
+keep	person-0012	사람들
+keep	scene-0309	아기
+keep	text-0067	화면 캡처
+face	clothing-0153	안경
+face	person-0049	안경 쓴 사람
+face	clothing-0152	선글라스
