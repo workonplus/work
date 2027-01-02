@@ -90,12 +90,12 @@ export function scopesOf(run, items, runs) {
 /** 접힌 칸 묶음에서 지금 그릴 장수. cols = 한 줄 칸 수, rows = 펼친 줄 수. 마지막 칸은 '+n'이 쓴다. */
 export const foldCount = (n, cols, rows = FOLD_ROWS) => (n <= FOLD_OVER ? n : n <= cols * rows ? n : cols * rows - 1);
 
-/** 최근 쓴 위치(같은 점은 한 번, 최근 먼저). 서버 줄 [{lat, lon}]. */
-export function recentSpots(rows, max = 4) {
+/** 최근 쓴 위치(같은 점·같은 동네(alike)는 한 번, 최근 먼저). 서버 줄 [{lat, lon}]. */
+export function recentSpots(rows, max = 4, alike = () => false) {
   const out = [];
   for (const r of rows || []) {
     if (typeof r?.lat !== 'number' || typeof r?.lon !== 'number') continue;
-    if (!out.some(x => near(x, r))) out.push({lat: r.lat, lon: r.lon});
+    if (!out.some(x => near(x, r) || alike(x, r))) out.push({lat: r.lat, lon: r.lon});
     if (out.length === max) break;
   }
   return out;

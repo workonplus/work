@@ -108,7 +108,8 @@ export async function createPlaceMap(cx) {
       if (!fitted) { fitted = true; fit(); }
     },
     names() { for (const p of places) { const had = markers.get(p.key); if (had) had.m.title = `${cx.label(p)}, 사진 ${p.n}장`; } },
-    focus(p) { map.setCenter({lat: p.lat, lng: p.lon}); if ((map.getZoom() || 0) < 15) map.setZoom(15); },
+    // 목록 줄: 자리가 하나면 그리로, 합친 줄이면 그 자리들이 모두 보이게(low = 아래를 가리는 장소 판 높이).
+    focus(p, low = 0) { if (p.spots?.length > 1) { map.fitBounds(bounds(p.spots), {top: 48, left: 48, right: 48, bottom: 48 + Math.min(low, el.clientHeight / 2)}); return; } map.setCenter({lat: p.lat, lng: p.lon}); if ((map.getZoom() || 0) < 15) map.setZoom(15); },
     fit,
     // 위치 고르기 창이 이 지도를 잠깐 쓴다(지도를 새로 만들지 않는다 — 만들기 = 사용량 1건): 빈 곳 누르기 = tap({lat, lon}), 장소 점 = place(장소). end()면 보던 자리로 돌아간다.
     pick({tap, place}) {

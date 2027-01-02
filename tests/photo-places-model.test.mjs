@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as M from '../app/photo-places-model.mjs';
+import {koPlace, mergePlaces, SAME_M} from '../app/photo-place-names.mjs';
 import {cellCenter, CELL_RE} from '../supabase/functions/photo-places/model.mjs';
 import {parsePhotoView, photoViewValue} from '../app/photos-model.mjs';
 import {parsePrefs} from '../app/view-prefs.js';
@@ -60,6 +61,32 @@ test('이름: 바꾼 이름 > 자동 이름 > 아직 모름(빈 글). 이름 없
   assert.deepEqual(chunks.map(c => c.length), [20, 20, 4]); assert.deepEqual(M.askCells([p], M.namesMap([[k, '', null]])), []); assert.equal(M.namesMap([['bad', 'x'], null, 'y']).size, 0);
 });
 
+test('한글 이름: 나라까지 같은 널리 알려진 도시만 바꾸고, 표에 없는 마을·다른 나라의 같은 이름·한국 동네는 받은 그대로', () => {
+  for (const [a, b] of [['Oslo, 노르웨이', '오슬로, 노르웨이'], ['München, 독일', '뮌헨, 독일'], ['munich, 독일', '뮌헨, 독일'], ['Zürich, 스위스', '취리히, 스위스'], ['Kraków, 폴란드', '크라쿠프, 폴란드'], ['Praha, 체코', '프라하, 체코'], ['Praha, 체키아', '프라하, 체키아'], ['Đà Nẵng, 베트남', '다낭, 베트남'],
+    ['Washington, D.C., 미국', 'Washington, D.C., 미국'], ['Paris, 미국', 'Paris, 미국'], ['Zzmaeul, 스위스', 'Zzmaeul, 스위스'], ['오슬로, 노르웨이', '오슬로, 노르웨이'], ['가상시 가상구 가짜동', '가상시 가상구 가짜동'], ['독일', '독일'], ['', '']]) assert.equal(koPlace(a), b, a);
+});
+
+test('합치기: 300m 넘게 떨어진 같은 동네는 한 줄(장수·날짜·칸을 모두 모음), 멀리 있는 같은 이름·모르는 곳·이름 없는 곳은 따로', () => {
+  const spots = M.groupPlaces(od(row('a', '2026-11-10', 10, 20), row('b', '2026-11-12', 10, 20), row('c', '2026-03-01', 10.02, 20.02), row('d', '2026-12-05', 10.04, 20), row('e', '2026-11-11', 12, 20), row('f', '2026-11-11', 30, 20), row('g', '2026-11-11', 31, 20), row('h', '2026-11-11', 40, 20), row('i', '2026-11-11', 40.01, 20))), k = (...p) => M.cellOf(...p);
+  assert.equal(spots.length, 8);
+  const names = M.namesMap([[k(10, 20), '가짜동', null], [k(10.02, 20.02), '가짜동', null], [k(10.04, 20), '가짜동', null], [k(12, 20), '가짜동', null], [k(30, 20), '', null], [k(31, 20), '', null]]), got = mergePlaces(spots, names);
+  assert.deepEqual(got.map(p => [p.key, p.n, p.from, p.to, p.spots.length])[0], [k(10, 20), 4, '2026-03-01', '2026-12-05', 3]);
+  assert.deepEqual(got[0].items.map(x => x.id), ['d', 'b', 'a', 'c'], '최근 먼저'); assert.deepEqual(new Set(got[0].cells), new Set([k(10, 20), k(10.02, 20.02), k(10.04, 20)]));
+  assert.equal(got.length, 6, '먼 같은 이름 1 + 이름 없는 곳 2 + 모르는 곳 2는 그대로'); assert.ok(M.cellOf(12, 20) === got.find(p => p.items[0].id === 'e').key && SAME_M < 220000);
+  assert.equal(got.reduce((s, p) => s + p.n, 0), 9); assert.deepEqual(mergePlaces(spots, new Map()).map(p => p.key), spots.map(p => p.key), '이름을 모르면 자리 그대로');
+  // 한 자리에만 내가 붙인 이름은 그 자리만 갈라지고, 모든 자리에 붙이면 한 줄로 남는다.
+  const one = new Map(names); one.set(k(10.02, 20.02), {auto: '가짜동', custom: '우리 텃밭'});
+  assert.deepEqual(mergePlaces(spots, one).filter(p => ['a', 'b', 'c', 'd'].includes(p.items[0].id)).map(p => [M.placeName(p, one).text, p.n]), [['가짜동', 3], ['우리 텃밭', 1]]);
+  const all = new Map(names); for (const s of got[0].spots) all.set(s.key, {auto: '가짜동', custom: '우리 동네'});
+  assert.deepEqual([mergePlaces(spots, all)[0].n, M.placeName(mergePlaces(spots, all)[0], all).text], [4, '우리 동네']);
+});
+
+test('합치기는 사진 5만 장·자리 2천 곳에서도 한 번 그리는 시간 안', () => {
+  const list = M.rowsItems(Array.from({length: 50000}, (_, i) => row(`p${i}`, '2026-11-10', 10 + (i % 2000) * 0.01, 20, `p${i}.jpg`, i)), 'onedrive'), spots = M.groupPlaces(list), names = new Map(spots.map((s, i) => [s.key, {auto: `가상동${i % 300}`, custom: null}]));
+  const t = performance.now(), got = mergePlaces(spots, names), ms = performance.now() - t;
+  assert.equal(got.reduce((s, p) => s + p.n, 0), 50000); assert.ok(ms < 500, `${ms}ms`);
+});
+
 test('글: 기간·장수·끝 줄·배지·폰 안내', () => {
   const s = (a, b) => M.spanText(a, b, '2026-12-30');
   assert.deepEqual([s('2026-11-14', '2026-11-14'), s('2026-11-14', '2026-11-15'), s('2026-11-14', '2026-12-02'), s('2024-11-14', '2024-11-15'), s('2024-11-14', '2026-01-02'), s('', '')], ['11월 14일', '11월 14일~15일', '11월 14일~12월 2일', '2024년 11월 14일~15일', '2024년~2026년', '']);
@@ -82,7 +109,8 @@ test('보기 값: 예전 photo_view.cal(달력 안 장소)은 읽지도 적지�
 });
 
 test('소스: 지도 스크립트 주소는 지도 파일 한 곳, 열쇠 글자 없음, 사진 화면은 장소 화면을 나중에 부른다', () => {
-  const read = f => readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'), files = ['photo-places.js', 'photo-places-data.js', 'photo-places-map.js', 'photos-places-link.js', 'photo-places-model.mjs'];
+  const read = f => readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'), files = ['photo-places.js', 'photo-places-data.js', 'photo-places-map.js', 'photos-places-link.js', 'photo-places-model.mjs', 'photo-place-names.mjs'];
   for (const f of files) { const t = read(f); assert.doesNotMatch(t, /AIza/, f); assert.equal(/maps\.googleapis\.com/.test(t), f === 'photo-places-map.js', f); }
-  assert.doesNotMatch(read('photos.js') + read('photos-places-link.js'), /^import .*'\.\/photo-places(?:-map|-data)?\.js'/m); assert.match(read('photo-places.js'), /import\('\.\/photo-places-map\.js'\)/);
+  assert.doesNotMatch(read('photos.js') + read('photos-places-link.js'), /^import .*'\.\/photo-places(?:-map|-data)?\.js'/m); assert.doesNotMatch(read('photos.js') + read('photos-places-link.js') + read('photo-places-model.mjs'), /(?:from|import\()\s*'\.\/photo-place-names/, '짝 표는 [지도]를 열 때만');
+  assert.match(read('photo-places.js'), /import\('\.\/photo-places-map\.js'\)/);
 });

@@ -117,6 +117,12 @@ test('이름 만들기: 나라 안은 시·구·동, 나라 밖은 도시·나�
   assert.ok(abroad([part(['locality'], '가'.repeat(200)), part(['country'], '나'.repeat(200), 'ZZ')]).length <= 80);
 });
 
+test('이름 만들기: 결과마다 언어가 달라도 같은 단계의 한글 이름을 쓴다. 다른 글자 이름이 둘이면 첫 결과 그대로, 한글이 없으면 받은 글자 그대로', () => {
+  const many = (...cities) => M.placeName({ results: cities.map(c => ({ addressComponents: [part(['locality'], c), part(['country'], '노르웨이', 'NO')] })) });
+  assert.equal(many('Oslo', '오슬로'), '오슬로, 노르웨이'); assert.equal(many('오슬로', 'Oslo'), '오슬로, 노르웨이');
+  assert.equal(many('Bergen', 'Oslo', '오슬로'), 'Bergen, 노르웨이'); assert.equal(many('Zzmaeul'), 'Zzmaeul, 노르웨이');
+});
+
 test('소스: 서버 키를 읽지 않고, 열쇠는 이름만 있다', () => {
   const src = ['handler.ts', 'index.ts', 'model.mjs'].map(f => readFileSync(new URL('../../supabase/functions/photo-places/' + f, import.meta.url), 'utf8')).join('\n');
   assert.doesNotMatch(src, /SERVICE_ROLE|AIza|[?&]key=/); assert.doesNotMatch(src, /log\([^)]*(?:message|cells|names)\b/);
