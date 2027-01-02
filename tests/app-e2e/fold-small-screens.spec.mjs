@@ -10,7 +10,7 @@ import { openFold } from './helpers/fold-rich.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { holdTouch } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
-import { laidOutBox } from './helpers/laid-out.mjs';
+import { laidOutBox, laidOutRect } from './helpers/laid-out.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
 import { W1, W2, P1, fixture, openCalls } from './helpers/call-feed-server.mjs';
 import { plantsServer, garden, PDEF, PL, HOME } from './helpers/plants-server.mjs';
@@ -55,7 +55,8 @@ test('① 저장한 글 412: 막대 자리 파일이 늦게 와도 오류·빈 �
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   let free; const gate = new Promise(r => { free = r; });
   await page.route(/\/row-pick-seat\.js/, async r => { await gate; await r.continue(); });
-  await size(page, 412); await openReading(page); const rows = page.locator('#readingView .rd-row'), top = () => rows.first().evaluate(e => Math.round(e.getBoundingClientRect().top)), was = await top();
+  await size(page, 412); await openReading(page); const rows = page.locator('#readingView .rd-row'); await laidOutBox(rows.first()); await settle(page);
+  const top = async () => (await laidOutRect(rows.first())).top, was = await top(); expect(was, '줄이 제자리에 놓인 뒤 잰다').toBeGreaterThan(0);
   await pick(page, rows.first(), true);
   await rows.last().evaluate(e => { e.parentElement.append(document.createElement('i')); }); await settle(page); // 고르는 동안 목록이 바뀜
   expect(errors).toEqual([]); await expect(bar(page)).toHaveCount(0); expect(await top(), '기다리는 동안 줄 자리').toBe(was);
