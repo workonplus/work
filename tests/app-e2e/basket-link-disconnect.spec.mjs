@@ -155,6 +155,19 @@ for(const [kind,link,modal] of [['조직','l1','#wdModal'],['사업영역','l2',
  await page.goBack();await expect(page.locator(modal)).toBeHidden();await expect(text).toBeVisible();expect(f.errors).toEqual([]);
 });
 
+// 요청 5553번: 뒤로 돌아온 뒤 [앞으로] → 뒤로를 되풀이해도 읽던 노트가 열린 채다(두 번째 뒤로부터 글이 닫힌 목록으로 지나갔다).
+for(const width of [412,690,884,1280])test(`note screen: 조직 chip, back · forward · back keeps the note open ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});const f=await basket(page);await openList(page,width);await openBasketUpdate(page,'n');
+ const text=page.locator('[data-basket-read-text]'),now=()=>page.evaluate(()=>window.KPTURouter.current);await expect(text).toBeVisible();
+ await page.locator('[data-basket-state] [data-basket-chip-open="l1"]').click();await expect(page.locator('#wdModal')).toBeVisible();
+ await page.goBack();await expect.poll(now).toBe('basket');await expect(text).toBeVisible();
+ for(let n=0;n<2;n++){
+  await page.goForward();await expect.poll(now).toBe('team');
+  await page.goBack();await expect.poll(now).toBe('basket');await expect(text).toBeVisible();await expect(page.locator('#wdModal')).toBeHidden();
+ }
+ await page.goBack();await expect(text).toBeHidden();expect(await now()).toBe('basket');expect(f.errors).toEqual([]);
+});
+
 // 요청 5553번: 창 파일을 받는 사이 뒤로 가 노트만 닫으면 그 창이 목록 위에 뒤늦게 뜨지 않는다. 다시 누르면 열린다.
 for(const [kind,link,file,modal] of [['조직','l1','workplace-detail.js','#wdModal'],['사업영역','l2','project-system-v3.js','#ps3DetailModal']])for(const width of [412,1280])test(`note screen: ${kind} chip, then back to the list while it loads — no late window ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});let free,asked=0;const gate=new Promise(r=>{free=r;});
