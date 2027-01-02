@@ -257,6 +257,7 @@
 
 - 폰 앱이 폰 안에서 ML Kit 이미지 라벨링(앱에 묶인 기본 모델 — 인식에 네트워크를 쓰지 않음)으로 폰 사진에 '찾는 말'을 붙인다. 사진·작은 그림은 폰 밖으로 나가지 않는다.
 - PV2(설계 `docs/design/photo-clip-words.md` 14절): 앱에 묶인 사진 뜻 모델(SigLIP 2 B/16 사진 쪽 fp16 ONNX, github 판만)과 한국어 낱말 사전(`app/photo-labels/ko-dict.tsv`, assets로 그대로 묶음)으로 사진마다 문턱(0.01) 이상·최대 8개 낱말을(사진으로 가를 수 없는 낱말 `app/photo-labels/ko-dict-off.tsv`는 고르기 전에 뺌), 글이 있을 법한 사진은 사진 속 한국어 글자 낱말(최대 8개)도 고른다. 모델 파일은 저장소에 없고 빌드 전에 `android-app/scripts/fetch-photo-clip.py`가 받아 `src/github/assets/photo-clip/lock.json` 지문으로 확인한다. 옛 ML Kit 라벨링(`words.json`)은 뺐다(`words.json`은 웹·옛 기록용으로 남김).
+- 얼굴 자리 낱말(설계 17절): 사람 묶기가 찾아 둔 얼굴 네모를 잘라 같은 모델로 안경 쓴 사람·선글라스·헬멧을 따로 본다(`PhotoFaceWords`, 표 `src/github/assets/photo-clip/face-words.json`). 얼굴을 또 찾지 않고 얼굴 줄은 읽기만 한다.
 - 서버로는 위젯 세션으로 `app_photo_words`에 자동 말(`origin=auto`, 사진 열쇠 `ms:<번호>`, 낱말, `clip:<훑기 판>:<사전 id>` 또는 `ocr:<훑기 판>`, 점수, 찍은 날)만 200줄씩 겹침 무시로 넣는다. 사람이 지운 자동 말(숨긴 줄)은 서버가 건드리지 않아 다시 붙지 않는다. 고치기·지우기는 웹 화면만 한다. 위젯 세션이 보낼 수 있는 본문 모양은 `PhotoWordsRules.allowedBody`가 고정한다.
 - WorkManager 주기 작업(6시간, 배터리 부족 아님·인터넷 — 충전·기기 쉼 조건 없음, 2026-12-02 사용자 결정), 한 번에 300장 또는 8분. 처음 한 번은 최신 사진부터 전체, 그 뒤 새 사진만. 진행 위치(이 폰 사진 번호)는 앱 전용 설정 파일에만(이 폰에만 뜻이 있는 작업 위치라 서버에 두지 않는다).
 - 내 프로필 '계정' 장의 '폰 사진 찾는 말 만들기' 스위치(기본 켬)와 'n / N장' 한 줄(`app/phone-photo-words-line.js`, 다리 `words:state`·`words:on`·`words:off`). 끄면 작업을 지우고 이미 만든 말은 그대로 둔다. 플레이 판(폰 사진 보기 없음)은 `words:state:none` → 줄 없음.

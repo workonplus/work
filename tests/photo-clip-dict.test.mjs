@@ -182,3 +182,19 @@ test('build.py: 허용 라이선스는 apache-2.0·mit뿐, 파이썬 문법 통�
   if (r.error) return; // 파이썬 없는 곳
   assert.equal(r.status, 0, r.stderr);
 });
+
+test('얼굴 자리 낱말 표: 사전에 있는 말, 측정과 같은 자르기, 서버가 쓰는 점수, 문서에 잰 값', () => {
+  const t = JSON.parse(read('android-app/app/src/github/assets/photo-clip/face-words.json'));
+  const py = read('scripts/photo-clip/faces.py');
+  assert.equal(Number(/^KS = \(([0-9.]+),/m.exec(py)[1]), t.scale);
+  assert.equal(Number(/^UP = ([0-9.]+)/m.exec(py)[1]), t.up);
+  const line = new Map(dictText.split('\n').map(l => l.split('\t')).map(c => [c[0], c[2]]));
+  const doc = read('docs/design/photo-clip-words.md').split('\n## 17.')[1];
+  for (const w of [...t.words, ...t.owns]) assert.equal(line.get(w.id), w.ko);
+  for (const w of t.words) {
+    assert.ok(w.cut >= 0.9 && w.cut < 1, w.ko);
+    assert.equal(Buffer.from(w.w, 'base64').length, 768, w.ko);
+    assert.match(doc, new RegExp(`^\\| ${w.ko} \\|.*\\*\\*넣음\\*\\*, ${w.cut.toFixed(4)} \\|$`, 'm'));
+    assert.ok(!off.some(r => r[0] === w.id), w.ko);
+  }
+});
