@@ -25,7 +25,7 @@ const BODY = `(() => {
       el.addEventListener('pointerdown', e => { from = {x: e.clientX, y: e.clientY, w: world(this.c)}; moved = false; });
       window.addEventListener('pointermove', e => { if (!from) return; const k = 2 ** this.z, dx = e.clientX - from.x, dy = e.clientY - from.y; if (Math.abs(dx) + Math.abs(dy) > 6) moved = true; if (!moved) return; this.c = unworld({x: from.w.x - dx / k, y: from.w.y - dy / k}); this.lay(); });
       window.addEventListener('pointerup', () => { if (from && moved) this.idle(); from = null; });
-      el.addEventListener('click', e => { if (!moved && !e.target.closest('[data-fake-mark]')) event.trigger(this, 'click', {}); });
+      el.addEventListener('click', e => { if (!moved && !e.target.closest('[data-fake-mark]')) { const r = el.getBoundingClientRect(), k = 2 ** this.z, c = world(this.c), s = this.size(); event.trigger(this, 'click', {latLng: unworld({x: c.x + (e.clientX - r.left - s.w / 2) / k, y: c.y + (e.clientY - r.top - s.h / 2) / k})}); } });
       el.addEventListener('wheel', e => { e.preventDefault(); this.setZoom(this.z + (e.deltaY < 0 ? 1 : -1)); }, {passive: false});
       new ResizeObserver(() => this.lay()).observe(el);
       this.idle();

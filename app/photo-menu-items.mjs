@@ -26,6 +26,10 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   untag: '앨범에서 빼기',
   restore: '폰으로 되돌리기',
   rename: '이름 바꾸기',
+  // 이슈 5619번: 위치 없는 사진에 위치 넣기, 내가 넣은 위치 바꾸기·지우기. 고르기 막대·사진 메뉴·정보 칸이 같은 말을 쓴다.
+  locPut: '위치 넣기',
+  locSet: '위치 바꾸기',
+  locDel: '위치 지우기', // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
   edit: '수정',
   detail: '정보',
   delete: '삭제',
@@ -89,7 +93,7 @@ export const PHOTO_BAR_MENUS = Object.freeze({
   }),
   selectBar: Object.freeze({
     share: Object.freeze([...SEND_ROWS, 'down', 'native']),
-    more: Object.freeze(['record', 'tag', 'untag', 'restore', 'rename', 'info', 'descAdd']),
+    more: Object.freeze(['record', 'tag', 'untag', 'restore', 'rename', 'info', 'locSet', 'locDel', 'descAdd']),
   }),
 });
 // 아래 줄 칸 안 펼침 항목의 글자(아이콘 없이 글자만). 칸 이름과 달리 '무엇을 하는지' 풀어 쓴 이름. 없으면 PHOTO_ACT_TEXT 이름.

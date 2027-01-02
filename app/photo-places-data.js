@@ -26,6 +26,25 @@ export async function readPoints(rt, {all = false} = {}) {
   }
   return {on, rows, none};
 }
+/** 사진 번호 바로 앞 자리(이 글자 다음부터 읽으면 그 번호가 맨 앞에 온다). 끝 글자를 하나 낮추고 'zz'를 붙인다 — 글자 차례를 어떻게 정하든(바이트·사전) 같은 답. */
+export function beforeId(id) {
+  const c = id.slice(-1), head = id.slice(0, -1);
+  if (/[1-9b-zB-Z]/.test(c)) return `${head}${String.fromCharCode(c.charCodeAt(0) - 1)}zz`;
+  return /[aA]/.test(c) ? `${head}9zz` : head;
+}
+/** 원드라이브 사진 한 장의 줄(지도와 같은 서버 함수 — 위치를 정하는 규칙이 한 곳). 색인에 없으면 null. */
+export async function readPoint(rt, id) {
+  const v = await rpc(rt, 'app_photo_place_points', {p_all: true, p_after: beforeId(id), p_limit: 20});
+  if (!v || !Array.isArray(v.rows)) throw new Error('photo_places');
+  return v.rows.find(r => r[0] === id) || null;
+}
+/** 위치를 넣을 수 있는 서버인가: 새 지도 함수는 줄 끝에 '내가 넣음' 칸을 준다. 줄이 하나도 없으면 표를 한 번 물어본다(아직 없으면 거짓 — 단추가 안 보인다). */
+export async function readCanPut(rt, od) {
+  if (!od.on) return false;
+  if (od.rows.length) return od.rows[0].length >= 11;
+  if (!od.none) return false;
+  try { return Array.isArray(await rt.api('/rest/v1/app_photo_user_places?select=item_id&limit=1', {singleFlight: false})); } catch { return false; }
+}
 export async function readNames(rt) {
   const v = await rpc(rt, 'app_photo_place_names_read', {});
   if (!v || !Array.isArray(v.names)) throw new Error('photo_places');

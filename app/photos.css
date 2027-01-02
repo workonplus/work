@@ -483,3 +483,9 @@
 #appView #photosView .photos-pp-mate .photos-face{ width:32px; }
 #appView #photosView .photos-pp-mate small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
 #appView #photosView .photos-pp-mate:is(:hover,[aria-pressed="true"]){ background:var(--kptu-surface-subtle); }
+/* 크게 보기 정보 칸 '찍은 곳' 줄(이슈 5619번): 이름 · 내가 넣음 · [바꾸기] [지우기] */
+#appView #photosView .diary-viewer-info .photos-spot{ display:flex; align-items:center; gap:var(--ds-gap-pane); min-width:0; }
+#appView #photosView .photos-spot-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-spot-mine{ flex:none; color:var(--ds-photo-muted); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-spot .photos-spot-act{ position:relative; flex:none; width:auto; min-width:0; height:auto; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; color:var(--ds-photo-ink); font:inherit; text-decoration:underline; text-underline-offset:2px; }
+#appView #photosView .photos-spot .photos-spot-act::after{ content:""; position:absolute; inset:-12px -4px; }

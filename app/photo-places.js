@@ -5,8 +5,11 @@
 // - 장소가 아직 0곳인데 폰 사진 안내(허용·읽는 중·지금 읽기)가 남았으면 '보일 장소가 없다'고 하고 그 안내를 잇는다. 지도를 받는 중이면 기다림 모양 그대로 둔다('못 연다'고 하지 않는다).
 // - 지도를 못 쓰면(아직 켜지 않음·사용량 끝) 지도 대신 한 줄 + 목록. 지도가 없는 목록에도 이름 출처('Google Maps')를 적는다(구글 정책).
 // - 이 파일이 장소 칸(host 안 하나)의 유일한 그리는 곳이다. 장소 하나의 사진 격자([모두 보기])는 사진 화면의 지금 격자를 쓴다(cx.showAll).
-import {joinSources, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, NO_NAME} from './photo-places-model.mjs';
-import {readMapConfig, readPoints, readNames, askNames, renamePlace, readPhonePlaces} from './photo-places-data.js';
+import {joinSources, rowItem, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, cellOf, NO_NAME} from './photo-places-model.mjs';
+import {readMapConfig, readPoints, readPoint, readNames, askNames, renamePlace, readPhonePlaces, readCanPut} from './photo-places-data.js';
+import {putPlaces} from './photo-user-places.js';
+import {putText} from './photo-noloc-model.mjs';
+import {PLACE_M, distanceM} from './time-photos-model.mjs';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {openFormModal} from './small-form-modal.js';
@@ -19,13 +22,15 @@ import {seoulDateKey} from './meeting-time.js';
 await partStyles('photo-places');
 
 const STRIP = 12, STEP = 60, ASKS = 10, MIN_H = 300;
+const NOTICE_MS = 6000; // 수천 장을 한 번에 넣을 수 있어 [되돌리기]를 조금 더 둔다
 const WIDE = globalThis.matchMedia?.(SPLIT_QUERY);
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const button = (className, attrs = {}, text = null) => { const b = make('button', className, text); b.type = 'button'; for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v); return b; };
 
 /**
  * cx: {rt, phone, host(그릴 칸), use() → {onedrive, gdrive, phone}(지금 켠 출처), hide() → 끈 폰 폴더 인자, photo(item) → 작은 그림 요소, isStarred(item), gone(item) → 지운 사진인가,
- *  shown() → 지금 이 보기인가, open(items, index)(크게 보기), showAll({title, items, back})(그 장소 사진 격자), notify(text, opts), dark()}
+ *  shown() → 지금 이 보기인가, open(items, index)(크게 보기), showAll({title, items, cells})(그 장소 사진 격자),
+ *  noloc()(위치 없는 사진 화면 열기), changed()(내가 넣은 위치·이름이 바뀜 — 떠 있는 격자·정보 칸을 다시), notify(text, opts), dark()}
  */
 export function createPhotoPlaces(cx) {
   const {rt, phone, host} = cx;
@@ -36,10 +41,10 @@ export function createPhotoPlaces(cx) {
   // ---- 뼈대(한 번 만들어 다시 쓴다: 지도 칸을 떼었다 붙여도 지도는 그대로) ----
   const wrap = make('div', 'photos-places'); wrap.dataset.photosPlaces = '';
   const mapBox = make('div', 'photos-pl-map'), side = make('div', 'photos-pl-side');
-  const line = button('photos-pl-line', {'data-pl-line': '', 'aria-expanded': 'false', 'aria-controls': 'photosPlList'}), list = make('div', 'photos-pl-list'), note = make('div', 'photos-pl-note');
+  const bar = make('div', 'photos-pl-bar'), go = button('photos-pl-go', {'data-pl-noloc': ''}), line = button('photos-pl-line', {'data-pl-line': '', 'aria-expanded': 'false', 'aria-controls': 'photosPlList'}), list = make('div', 'photos-pl-list'), note = make('div', 'photos-pl-note');
   list.id = 'photosPlList'; list.setAttribute('role', 'list'); list.setAttribute('aria-label', '장소 목록');
   mapBox.setAttribute('role', 'region'); mapBox.setAttribute('aria-label', '사진 지도');
-  side.append(line, note, list); wrap.append(mapBox, side);
+  bar.append(line, go); side.append(bar, note, list); wrap.append(mapBox, side);
   const today = () => seoulDateKey(new Date());
   // 이름: 아직 묻는 중이면 '…' 자리(공용 기다림), 더 물을 수 없는데 모르면 '이름 없는 장소'.
   const nameOf = p => { const n = placeName(p, names); return n.known ? n : {...n, wait: naming, text: naming ? '' : NO_NAME}; };
@@ -47,27 +52,35 @@ export function createPhotoPlaces(cx) {
   const spoken = p => { const n = nameOf(p); return n.text || '장소'; };
 
   // ---- 읽기 ----
-  async function read() {
+  // full = 위치 없는 원드라이브 줄까지([위치 없는 사진]을 열 때만 — 그 전에는 장수만 받는다).
+  async function read(full) {
     const use = cx.use();
     const ph = use.phone ? await readPhonePlaces(phone, await cx.hide()) : null;
     const joined = !!ph?.rows.length; // 폰 줄이 있을 때만 위치 없는 원드라이브 줄까지 받아 같은 사진을 한 장으로 센다(나가는 양 줄이기)
-    const [od, got, conf] = await Promise.all([use.onedrive ? readPoints(rt, {all: joined}) : {on: false, rows: [], none: 0}, readNames(rt), config?.on ? config : readMapConfig(rt)]);
-    return {ph, od, joined, got, conf};
+    const [od, got, conf] = await Promise.all([use.onedrive ? readPoints(rt, {all: joined || full}) : {on: false, rows: [], none: 0}, readNames(rt), config?.on ? config : readMapConfig(rt)]);
+    return {ph, od, full: joined || full, got, conf, put: await readCanPut(rt, od)};
   }
   const keyOf = () => { const u = cx.use(); return `${!!u.onedrive}|${!!u.phone}`; };
-  function load({quiet = false} = {}) {
+  function load({quiet = false, full = !!data?.full} = {}) {
     const mine = ++run;
     sig = keyOf(); if (!quiet) { data = null; failed = false; }
-    loading = read().then(v => {
+    loading = read(full).then(v => {
       if (mine !== run) return;
       config = v.conf; names = v.got.names; failed = false;
-      data = {ph: v.ph, joined: joinSources({od: rowsItems(v.od.rows, 'onedrive'), phone: rowsItems(v.ph?.rows, 'phone'), odNone: v.joined ? 0 : v.od.none})};
-      naming = v.conf.names === true; group();
-    }, () => { if (mine === run && !data) failed = true; })
+      data = {ph: v.ph, od: rowsItems(v.od.rows, 'onedrive'), phone: rowsItems(v.ph?.rows, 'phone'), full: v.full, odNone: v.full ? 0 : v.od.none, put: v.put};
+      naming = v.conf.names === true; join();
+    }, () => { if (mine === run && (!data || (full && !data.full))) failed = true; })
       .then(async () => { if (mine === run && data) await needMap(); })
-      .finally(() => { if (mine !== run) return; loading = null; if (cx.shown()) paint(); });
+      .finally(() => { if (mine !== run) return; loading = null; if (cx.shown()) paint(); cx.changed(); });
     return loading;
   }
+  // 두 출처를 합치고(같은 사진 한 장) 장소로 묶는다. 사진 번호 → 가진 줄도 여기서 한 번.
+  let held = new Map();
+  function join() { data.joined = joinSources({od: data.od, phone: data.phone, odNone: data.odNone}); held = new Map([...data.joined.noloc, ...data.joined.items].map(it => [it.id, it])); group(); }
+  const nolocItems = () => (data?.full ? data.joined.noloc.filter(it => !cx.gone(it)) : []);
+  // 지도 끝 줄과 [위치 없는 사진] 화면의 장수는 이 한 곳에서 센다.
+  const noneCount = () => (data.full ? nolocItems().length + data.joined.phoneNone : data.joined.none);
+  const canOpen = () => data.put && (data.full ? nolocItems().length : data.odNone) > 0;
   function group() {
     const items = data.joined.items.filter(it => !cx.gone(it));
     places = groupPlaces(items);
@@ -75,8 +88,8 @@ export function createPhotoPlaces(cx) {
   }
 
   // ---- 지도(장소 화면을 열 때만, 장소가 하나라도 있을 때만 부른다) ----
-  function needMap() {
-    if (map || mapBad || !places.length) return null;
+  function needMap(even = false) {
+    if (map || mapBad || (!places.length && !even)) return null;
     if (!config?.on) { mapBad = config?.off ? 'off' : 'fail'; return null; }
     return (mapping ||= import('./photo-places-map.js').then(m => m.createPlaceMap({key: config.key, mapId: config.mapId, dark: cx.dark, photo: cx.photo, isStarred: cx.isStarred, label: spoken, open: openPlace, tap: closeSheet, fail: () => mapFailed()}))
       .then(made => { if (mapBad) { made.stop(); return; } map = made; }, () => { mapBad ||= 'fail'; }).finally(() => { mapping = null; }));
@@ -87,19 +100,19 @@ export function createPhotoPlaces(cx) {
   const wide = () => !!WIDE?.matches;
   function paint() {
     if (!data || (mapping && !mapBad)) { host.innerHTML = failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72}); return; }
-    if (!places.length && !phoneLine(data.ph)) { host.innerHTML = emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 지도로 볼 수 있어요.'); return; }
+    if (!places.length && !phoneLine(data.ph) && !canOpen()) { host.innerHTML = emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 지도로 볼 수 있어요.'); return; }
     if (wrap.parentElement !== host || host.childElementCount !== 1) host.replaceChildren(wrap);
     wrap.classList.toggle('is-wide', wide()); wrap.classList.toggle('no-map', !map);
     paintMap(); paintLine(); paintList(); paintSheet(); size();
     void askMissing();
   }
   function paintMap() {
-    if (map) { if (map.el.parentElement !== mapBox) mapBox.replaceChildren(map.el); map.set(places); }
+    if (map) { if (!lent && map.el.parentElement !== mapBox) mapBox.replaceChildren(map.el); map.set(places); }
     else mapBox.replaceChildren(make('p', 'photos-pl-off', !places.length ? '아직 지도에 보일 장소가 없어요' : mapBad === 'off' ? '지도는 아직 켜지 않았어요 · 목록으로 보여요' : '지금은 지도를 열 수 없어요 · 목록으로 보여요'));
   }
   const opened = () => listOpen || wide() || !map;
   function paintLine() {
-    line.innerHTML = wide() || !map ? '' : chevHtml(false); line.append(sumText(places.length, data.joined.none));
+    line.innerHTML = wide() || !map ? '' : chevHtml(false); go.hidden = !canOpen(); go.textContent = go.hidden ? '' : `위치 없는 사진 ${countText(noneCount())}`; line.append(sumText(places.length, go.hidden ? noneCount() : 0));
     line.setAttribute('aria-expanded', String(opened())); line.disabled = wide() || !map;
     wrap.classList.toggle('is-open', opened());
     // 폰 사진 안내(권한·아직 안 읽음)와 구글 드라이브 안내는 목록 위 한 줄씩. 지도가 없을 때도 보인다.
@@ -148,7 +161,7 @@ export function createPhotoPlaces(cx) {
   }
   const mark = () => { for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current'); };
   function closeSheet() { if (!at) return; at = null; const l = sheetLayer; sheetLayer = null; paintSheet(); mark(); l?.close(); }
-  function showAll() { const p = at; if (p) cx.showAll({title: spoken(p), items: p.items, copies: data.joined.copies}); }
+  function showAll() { const p = at; if (p) cx.showAll({title: spoken(p), items: p.items, cells: p.cells, copies: data.joined.copies}); }
 
   // ---- 이름 ----
   async function askMissing() {
@@ -174,6 +187,19 @@ export function createPhotoPlaces(cx) {
     for (const r of list.querySelectorAll('[data-pl-place]')) { const p = by.get(r.dataset.plPlace); if (!p) continue; putName(r.querySelector('.photos-pl-name'), nameOf(p)); r.setAttribute('aria-label', `${spoken(p)}, 사진 ${p.n}장, ${spanText(p.from, p.to, today())}`); }
     const b = at && wrap.querySelector('[data-pl-sheet] b'); if (b) putName(b, nameOf(at));
     map?.names();
+  }
+  // 좌표 하나의 이름: 가까운 장소가 있으면 그 이름, 없으면 그 칸 이름. 모르면 null.
+  function knownName(at) {
+    const p = places.find(x => distanceM(x, at) <= PLACE_M), n = p && placeName(p, names); if (n?.known) return n.text;
+    const c = names.get(cellOf(at.lat, at.lon)); return c?.custom || (c && c.auto !== null ? c.auto || NO_NAME : null);
+  }
+  // 모르면 서버에 그 칸 하나를 묻는다(하루 몫 안에서). 끝내 모르면 ''.
+  async function nameOfSpot(at) {
+    if (!data && !names.size) { try { names = (await readNames(rt)).names; } catch { /* 아래에서 묻는다 */ } }
+    const got = knownName(at); if (got !== null) return got;
+    const cell = cellOf(at.lat, at.lon); asked.add(cell);
+    try { for (const [c, auto] of (await askNames(rt, [cell])).names) names.set(c, {auto, custom: names.get(c)?.custom || null}); } catch { /* 이름 없이 */ }
+    return knownName(at) ?? '';
   }
   function rename(p, trigger) {
     if (!p) return;
@@ -212,6 +238,7 @@ export function createPhotoPlaces(cx) {
     if (b.matches('[data-pl-retry]')) { void load(); paint(); return; }
     if (!wrap.contains(b)) return;
     if (b.matches('[data-pl-line]')) { if (dragged) { dragged = false; return; } toggleList(!listOpen); return; }
+    if (b.matches('[data-pl-noloc]')) { closeSheet(); cx.noloc(); return; }
     if (b.matches('[data-pl-close]')) { closeSheet(); return; }
     if (b.matches('[data-pl-all]')) { showAll(); return; }
     if (b.dataset.plPhoto) { cx.open(at.items, Number(b.dataset.plPhoto)); return; }
@@ -240,14 +267,99 @@ export function createPhotoPlaces(cx) {
     if (cx.shown() && wrap.isConnected) paintLine();
   });
 
+  // ---- 내가 넣은 위치: 바로 화면에 반영하고 뒤에서 차례로 저장한다. 안 들어간 것은 제자리로, 들어간 장수는 사실대로. ----
+  let chain = Promise.resolve(), busy = null, lent = false, turnNo = 0; // turnNo: 서버에서 다시 읽은 자료로 바꿀 때마다(그 전에 미리 반영한 것은 다시 얹는다)
+  const stamp = () => `${run}|${turnNo}`;
+  const mineOf = id => { const it = held.get(id); return it?.mine ? {lat: it.lat, lon: it.lon} : null; };
+  // rows = [[번호, 위도|null, 경도|null]…], have = 번호 → 사진(아직 안 받은 사진에 넣을 때 그 칸을 더한다: 정보 칸에서 바로 넣기)
+  function apply(rows, have = null) {
+    if (!data || !rows.length) return;
+    const by = new Map(rows.map(r => [r[0], r]));
+    data.od = data.od.map(it => {
+      const r = by.get(it.id); if (!r) return it;
+      by.delete(it.id); const {lat, lon, mine, ...bare} = it;
+      return r[1] === null ? bare : {...bare, lat: r[1], lon: r[2], mine: true};
+    });
+    for (const r of by.values()) {
+      const it = have?.get(r[0]); if (!it || r[1] === null) { sig = ''; continue; } // 모르는 사진: 다음에 지도를 열 때 새로 읽는다
+      const {lat, lon, mine, ...bare} = it; data.od = [...data.od, {...bare, lat: r[1], lon: r[2], mine: true}]; data.odNone = Math.max(0, data.odNone - 1);
+    }
+    join();
+  }
+  const repaint = () => { if (cx.shown() && data) paint(); cx.changed(); };
+  async function save(rows, before, was, have) {
+    let fresh = null;
+    const back = ids => ids.map(id => { const w = before.get(id); return [id, w?.lat ?? null, w?.lon ?? null]; });
+    const got = await putPlaces(rt, rows, {was: id => before.get(id), step: n => { busy.done = n; cx.changed({progress: true}); },
+      reread: async () => { const r = await readPoints(rt, {all: true}); fresh = r.rows; return new Map(r.rows.map(x => [x[0], {lat: x[4], lon: x[5], mine: x[10] === true}])); }});
+    const want = new Map(rows.map(r => [r[0], r])), ok = got.doneIds.map(id => want.get(id));
+    if (fresh && data) { data.od = rowsItems(fresh, 'onedrive'); data.full = true; data.odNone = 0; turnNo++; join(); apply(ok, have); }
+    else if (got.leftIds.length || got.unsureIds.length || got.badIds.length) apply(back([...got.leftIds, ...got.unsureIds, ...got.badIds]));
+    else if (was !== stamp()) apply(ok, have);
+    if (got.unsureIds.length) sig = '';
+    return got;
+  }
+  let jobs = 0; // 아직 서버에 다 적지 못한 일(차례를 기다리는 것도)
+  function turn(rows, before, have) {
+    apply(rows, have); repaint(); const was = stamp(); jobs++;
+    const go = chain.then(async () => { busy = {done: 0, n: rows.length}; cx.changed({progress: true}); try { return await save(rows, before, was, have); } finally { jobs--; busy = null; repaint(); } });
+    chain = go.catch(() => {}); return go;
+  }
+  // 다 적기 전에 떠나면 남은 사진은 저장되지 않는다: 앱은 저절로 새로 열지 않고, 새로고침·창 닫기에는 브라우저가 한 번 묻는다(habit-note.js와 같은 방식).
+  window.addEventListener('kptu:before-reload', e => { if (jobs) e.preventDefault(); });
+  window.addEventListener('beforeunload', e => { if (jobs) { e.preventDefault(); e.returnValue = ''; } });
+  /** items에 at({lat, lon})을 넣거나(null이면 지우기) 알림 한 줄과 [되돌리기]를 띄운다. name은 알림에 쓸 이름. */
+  const put = (items, at, name = '') => putSets([{items, at}], name || '선택한 곳');
+  /** 여러 곳에 한꺼번에([한꺼번에 넣기]): sets = [{items, at}]. 저장도 알림도 [되돌리기]도 한 번이다. name = null이면 곳 이름 없이 장수만. */
+  async function putSets(sets, name = null) {
+    const list = new Map(), to = new Map(), at = sets[0]?.at || null; // at 없음 = 지우기
+    for (const s of sets) for (const x of s.items) if (x.kind === 'od' && !x.video) { list.set(x.id, x); to.set(x.id, s.at); }
+    const ids = [...list.keys()]; if (!ids.length) return;
+    const before = new Map(ids.map(id => [id, mineOf(id) || (list.get(id).mine ? list.get(id) : null)]));
+    const got = await turn(ids.map(id => [id, to.get(id)?.lat ?? null, to.get(id)?.lon ?? null]), before, list), some = got.doneIds.length;
+    const sum = {done: some, bad: got.badIds.length, left: got.leftIds.length, unsure: got.unsureIds.length}, text = putText(sum, name, !at);
+    cx.notify(text, {error: some < ids.length, ms: NOTICE_MS, ...(some ? {label: at ? `${countText(some)} 위치 넣기` : `${countText(some)} 위치 지우기`, undo: async () => { // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
+      const r = await turn(got.undo, new Map(got.undo.map(([id]) => [id, to.get(id)])), list), n = r.doneIds.length;
+      return n === got.undo.length ? true : {status: 'failed', message: `${countText(n)}만 되돌렸어요 · ${countText(got.undo.length - n)}은 되돌리지 못했어요`};
+    }} : {})});
+  }
+
+  // ---- 사진 한 장의 위치([정보] '찍은 곳'): 지도를 안 열었어도 지도와 같은 답. 서버 함수(넣은 위치와 원본 가르기)와 joinSources(폰 사본)가 정하고 여기서는 정하지 않는다. ----
+  let phoneMap = null;
+  const phoneItem = async id => (await (phoneMap ||= Promise.resolve(data?.ph ? data.phone : Promise.resolve(cx.hide()).then(h => readPhonePlaces(phone, h)).then(v => rowsItems(v?.rows, 'phone'))).then(l => new Map(l.map(x => [x.id, x]))))).get(id) || null;
+  /** 답: {item(위치가 있으면 lat·lon·mine), can(넣을 수 있는 서버인가)} | null(색인에 없음). copies = 그 사진의 숨은 사본들. */
+  async function one(item, copies = []) {
+    if (item.kind === 'phone') { const p = await phoneItem(item.id); return typeof p?.lat === 'number' ? {item: p, can: false} : null; }
+    const row = await readPoint(rt, item.id), od = row && rowItem(row, 'onedrive'); if (!od) return null;
+    const twin = typeof od.lat !== 'number' || od.mine ? copies.find(c => c.kind === 'phone') : null, p = twin && await phoneItem(twin.id), j = joinSources({od: [od], phone: p ? [p] : []});
+    return {item: [...j.items, ...j.noloc].find(x => x.id === od.id) || od, can: row.length >= 11};
+  }
+
   return {
+    put, putSets, nameOfSpot, knownName, one,
+    /** 자료가 있게(지도를 안 열었어도). full = 위치 없는 사진까지. 못 읽으면 거짓. */
+    async ready({full = false} = {}) { if (loading) await loading; if (!data || sig !== keyOf() || (full && !data.full)) await load({quiet: !!data, full}); return !!data && (!full || data.full); },
+    get canPut() { return !!data?.put; }, get full() { return !!data?.full; }, get failed() { return failed; }, get busy() { return busy; },
+    get noloc() { return nolocItems(); }, get phoneNone() { return data?.joined.phoneNone || 0; }, total: () => (data ? noneCount() : 0),
+    /** 원래 위치가 없는 원드라이브 사진 전부(내가 넣은 것도) — 카메라 묶음을 나누는 재료. */
+    bare: () => (data ? data.od.filter(x => x.mine || typeof x.lat !== 'number') : []),
+    spot: id => (sig && held.get(id)) || null, // 새로 읽어야 할 자료(sig 없음)로는 답하지 않는다
+    often: n => places.slice(0, n), find: cells => places.find(p => p.key === cells[0]) || places.find(p => cells.includes(p.key)) || null, dateOf: p => spanText(p.from, p.to, today()),
+    /** 위치 고르기 창이 지도를 잠깐 빌린다(into = 놓을 칸). 못 쓰면 null. end()면 지도 화면의 보던 자리 그대로. */
+    async lendMap(into, hooks) {
+      await needMap(true); if (!map || !into.isConnected) return null;
+      lent = true; into.replaceChildren(map.el); map.set(places);
+      const p = map.pick(hooks);
+      return {...p, end: () => { lent = false; p.end(); if (cx.shown() && data) paintMap(); }};
+    },
     render() { if (!data || sig !== keyOf()) { if (!loading || sig !== keyOf()) void load(); } else group(); paint(); },
-    refresh() { sig = ''; },
+    refresh() { sig = ''; phoneMap = null; },
     items: () => data?.joined.items || [],
     setItems(list) { if (data) data.joined = {...data.joined, items: list}; },
+    regroup() { if (data) group(); },
     drop({fromBack = false} = {}) { const l = sheetLayer; sheetLayer = null; at = null; if (!fromBack) l?.close(); },
     get place() { return at; },
-    reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; map?.stop(); map = null; mapBad = ''; },
+    reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; held = new Map(); phoneMap = null; map?.stop(); map = null; mapBad = ''; },
     view: () => map?.view() || null,
   };
 }
