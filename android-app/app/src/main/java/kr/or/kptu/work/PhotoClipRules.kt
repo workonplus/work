@@ -11,6 +11,8 @@ object PhotoClipRules {
     const val LOCK_ASSET = "$DIR/lock.json"
     const val MANIFEST_ASSET = "$DIR/manifest.json"
     const val DICT_ASSET = "ko-dict.tsv"
+    /** 사진 한 장으로는 맞고 틀림을 가를 수 없어 붙이지 않는 낱말(사전은 모델 준비물과 줄 순서로 묶여 있어 따로 둔다). */
+    const val OFF_ASSET = "ko-dict-off.tsv"
     /** 글자 인식 낱말의 점수(모델 점수와 섞지 않는다 — 사진 속에 그 글자가 실제로 보였다는 뜻). */
     const val OCR_SCORE = 1f
 
@@ -25,6 +27,8 @@ object PhotoClipRules {
 
     data class Lock(
         val scanVersion: Int,
+        /** 사진 숫자 묶음(닮은 사진)의 판 — 모델이 바뀔 때만 오른다. 고르기 값만 바뀐 다시 훑기에서는 숫자 묶음을 다시 만들지 않는다. */
+        val lookVersion: Int,
         val method: String,
         val dictSha256: String,
         val dictCount: Int,
@@ -40,6 +44,8 @@ object PhotoClipRules {
         val o = MiniJson.obj(MiniJson.parse(json)) ?: throw IllegalArgumentException("root")
         val v = MiniJson.num(o["scan_version"])?.toInt() ?: throw IllegalArgumentException("scan_version")
         require(v in 1..9999) { "scan_version" }
+        val look = MiniJson.num(o["look_version"])?.toInt() ?: throw IllegalArgumentException("look_version")
+        require(look in 1..v) { "look_version" }
         val method = MiniJson.str(o["method"]) ?: throw IllegalArgumentException("method")
         require(method in setOf("ko", "en", "mix")) { "method" }
         val dictSha = MiniJson.str(o["dict_sha256"]) ?: ""
@@ -71,7 +77,7 @@ object PhotoClipRules {
             files[name] = bytes
         }
         require(files.keys.count { it.endsWith(".onnx") } == 1 && "words-$method.f16" in files && "manifest.json" in files) { "files" }
-        return Lock(v, method, dictSha, count, pick, ocrMax, files)
+        return Lock(v, look, method, dictSha, count, pick, ocrMax, files)
     }
 
     // ── 모델 설명(manifest.json, 모델을 만든 workflow가 씀) ──
@@ -135,6 +141,22 @@ object PhotoClipRules {
             out += Entry(p[0], p[1], p[2])
         }
         require(version && out.isNotEmpty()) { "version" }
+        return out
+    }
+
+    /** 붙이지 않을 낱말 목록(id·낱말·까닭·대신 찾을 말) → 사전 줄 번호. 사전에 없는 줄이나 낱말이 다른 줄이 있으면 IllegalArgumentException. */
+    fun off(tsv: String, dict: List<Entry>): Set<Int> {
+        val at = HashMap<String, Int>()
+        dict.forEachIndexed { i, e -> at[e.id] = i }
+        val out = HashSet<Int>()
+        for (line in tsv.split('\n')) {
+            val l = line.removeSuffix("\r")
+            if (l.isBlank() || l.startsWith("#")) continue
+            val p = l.split('\t')
+            require(p.size == 4) { "off columns" }
+            val i = at[p[0]] ?: throw IllegalArgumentException("off id")
+            require(dict[i].ko == p[1] && out.add(i)) { "off word" }
+        }
         return out
     }
 
@@ -220,9 +242,10 @@ object PhotoClipRules {
 
     /**
      * 문턱 이상, 점수 높은 순으로 최대 top개. 이미 고른 낱말과 숫자 묶음이 아주 가까운(코사인 > near) 낱말은 건너뛴다(같은 뜻 둘 붙지 않게, 점수 높은 쪽만).
+     * off = 붙이지 않을 낱말(사전 줄 번호) — 고르기 전에 빼서 빈자리를 다음 말이 채운다.
      */
-    fun pick(scores: FloatArray, words: FloatArray, dim: Int, p: Pick): List<Picked> {
-        val order = scores.indices.filter { !scores[it].isNaN() && scores[it] >= p.threshold }.sortedByDescending { scores[it] }
+    fun pick(scores: FloatArray, words: FloatArray, dim: Int, p: Pick, off: Set<Int> = emptySet()): List<Picked> {
+        val order = scores.indices.filter { it !in off && !scores[it].isNaN() && scores[it] >= p.threshold }.sortedByDescending { scores[it] }
         val out = ArrayList<Picked>()
         for (i in order) {
             if (out.size >= p.top) break
@@ -325,12 +348,13 @@ object PhotoClipRules {
         m: Manifest,
         mine: List<String> = emptyList(),
         seen: ((FloatArray) -> Unit)? = null,
+        off: Set<Int> = emptySet(),
     ): List<PhotoWordsRules.Word> {
         val image = encode(input)
         // PHO5 ⑤: 같은 사진 숫자 묶음을 '닮은 사진' 찾기에도 쓴다(다시 계산하지 않게 넘겨줌). 폰 밖으로는 PhotoLooks가 길이 1 float16으로만 보낸다.
         seen?.invoke(image)
         val s = scores(image, words, m.dim, m)
-        val picked = pick(s, words, m.dim, lock.pick)
+        val picked = pick(s, words, m.dim, lock.pick, off)
         // PHO3 ④: 글자를 읽은 사진은 그 글에 든 '내가 단 말'을 먼저(글자 낱말 상한과 따로) 더한다.
         val raw = if (lock.ocrMax > 0 && needsText(s, dict, lock.pick.textTop)) text().orEmpty() else null
         val ocr = if (raw == null) emptyList() else mineHits(raw, mine) + ocrWords(raw, lock.ocrMax)

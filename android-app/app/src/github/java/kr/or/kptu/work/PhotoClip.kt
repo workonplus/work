@@ -27,6 +27,7 @@ class PhotoClip private constructor(
     val lock: PhotoClipRules.Lock,
     private val manifest: PhotoClipRules.Manifest,
     private val dict: List<PhotoClipRules.Entry>,
+    private val off: Set<Int>,
     private val words: FloatArray,
     private val env: OrtEnvironment,
     private val session: OrtSession,
@@ -38,7 +39,7 @@ class PhotoClip private constructor(
 
     /** 작은 그림(긴 변 480 안) 한 장 → 찾는 말. seen = 사진 숫자 묶음을 받을 곳(PHO5, 닮은 사진 찾기에 다시 씀). */
     fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> =
-        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, seen)
+        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, seen, off)
 
     /** PHO5: 작은 그림 한 장 → 사진 숫자 묶음만(찾는 말은 이미 만든 사진). 글자 인식은 하지 않는다. */
     fun look(bitmap: Bitmap): FloatArray = encode(input(bitmap))
@@ -100,6 +101,7 @@ class PhotoClip private constructor(
             require(PhotoClipRules.sha256Hex(dictBytes) == lock.dictSha256) { "dict" }
             val dict = PhotoClipRules.dict(dictBytes.toString(Charsets.UTF_8))
             require(dict.size == lock.dictCount) { "dict count" }
+            val off = PhotoClipRules.off(assets.open(PhotoClipRules.OFF_ASSET).use { it.readBytes() }.toString(Charsets.UTF_8), dict)
             val words = PhotoClipRules.wordVectors(map(context, lock.wordsAsset), dict.size, manifest.dim)
             val model = map(context, lock.modelAsset)
             require(model.remaining().toLong() == lock.files[lock.modelAsset.removePrefix(PhotoClipRules.DIR + "/")]) { "model size" }
@@ -107,7 +109,7 @@ class PhotoClip private constructor(
             val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) }
             val session = options.use { env.createSession(model, it) }
             val text = if (lock.ocrMax > 0) TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) else null
-            PhotoClip(lock, manifest, dict, words, env, session, text)
+            PhotoClip(lock, manifest, dict, off, words, env, session, text)
         } catch (e: Throwable) {
             Log.w(TAG, "open " + e.javaClass.simpleName)
             null

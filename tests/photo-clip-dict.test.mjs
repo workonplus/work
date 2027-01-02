@@ -143,6 +143,7 @@ test('빼는 낱말: 서버 규칙 함수의 목록과 같고, 사전 지문은 
   const body = sql.slice(sql.indexOf('create function public.app_photo_word_shown('), sql.indexOf('revoke all on function public.app_photo_word_shown('));
   assert.deepEqual([...body.matchAll(/'([a-z]+-\d{4})'/g)].map(m => m[1]), off.map(r => r[0]));
   const lock = JSON.parse(read('android-app/app/src/github/assets/photo-clip/lock.json'));
+  assert.equal(Number(/w\.score < ([0-9.]+) /.exec(body)[1]), lock.pick.threshold, '서버 규칙과 폰의 문턱');
   assert.equal(createHash('sha256').update(dictText).digest('hex'), lock.dict_sha256);
 });
 
