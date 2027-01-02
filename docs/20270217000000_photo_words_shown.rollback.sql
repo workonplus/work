@@ -1,5 +1,5 @@
 begin;
--- 20270216000000_photo_words_shown의 짝 되돌리기(SQL Editor·폰 경로 C 전용: 두 함수를 전 본문으로 다시 정의하고 새 함수 하나를 지운다). 새 쿼리 창(+)에서 실행한다.
+-- 20270217000000_photo_words_shown의 짝 되돌리기(SQL Editor·폰 경로 C 전용: 두 함수를 전 본문으로 다시 정의하고 새 함수 하나를 지운다). 새 쿼리 창(+)에서 실행한다.
 -- 되돌리는 것: 찾기는 모든 자동 말을 다시 쓰고, 트리거는 새 결과를 겹침 무시로 둔다. 화면은 이 함수가 없으면 전처럼 모든 말을 보인다(app/photo-words.js).
 -- 되돌리지 않는 것: 그사이 새 모델 결과로 바뀐 줄의 label·점수(낱말·사진은 같다).
 set local lock_timeout = '5s';
@@ -7,7 +7,7 @@ set local statement_timeout = '60s';
 
 do $$
 begin
-  if (select count(*) from supabase_migrations.schema_migrations where version = '20270216000000' and name = 'photo_words_shown') <> 1
+  if (select count(*) from supabase_migrations.schema_migrations where version = '20270217000000' and name = 'photo_words_shown') <> 1
      or not (exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.app_photo_word_shown(public.app_photo_words)') and md5(p.prosrc) = 'dcb406b18ef35d75643aab1fa0fae362' and not p.prosecdef and p.provolatile = 'i' and p.proconfig is null and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and p.proacl::text !~ '(^|[{,])='))
      or not ((select count(*) from pg_proc p where p.proconfig = array['search_path=""'] and (
          (p.oid = to_regprocedure('public.app_photo_find(text[],date,date,integer)') and md5(p.prosrc) = '77f3364d7b3c245b464b5c049344e95c' and not p.prosecdef and p.provolatile = 's' and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and p.proacl::text !~ '(^|[{,])=')
@@ -149,5 +149,5 @@ begin
 end
 $$;
 
-delete from supabase_migrations.schema_migrations where version = '20270216000000' and name = 'photo_words_shown';
+delete from supabase_migrations.schema_migrations where version = '20270217000000' and name = 'photo_words_shown';
 commit;

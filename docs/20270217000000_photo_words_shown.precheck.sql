@@ -1,5 +1,5 @@
 -- SELECT only. Run before dry-run/apply. pg_catalog·migration 기록만 읽는다(찾는 말 내용 없음). 적용 전 기대: 모두 예.
-select 'new migration absent' as item,case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20270216000000') then '예' else '아니오' end as value
+select 'new migration absent' as item,case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20270217000000') then '예' else '아니오' end as value
 union all select 'rule function absent',case when not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'app_photo_word_shown') then '예' else '아니오' end
 union all select 'words table keeps RLS, one policy, both triggers',case when (select relrowsecurity from pg_class where oid = to_regclass('public.app_photo_words')) and (select count(*) from pg_policy where polrelid = to_regclass('public.app_photo_words')) = 1
          and (select count(*) from pg_trigger where tgrelid = to_regclass('public.app_photo_words') and tgenabled = 'O' and tgname in ('app_photo_words_auto_fix', 'app_photo_words_hide_count')) = 2 then '예' else '아니오' end

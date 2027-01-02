@@ -139,7 +139,7 @@ test('빼는 낱말: 사전의 id·낱말과 같고, 까닭과 대신 찾을 수
 });
 
 test('빼는 낱말: 서버 규칙 함수의 목록과 같고, 사전 지문은 모델을 만든 때 그대로다', () => {
-  const sql = read('supabase/migrations/20270216000000_photo_words_shown.sql');
+  const sql = read('supabase/migrations/20270217000000_photo_words_shown.sql');
   const body = sql.slice(sql.indexOf('create function public.app_photo_word_shown('), sql.indexOf('revoke all on function public.app_photo_word_shown('));
   assert.deepEqual([...body.matchAll(/'([a-z]+-\d{4})'/g)].map(m => m[1]), off.map(r => r[0]));
   const lock = JSON.parse(read('android-app/app/src/github/assets/photo-clip/lock.json'));

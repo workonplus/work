@@ -16,7 +16,7 @@ function workspace(rt) {
 const COLS = 'source,item_key,word,origin,hidden_at,created_at';
 export const wordRowId = r => JSON.stringify([r.source, r.item_key, r.word]);
 const withId = r => ({...r, id: wordRowId(r)});
-// 요청 5626번: 쓸 자동 말인지는 서버 규칙 한 곳(DB 20270216000000 app_photo_word_shown — 옛 인식기·낮은 점수·빼는 낱말)이 정한다. 화면은 규칙을 따로 갖지 않는다.
+// 요청 5626번: 쓸 자동 말인지는 서버 규칙 한 곳(DB 20270217000000 app_photo_word_shown — 옛 인식기·낮은 점수·빼는 낱말)이 정한다. 화면은 규칙을 따로 갖지 않는다.
 // 그 함수가 아직 없거나 되돌린 서버는 이 칸을 400(42703)으로 거절하므로, 그때는 규칙 없이 다시 읽어 전처럼 모두 보인다.
 const RULE = 'app_photo_word_shown';
 let rule = true;

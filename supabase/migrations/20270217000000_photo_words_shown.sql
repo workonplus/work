@@ -12,13 +12,13 @@ begin;
 -- 안 하는 것: 표·칸·색인·정책·RLS·표 권한·기존 줄 변경 없음, 데일리룩 후보(app_day_looks)·사람 이름과 낱말로 함께 찾기(app_photo_people_find — 다른 작업이 다시 만드는 중) 변경 없음, rtw 객체 없음.
 -- 권한: 새 함수와 찾기는 authenticated만(INVOKER, 주인 RLS 그대로), 트리거 함수는 실행권 없음 그대로.
 -- 적용은 커맨드센터가 docs/ops-db-workflow.md "승인 한 번 흐름"(시험 적용 먼저)으로만 한다. 이 브랜치는 적용 직전 정지.
--- 짝: docs/20270216000000_photo_words_shown.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20270217000000_photo_words_shown.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270216000000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270217000000')
      or exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'app_photo_word_shown')
      or not ((select relrowsecurity from pg_class where oid = to_regclass('public.app_photo_words')) and (select count(*) from pg_policy where polrelid = to_regclass('public.app_photo_words')) = 1
          and (select count(*) from pg_trigger where tgrelid = to_regclass('public.app_photo_words') and tgenabled = 'O' and tgname in ('app_photo_words_auto_fix', 'app_photo_words_hide_count')) = 2)
@@ -196,5 +196,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20270216000000', 'photo_words_shown', array['#5626: app_photo_word_shown(row) one rule for which auto photo words are used (no mlkit, clip score >= 0.01, listed words off); app_photo_find uses it; auto word trigger takes over an mlkit row when the new model says the same word; no table, column, index, policy, RLS or row change']);
+values ('20270217000000', 'photo_words_shown', array['#5626: app_photo_word_shown(row) one rule for which auto photo words are used (no mlkit, clip score >= 0.01, listed words off); app_photo_find uses it; auto word trigger takes over an mlkit row when the new model says the same word; no table, column, index, policy, RLS or row change']);
 commit;
