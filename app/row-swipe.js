@@ -45,6 +45,9 @@ let roots = 0;
 // 누가 손짓을 가졌으면 아무것도 하지 않는다. claimedSince는 지금까지처럼 여기서도 부를 수 있다.
 export {claimedSince};
 
+// 고르기 막대 자리 잡기(row-pick-seat.js)는 고를 때만 쓰므로 첫 화면에 싣지 않고, 줄에 손가락이 처음 닿을 때 받는다. 못 받으면 막대는 목록 흐름 안에 선다.
+let seat = null, seatRun = null;
+const loadSeat = () => seatRun ||= import('./row-pick-seat.js').then(m => { seat = m; }, () => { seat = {overlay() {}}; });
 export function bindRowSwipe(root, {row, enabled = () => true, actions, run, select = null, key = null}) {
   const none = {close() {}, picking:() => false, stopPicking() {}, pickRow() {}, picked:() => [], setPicked() {}, pickAll:() => false};
   if (!root || root.dataset.rowSwipe) return none;
@@ -158,11 +161,11 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   let inPane = false;
   function seatBar() {
     const b = ensureBar(), pane = select.seat?.() || (root.matches('.kptu-follow-pane') ? root : null);
-    if (!pane) { inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); return b; }
-    if (pane.firstElementChild === b) return b;
+    if (!pane) { const y = document.scrollingElement.scrollTop; inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); seat.overlay(b, root, null, y, {root, row}); return b; }
+    if (pane.firstElementChild === b) { seat.overlay(b, pane, pane, pane.scrollTop, {root, row}); return b; }
     // 내려 둔 목록이면 보던 줄이 그 자리에 있게 막대가 더한 높이만큼 더 내린다(다시 앉히는 때는 스크롤 값에 이미 들어 있다).
     const y = pane.scrollTop, was = pane.scrollHeight, again = inPane;
-    pane.prepend(b); inPane = true;
+    pane.prepend(b); inPane = true; seat.overlay(b, pane, pane, y, {root, row});
     if (y) pane.scrollTop = again ? y : y + pane.scrollHeight - was;
     return b;
   }
@@ -174,6 +177,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
     const sel = on ? [...pick.items].map(id => `[data-row-swipe="${rootId}"] [${select.attr}="${CSS.escape(id)}"]`).join(',') : '';
     look.textContent = sel ? `${sel}{background:var(--kptu-warning-soft);box-shadow:inset 3px 0 0 var(--kptu-warning)}` : '';
     if (!on) { inPane = false; if (bar) bar.hidden = true; return; }
+    if (!seat) { void loadSeat().then(() => { if (picking()) paintPick(); }); return; }
     ensureBar().hidden = false; const b = seatBar(); guard();
     const acts = (select.acts?.() || []).filter(a => a && a.key);
     const shown = shownIds(), all = shown.length > 0 && shown.every(id => pick.has(id)), off = !pick.size || running;
@@ -205,6 +209,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   // - 칸이 열린 채 다른 곳(다른 줄·⋯ 등 목록 안)을 누르면 닫기만 한다 — 그 누름으로 다른 줄이 열리거나 단추가 눌리지 않게(iOS 메일과 같음).
   // - 열린 칸 위에서 시작한 좌우 밀기도 그 줄을 민다(오른쪽으로 밀면 닫힘). 민 뒤 따라오는 click은 삼키므로 칸 단추는 직접 누를 때만 실행된다.
   root.addEventListener('pointerdown', e => {
+    if (pick) void loadSeat();
     // S70-64: 두 번째 손가락이 닿으면(두 손가락 벌리기·오므리기 — 줄 크기 T9) 줄 밀기가 아니다. 밀던 것은 그대로 되돌리고 아무 일도 하지 않는다
     // (오른쪽 밀기가 바로 고르기라, 벌리는 손가락 하나가 오른쪽으로 움직여도 고르기가 켜지지 않게).
     if (drag && e.pointerId !== drag.id) {
@@ -323,7 +328,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   function remark() { marks = {open:open && mark(open.el), drag:drag && (drag.el === open?.el ? null : mark(drag.el))}; if (drag && !marks.drag) marks.drag = marks.open; }
   function guard() { remark(); watch.observe(root, {childList:true, subtree:true}); }
   function follow() {
-    if (picking()) seatBar();
+    if (picking() && seat) seatBar(); // 아직 안 왔으면 loadSeat 뒤 paintPick이 세운다
     if (!open && !drag) { if (!picking()) watch.disconnect(); return; }
     const was = open, d = drag, at = marks, x = d?.state?.x || 0, onOpen = !!d && !!was && d.state === was;
     let moved = null; // 옛 열린 칸 → 새 열린 칸

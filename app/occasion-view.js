@@ -379,7 +379,8 @@ function renderSoft() {
 function push(L) {
   if (top()) top().scroll = layerEl.querySelector('.occ-layer-body')?.scrollTop || 0; // 뒤로 오면 보던 자리
   S.editing = '';
-  L.back = createBackLayer(`occasion-${S.layers.length + 1}-${L.t}`, {onBack: () => { if (top() === L) pop({fromBack: true}); }});
+  const under = S.layers.length; // [앞으로]: 지워졌거나 아래 겹이 없으면(아래 것이 지워짐) 열지 않는다
+  L.back = createBackLayer(`occasion-${under + 1}-${L.t}`, {onBack: () => { if (top() === L) pop({fromBack: true}); }, reopen: KEEP[L.t] ? () => lost(L) || S.layers.length !== under ? false : push(L) : null});
   S.layers.push(L); L.back.open(); renderLayer({keepScroll: false}); renderHome();
 }
 function pop({fromBack = false} = {}) {
