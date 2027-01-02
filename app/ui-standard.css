@@ -139,7 +139,7 @@
 
 
 /* 글 본문을 읽거나 쓰는 칸은 15px. */
-#appView #basketView .basket-read-text,#appView #basketView .basket-editor textarea{ font-size:var(--ds-text-read); }
+#appView :is(#basketView .basket-read-text,.note-read-text),#appView #basketView .basket-editor textarea{ font-size:var(--ds-text-read); }
 
 /* 읽기 화면의 상태 줄은 보조 정보 크기, 본문 속 링크는 테마 링크 색. */
 #appView #basketView [data-basket-detail] > [data-basket-state]{ font-size:var(--ds-text-section); color:var(--kptu-muted); }
@@ -846,39 +846,42 @@
 .doc-category-tag{ display:inline-flex; align-items:center; box-sizing:border-box; height:20px; padding:0 6px; border-radius:var(--kptu-radius-tag); font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-medium,500); line-height:1; vertical-align:1px; color:var(--ds-kind-other-ink); background:var(--ds-kind-other-soft); }
 
 /* UI-일기손질 ⑥: 노트 읽기의 첨부도 공용 파일 한 줄(meeting-compact.js fileLine) — 종류 색 · 이름 / 크기 · 줄 끝 작은 [Drive에서 열기]. */
-#appView :is(#basketView,#readingView) .note-files:empty{ display:none; }
-#appView :is(#basketView,#readingView) .note-files{ display:grid; margin:8px 0 12px; padding:0 12px; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); background:var(--kptu-surface); }
+#appView :is(#basketView,#readingView,#studyView) .note-files:empty{ display:none; }
+/* 접는 첨부 줄('첨부 N개' — 저장한 글·공부에서 읽는 노트): 접는 표시는 공용 꺾쇠 하나만(브라우저 기본 세모는 숨긴다). 저장한 글 모양 파일에서 옮김. */
+#appView :is(#readingView,#studyView) .note-files summary{ list-style:none; }
+#appView :is(#readingView,#studyView) .note-files summary::-webkit-details-marker{ display:none; }
+#appView :is(#basketView,#readingView,#studyView) .note-files{ display:grid; margin:8px 0 12px; padding:0 12px; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); background:var(--kptu-surface); }
 /* S86-03 NOTE-첨부접기: 노트 첨부 목록 머리 한 줄('첨부 N개' + 꺾쇠, 기본 접힘). 접혀도 개수는 보인다. 목록은 [hidden]. */
-#appView :is(#basketView,#readingView) .note-files .note-files-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; box-sizing:border-box; min-height:var(--kptu-touch-target,44px); padding:0; border:0; background:none; font:inherit; font-size:var(--ds-compact-text); color:var(--kptu-muted); text-align:left; cursor:pointer; }
-#appView :is(#basketView,#readingView) .note-files .note-files-head:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView :is(#basketView,#readingView) .note-files .note-files-list[hidden]{ display:none; }
-#appView :is(#basketView,#readingView) .note-files .file-line-main{ flex-direction:column; align-items:flex-start; gap:0; }
-#appView :is(#basketView,#readingView) .note-files .file-line-main b{ max-width:100%; }
-#appView :is(#basketView,#readingView) .note-files a.file-line-link{ position:relative; flex:none; display:inline-flex; align-items:center; box-sizing:border-box; height:var(--ds-compact-height); padding:0 var(--ds-compact-pad-x);
+#appView :is(#basketView,#readingView,#studyView) .note-files .note-files-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; box-sizing:border-box; min-height:var(--kptu-touch-target,44px); padding:0; border:0; background:none; font:inherit; font-size:var(--ds-compact-text); color:var(--kptu-muted); text-align:left; cursor:pointer; }
+#appView :is(#basketView,#readingView,#studyView) .note-files .note-files-head:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView,#studyView) .note-files .note-files-list[hidden]{ display:none; }
+#appView :is(#basketView,#readingView,#studyView) .note-files .file-line-main{ flex-direction:column; align-items:flex-start; gap:0; }
+#appView :is(#basketView,#readingView,#studyView) .note-files .file-line-main b{ max-width:100%; }
+#appView :is(#basketView,#readingView,#studyView) .note-files a.file-line-link{ position:relative; flex:none; display:inline-flex; align-items:center; box-sizing:border-box; height:var(--ds-compact-height); padding:0 var(--ds-compact-pad-x);
   font-size:var(--ds-compact-text); font-weight:var(--ds-weight-medium); line-height:1; color:var(--kptu-ink); text-decoration:none; white-space:nowrap;
   background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); }
-#appView :is(#basketView,#readingView) .note-files a.file-line-link::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
-#appView :is(#basketView,#readingView) .note-files a.file-line-link:hover{ background:var(--kptu-surface-subtle); }
-#appView :is(#basketView,#readingView) .note-files a.file-line-link:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView,#studyView) .note-files a.file-line-link::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
+#appView :is(#basketView,#readingView,#studyView) .note-files a.file-line-link:hover{ background:var(--kptu-surface-subtle); }
+#appView :is(#basketView,#readingView,#studyView) .note-files a.file-line-link:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
 /* NOTE-파일붙이기: 카드 끝 [Drive에서 열기] 옆 ⋯(항목 [빼기] 하나). 보이는 32px·누르는 범위 44px, 이름이 길어도 줄 밖으로 밀리지 않음. */
-#appView :is(#basketView,#readingView) .note-files .file-line{ gap:6px; }
-#appView :is(#basketView,#readingView) :is(.note-files,.note-photo-cap) button.note-file-more{ position:relative; width:var(--ds-compact-height); height:var(--ds-compact-height); min-width:0; min-height:0; }
-#appView :is(#basketView,#readingView) :is(.note-files,.note-photo-cap) button.note-file-more::after{ content:""; position:absolute; left:-6px; right:-6px; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
+#appView :is(#basketView,#readingView,#studyView) .note-files .file-line{ gap:6px; }
+#appView :is(#basketView,#readingView,#studyView) :is(.note-files,.note-photo-cap) button.note-file-more{ position:relative; width:var(--ds-compact-height); height:var(--ds-compact-height); min-width:0; min-height:0; }
+#appView :is(#basketView,#readingView,#studyView) :is(.note-files,.note-photo-cap) button.note-file-more::after{ content:""; position:absolute; left:-6px; right:-6px; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
 /* NOTE-사진만보기(docs/design/approved/note-photo-only.md): 사진만 있는 노트는 본문 자리(정보 줄 위, NTM1)에 사진을 폭에 맞춰 바로(note-photos.js).
    칸은 폭 100%·4:3(화면 높이 70%까지) 고정, 사진은 그 안에 맞춰 그린다 — 받는 동안과 받은 뒤 칸 크기가 같다(자리 바뀜 없음).
    아래 작은 흐린 한 줄 '이름 · 크기 ⋯'(⋯ = 첨부 ⋯와 같은 메뉴). */
-#appView :is(#basketView,#readingView) .note-photos{ display:grid; gap:var(--kptu-space-3,12px); margin:0 0 12px; }
-#appView :is(#basketView,#readingView) .note-photos[hidden]{ display:none; }
-#appView :is(#basketView,#readingView) .note-photos:focus{ outline:none; }
-#appView :is(#basketView,#readingView) .note-photo{ margin:0; min-width:0; }
-#appView :is(#basketView,#readingView) .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
-#appView :is(#basketView,#readingView) .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView :is(#basketView,#readingView) .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
-#appView :is(#basketView,#readingView) .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
-#appView :is(#basketView,#readingView) .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-#appView :is(#basketView,#readingView) .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#appView :is(#basketView,#readingView) .note-photo-size{ flex:none; white-space:nowrap; }
-#appView :is(#basketView,#readingView) .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView,#studyView) .note-photos{ display:grid; gap:var(--kptu-space-3,12px); margin:0 0 12px; }
+#appView :is(#basketView,#readingView,#studyView) .note-photos[hidden]{ display:none; }
+#appView :is(#basketView,#readingView,#studyView) .note-photos:focus{ outline:none; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo{ margin:0; min-width:0; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open{ display:block; width:100%; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; cursor:zoom-in; overflow:hidden; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open .diary-photo{ display:block; width:100%; aspect-ratio:4 / 3; max-height:70vh; border-radius:var(--ds-radius-box); }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-open .diary-photo > img{ display:block; width:100%; height:100%; object-fit:contain; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-cap{ display:flex; align-items:center; gap:4px; min-width:0; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-size{ flex:none; white-space:nowrap; }
+#appView :is(#basketView,#readingView,#studyView) .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
 
 /* ───────── UI-버튼작게 ③(2026-10-18 사용자 결정): 폰 전환 줄은 아래 탭 바로 위 ─────────
    폰(760px 이하)에서 일정 [달력 | 할 일]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.
@@ -940,7 +943,7 @@
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
   /* 일기·[생활] 칸들: 전환 줄 + [+] 몫 + 16px. */
-  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
+  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#studyView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
 
   /* UI-작은알림자리: 작은 알림은 화면 위쪽(base-ui.css --kptu-notice-top)이라 화면별 bottom 올리기는 없앴다. */
 }
@@ -1322,7 +1325,7 @@ button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
   button.ds-new:not(#_ #_ #_)::after{ content:none; }
   /* 펼친 폴드(두 칸)는 노트를 수정하는 동안에도 목록이 보인다. 아래 [취소][저장] 줄이 떠 있는 자리와 겹치므로 수정이 끝날 때까지 [+]를 두지 않는다. */
   #appView #basketView:has([data-note-edit-actions]:not([hidden])) button.ds-new:not(#_ #_ #_){ display:none; }
-  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
+  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#studyView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
 }
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
 .task-inline-menu{ position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:4px; border:1px solid var(--kptu-border); border-radius:var(--kptu-radius-md); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); z-index:1600; overflow:auto; }
@@ -2325,9 +2328,6 @@ button.ds-chip:is([aria-pressed="true"],[aria-checked="true"])::before,button.ds
 .ds-seg-group{ display:flex; align-items:center; flex:none; }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]),.ds-seg-group:has(> button.ds-seg-btn:is([aria-pressed="true"],[aria-checked="true"])) > button.ds-seg-btn{ z-index:1; background:var(--ds-pick-bg); color:var(--ds-pick-ink); }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]){ font-weight:var(--ds-weight-strong); }
-/* 뜻 색(data-seg-tone): 고른 칸이 '상태'를 뜻할 때(준비 › 점검 [안 함|하는 중|됨]) 고른 칸의 바탕·글자색만 바꾼다. 높이·선·모서리는 기본 그대로라 바탕이 늘 칸을 꽉 채운다. */
-.ds-seg button.ds-seg-btn[data-seg-tone="mid"][aria-pressed="true"]{ background:var(--ds-goal-over-bg); color:var(--ds-goal-over-ink); }
-.ds-seg button.ds-seg-btn[data-seg-tone="ok"][aria-pressed="true"]{ background:var(--ds-goal-ok-bg); color:var(--ds-goal-ok-ink); }
 /* ▾ 거르기 상자(VIEW-탭거르기통일 2026-11-28 사용자 확정 '가번 연한 바탕 상자'): 사용자가 만들어 늘어나는 분류(폴더·태그·매체·종류 등)로 거르기.
    선 없는 상자, 모서리 --ds-pick-radius, 바탕·글자는 탭의 고른 칸과 같은 --ds-pick-bg·--ds-pick-ink, 높이·글자는 ⑤ 탭과 같은 --ds-compact-height·--ds-compact-text.
    글자는 '이름: 지금 고른 것'(이름 .ds-pick-k는 조금 흐리게), 끝에 가는 꺾쇠(--ds-pick-chev, [LIST-정렬꺾쇠]와 같은 선 모양). 값을 고른 상자(전체 아님)는 .is-set = 굵게 + 안쪽 얇은 선.

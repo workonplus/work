@@ -19,7 +19,9 @@ const iconBtn = (key, label, attr, disabled) => `<button type="button" class="ro
 
 // 줄 하나. id·name·whenText(보이는 날짜 글)·whenIso(datetime). picking이면 고르기 줄(그림 단추 없음), 아니면 보통 줄.
 // canRestore·canPurge: 그 휴지통에서 할 수 있는 일(없는 일의 그림 단추는 그리지 않는다). busy: 서버 일하는 중(단추 꺼짐).
-export function trashRowHtml({id, name, whenText = '', whenIso = '', busy = false, canRestore = true, canPurge = true, picking = false, picked = false, restoreHint = ''} = {}) {
+export function trashRowHtml({id, name, whenText = '', whenIso = '', busy = false, canRestore = true, canPurge = true, picking = false, picked = false, restoreHint = '', locked = false} = {}) {
+  // 잠긴 노트(SEC-기능PIN잠금): 제목 대신 '잠김 [풀기]'와 지운 날만. 되살리기·영구 삭제·고르기 없음, 줄을 누르면 그 자리 PIN 창(feature-lock.js data-lock-here).
+  if (locked) return `<div class="tr-row" role="${picking ? 'option' : 'listitem'}"${picking ? ' aria-selected="false" aria-disabled="true"' : ''} data-tr-locked data-lock-here="notes"><span class="tr-main"><span class="tr-name">잠김</span>${whenText ? `<time class="tr-day" datetime="${esc(whenIso)}"><span class="a11y-only">삭제한 날 </span>${esc(whenText)}</time>` : ''}</span>${picking ? '' : '<button type="button" class="row-act lk-open">풀기</button>'}</div>`;
   const title = name || '제목 없음';
   const main = `<span class="tr-main"><span class="tr-name">${esc(title)}</span>${whenText ? `<time class="tr-day" datetime="${esc(whenIso)}"><span class="a11y-only">삭제한 날 </span>${esc(whenText)}</time>` : ''}</span>`;
   if (picking) {

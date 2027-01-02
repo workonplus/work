@@ -16,7 +16,8 @@
   // UPDATE-기록숨김(2026-11-28 사용자 결정 "업데이트 기록 별도로 불필요. 업데이트 소식이면 족함. 일단 숨겨놔요"): 운영자 '업데이트 기록' 화면 입구를 뺐다.
   //   옛 ?view=updates·go('updates')는 홈을 연다. 화면 코드(release-notes-ui.js)·서버·기록 파일·자동 보내기는 그대로다.
   //   다시 켤 때: 아래와 view-loader.js VIEW_ALIAS의 updates:'home'을 지우고 topbar-actions.js의 UPDATES_LOG_ENTRY를 true로.
-  const VIEW_ALIAS={updates:'home',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
+  // 생활 [준비] 칸은 없앴다(2027-01-01 사용자 결정). 옛 ?view=goals·go('goals')는 [생활]의 첫 칸(습관)을 연다(?goal=은 아래 옛 자리 칸).
+  const VIEW_ALIAS={updates:'home',goals:'habits',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
   // V93-FT1(2026-12-09 사용자 결정 "자료요약 탭은 파일 메뉴 안에서 삭제"): 옛 [브리핑 룸]·[자료 요약] 주소(?view=brief)는 [파일] 화면을 연다(SUMMARY-자료요약노트 ③에서는 노트 '자료 요약' 폴더였다).
   //   노트의 '자료 요약' 폴더는 노트 화면 폴더 목록에 그대로 있다.
   const ALIAS_SUB={pages:'note'};
@@ -52,9 +53,9 @@
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
   // with place(view) when it is entered. A step to another screen or side drops them (each screen starts fresh), a reload keeps them.
   // Nothing is stored anywhere else (no device storage, no new server state).
-  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],study:['st'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
-  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침).
-  const RETIRED_PLACE_KEYS=['mode'];
+  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],study:['st'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
+  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침), goal = 없앤 [준비] 칸.
+  const RETIRED_PLACE_KEYS=['mode','goal'];
   const PLACE_KEYS=[...new Set([...Object.values(PLACE_PARAMS).flat(),...RETIRED_PLACE_KEYS])];
   const PLACE_VALUE=/^[A-Za-z0-9_.:-]{1,80}$/;
   const subName=(view,sub)=>SUB_PARAMS[view]?.values.includes(sub)?sub:null;
@@ -430,6 +431,7 @@
     const sameView=api.current&&viewFromUrl()===api.current;
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
+    if(sameView&&!closed&&passPick())return;
     restoreFromUrl('popstate');
     // 창 위에 겹이 열린 채 창만 닫혔다(그사이 옮기지도 기다리지도 않음): 창이 부른 뒤로가기는 그 겹의 칸만 떠났고 겹은 방금 닫혔다.
     // 아래에 남은 닫힌 창의 칸도 떠난다(위 windowUnder와 같은 뜻). 그 뒤로가기가 올 때까지의 이동·자리·겹은 겹 닫기와 같이 미룬다.
@@ -455,7 +457,13 @@
   //   to the screen). An item no longer there shows the list only (the screen decides; no error). show() returning false (unsaved
   //   input kept) returns to the entry left, without rewriting history.
   const PICK='kptuPick';
-  const pickShows=new Map();
+  // - pick.on(view, show, {inPane}) — inPane() false = no pane for the item at this width (a folded Fold): see passPick below.
+  const pickShows=new Map(),pickPanes=new Map();
+  // Keys of the entries recordPick wrote (not the ones a window or menu stacked above them).
+  const pickSteps=new Set();
+  const pickStep=()=>{const key=here()?.key;if(key)pickSteps.add(key)};
+  // 새로고침하면 위 목록이 비므로, 처음 선 칸과 뒤로·앞으로 닿은 칸은 그 칸의 state로 다시 안다: 고른 항목 표시가 있고 창·겹의 칸이 아닌 것.
+  const pickSeen=()=>{const state=history.state;if(pickOf(state)&&!state.kptuOverlay&&!chainOf(state).length)pickStep()};
   // The pick in effect on the screen now. Entries pushed above a pick by a menu or a small window copy its record, so coming back
   // from them lands on the same pick: nothing to show again. A screen change forgets it (the screen may have opened another item).
   let pickNow=null;
@@ -492,25 +500,37 @@
     if(was?.view===view&&sameValues(was.values||{},clean)){setPlace(view,clean);return false}
     if(was?.view!==view&&!fromNone){
       history.replaceState({...(history.state||{}),[PICK]:{view,values:clean}},'',pickUrl(view,clean));
-      rememberRoute();movedSoon();
+      pickStep();rememberRoute();movedSoon();
       return true;
     }
     if(was?.view!==view)history.replaceState({...(history.state||{}),[PICK]:{view,values:{}}},'',dropUrl(view));
     // The entry left keeps its own item in the address (a screen may have written the new one there already).
     else history.replaceState(history.state,'',pickUrl(view,was.values||{}));
+    pickStep();
     const state={...(history.state||{}),[PICK]:{view,values:clean}};
     if(!base)delete state[LAYERS];
     delete state.kptuOverlay;
     history.pushState(state,'',pickUrl(view,clean));
+    pickStep();
     // Over a base layer the new entry keeps its list, and › over it after the layer was closed by ‹ opens the layer again.
     if(base)keepReopen(layers.at(-1));
     rememberRoute();movedSoon();
     return true;
   }
-  function onPick(view,show){
+  function onPick(view,show,{inPane=null}={}){
     if(typeof show!=='function')return()=>{};
     pickShows.set(view,show);
-    return()=>{if(pickShows.get(view)===show)pickShows.delete(view)};
+    if(typeof inPane==='function')pickPanes.set(view,inPane);else pickPanes.delete(view);
+    return()=>{if(pickShows.get(view)===show){pickShows.delete(view);pickPanes.delete(view)}};
+  }
+  // 요청 5553번: 펼친 폴드에서 고른 항목들의 칸은 접으면(상세 칸이 없는 폭) 모두 같은 목록이라, 창을 닫은 뒤의 뒤로가기가 고른 수만큼 헛돌았다.
+  // 고른 항목의 칸에서 같은 화면의 아래 칸으로 내려온 뒤로가기는 그 칸을 지나가 한 번에 앞 화면으로 간다(위 skipStaleLayer와 같은 뜻).
+  // 창·메뉴를 닫고 내려온 것(떠난 칸이 고른 항목의 칸이 아님)과 다른 화면·누르던 줄(returns)로 돌아온 것은 지나가지 않는다. Web2 첫 기록보다 아래로는 가지 않는다.
+  function passPick(){
+    const view=api.current,entry=here(),inPane=pickPanes.get(view);
+    if(!(traverseDelta<0)||!entry||!inPane||inPane()||pickOf(history.state)?.view!==view||!pickSteps.has(pickLeft)||returns.has(entry.key)||entry.index<=firstOwnIndex(entry))return false;
+    history.back();
+    return true;
   }
   // Back or forward landed on a picked item's entry: its screen shows that item again.
   function showPick(){
@@ -1079,7 +1099,21 @@
     rememberRoute();
     movedSoon();
   });
+  // 판(bottom-sheet.js)을 연 채 새로고침하면 판의 기록 칸만 남아 뒤로가기가 한 번 헛돈다: 그 칸을 떠난다(아래가 다른 주소면 표시만 뺀다).
+  const SHEET='kptuBottomSheet';
+  let sheetUnder=null;
+  function leaveLostSheet(){
+    sheetUnder=null;
+    if(!history.state?.[SHEET])return;
+    const entry=here(),below=entry?entryAt(entry.index-1):null;
+    if(below?.sameDocument&&below.url===location.href){sheetUnder=below.key;history.back();return}
+    const state={...history.state};delete state[SHEET];history.replaceState(state,'',location.href);
+  }
+  leaveLostSheet();
+  pickSeen();
   window.addEventListener('popstate',event=>{
+    pickSeen();
+    if(sheetUnder&&window.navigation?.currentEntry?.key===sheetUnder){event.stopImmediatePropagation();traverseDelta=0;leaveLostSheet();return}
     const leftWindow=window.KPTUMobileModalHistory?.arrived?.(event)||null;
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}
     if(stayOnAsk(event)){traverseDelta=0;return}
@@ -1089,7 +1123,7 @@
     movedSoon();
   });
   window.addEventListener('kptu:session-changed',e=>{
-    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();movedSoon();return}
+    if(!e.detail?.session){api.current=null;routeEntry=null;returningTo=null;forgetLayers();reopeners.clear();returns.clear();pickSteps.clear();movedSoon();return}
     if(appReady())restoreFromUrl('session');
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});

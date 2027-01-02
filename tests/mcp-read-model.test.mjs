@@ -166,8 +166,13 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.deepEqual([M.writeLabel({kind: 'outfit', action: 'attach'}), M.isExtRow({kind: 'outfit', action: 'attach'})], ['입은 옷 사진 올림', true]);
   assert.equal(M.isExtRow({kind: 'habit', action: 'attach'}), true);
   assert.equal(M.isExtRow({kind: 'habit', action: 'set'}), false);
+  assert.deepEqual([M.writeLabel({kind: 'marks', action: 'edit'}), M.isExtRow({kind: 'marks', action: 'edit'}), M.writeChars({kind: 'marks', action: 'edit', chars_before: 1000000, chars_after: 1000000})], ['형광펜·댓글 수정', true, '']); // 21절
   // AI 연결이 고치거나 지운 식사(18절)는 종류가 meal이라 봇의 습관 고침(habit·edit)과 섞이지 않는다.
   assert.deepEqual(['edit', 'trash'].map(action => [M.writeLabel({kind: 'meal', action}), M.isExtRow({kind: 'meal', action}), M.writeChars({kind: 'meal', action})]), [['식사 기록 수정', true, ''], ['식사 기록 휴지통으로', true, '']]);
+  // 글자 수가 없는 줄을 기록 함수가 상한 숫자(1,000,000)로 적는다: 어느 종류든 글자 수로 보이지 않는다.
+  for (const kind of ['meal', 'call', 'family_line', 'plant_record', 'cloth']) assert.equal(M.writeChars({kind, action: 'edit', chars_before: 1000000, chars_after: 1000000}), '', kind);
+  assert.equal(M.writeChars({kind: 'note', action: 'edit', chars_before: 1000000, chars_after: 120}), '120자');
+  assert.equal(M.writeChars({kind: 'note', action: 'edit', chars_before: 999999, chars_after: 120}), '999,999→120자');
   assert.equal(M.isExtRow({kind: 'habit', action: 'edit'}), false);
   assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: photos}), '사진 2장 · 2 KB');
   assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: []}), '사진 없음');

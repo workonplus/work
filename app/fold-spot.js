@@ -15,8 +15,8 @@ export function foldSpot({query, box, text, key}) {
     if (split !== !!query?.matches) return; // 폭은 바뀌었는데 아직 새 모양을 그리기 전 — 앞 모양에서 적은 자리를 지킨다
     const id = key(), body = id && text();
     if (!body || !body.getClientRects().length) return;
-    const {top, height} = frame(scroller()), line = top + height * LINE;
-    kept = {id, spot: body.getBoundingClientRect().top >= top ? null : spotAtLine(body, line)}; // 글 첫머리가 보이면 spot 없음 = 맨 위
+    const at = scroller(), {top, height} = frame(at), line = top + height * LINE;
+    kept = {id, spot: (body === at ? !at.scrollTop : body.getBoundingClientRect().top >= top) ? null : spotAtLine(body, line)}; // 글 첫머리가 보이면 spot 없음 = 맨 위
   }
   document.addEventListener('scrollend', e => { if (e.target === document || e.target === box()) keep(); }, {capture: true, passive: true});
   return {
@@ -29,6 +29,26 @@ export function foldSpot({query, box, text, key}) {
       const {top, height} = frame(at), found = kept.spot && findSpot(body, kept.spot);
       if (found) showSpot(found, top + height * LINE, {scroller: at});
       else if (at) at.scrollTop = 0; else window.scrollTo({top: 0, behavior: 'instant'});
+    },
+  };
+}
+
+/** 목록(화면 하나로 굴러가는 것)용: 보던 줄을 같은 높이에. 줄 높이가 폭마다 달라 화면 스크롤 값만으로는 다른 줄이 보인다(요청 5553번 A-13).
+ *  rows(): 지금 보이는 목록의 줄 요소들(목록이 아니면 빈 배열), key(줄) → 다시 그려도 같은 값. */
+export function foldRows({query, rows, key}) {
+  let matched = !!query?.matches, kept = null;
+  function keep() {
+    if (matched !== !!query?.matches) return; // 폭은 바뀌었는데 새 모양을 그리기 전
+    const line = viewHeight() * LINE, row = window.scrollY > 0 && rows().find(el => el.getBoundingClientRect().bottom > line);
+    kept = row ? {id: key(row), y: row.getBoundingClientRect().top} : null;
+  }
+  document.addEventListener('scrollend', e => { if (e.target === document) keep(); }, {capture: true, passive: true});
+  return {
+    /** 새 모양의 목록을 다 그린 뒤 한 번. 그 줄이 없으면(걸러짐·다른 보기) 그대로 둔다. */
+    restore() {
+      matched = !!query?.matches;
+      const row = kept && rows().find(el => key(el) === kept.id);
+      if (row) window.scrollBy({top: row.getBoundingClientRect().top - kept.y, behavior: 'instant'});
     },
   };
 }

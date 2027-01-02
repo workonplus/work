@@ -178,19 +178,14 @@ test('horizontal swipes never change the tab; the bottom tabs do',async({page})=
     await page.waitForTimeout(300);
   };
   // UI-밀기탭이동삭제: 어느 탭에서 어느 쪽으로 밀어도 하단 탭은 그대로다.
-  // 하위 탭 줄이 있는 칸([파일]·[생활]·[조직·사업])만 그 안에서 옆 하위 탭으로 간다. [파일]은 왼쪽 밀기 = 옆 하위 탭 [업무 자료](결정 장부 P1·V89-SW1), 오른쪽 밀기 = 다시 [파일].
-  // 옮긴 화면이 열려 보일 때까지 기다린 뒤 다음 손짓을 한다 — 시간만 기다리면 열기가 늦을 때 앞 화면 칸(곧 숨을 칸)을 밀게 된다(#3925).
-  const afterLeft={library:'files',habits:'wardrobe',team:'meetings'}, firstView={files:'library'}; // FILETAB: [파일] 탭은 첫 탭 [업무 자료](library)를 열고, 왼쪽 밀기 = 둘째 탭 [드라이브](files)
-  const settled=async view=>{
-    await expect.poll(()=>page.evaluate(()=>KPTURouter.current)).toBe(view);
-    await expect(page.locator('#'+view+'View')).toBeVisible();
-  };
+  // 하위 탭 줄이 있는 칸([일정]·[생활]·[파일]·[조직·사업])도 밀어서 옆 칸으로 가지 않는다(2027-01-01 사용자 결정까지 모두 끔).
+  const firstView={files:'library'}; // FILETAB: [파일] 탭은 첫 탭 [업무 자료](library)를 연다
   for(const view of tabs){
     const tab=page.locator(`.mobile-tabs :is([data-view="${view}"],[data-menu-id="${view}"])`).first(), start=firstView[view]||view;
     await tab.click();
     await expect(page.locator('#'+start+'View')).toBeVisible();
-    await swipe('left');await settled(afterLeft[start]||start);
-    await swipe('right');await settled(start);
+    await expect.poll(()=>page.evaluate(()=>KPTURouter.current)).toBe(start);
+    for(const direction of ['left','right']){await swipe(direction);expect(await page.evaluate(()=>KPTURouter.current),`${start} ${direction}`).toBe(start);}
     await expect(tab).toHaveAttribute('aria-current','page');
   }
 });

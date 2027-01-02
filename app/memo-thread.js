@@ -6,12 +6,12 @@
 //  - 자료는 memo-store.js 목록 하나(서버 표 app_memos). 남기기·고치기·지우기 뒤 그 목록이 바뀌면 이 칸과 모아 보기가 함께 다시 그려진다.
 //  - 생각·질문·인용 같은 종류는 없다(옛 댓글의 종류 값은 표에 그대로 두고 화면에서 쓰지 않음). 옛 인용 글이 있는 메모는 그 글을 작게 위에 보인다.
 //  - [메모 수정]은 그 줄이 쓰기 칸이 되고 [취소][저장]. [메모 삭제]는 바로 지우고 알림 '메모를 삭제했어요 · [되돌리기]'(같은 글로 다시 남김).
-//  - 쓰다 만 글은 이 화면 메모리에만 둔다(원문마다, 기기 저장 없음). Ctrl+Enter(PC) 저장은 공용 규칙(enter-save.js, 가장 가까운 칸).
+//  - 쓰다 만 글(새 댓글·고치던 댓글)은 이 화면 메모리에만 둔다(원문마다, 기기 저장 없음). 글이 닫혀도(잠김 포함) 같은 원문을 다시 열면 돌아온다. Ctrl+Enter(PC) 저장은 공용 규칙(enter-save.js, 가장 가까운 칸).
 //  - 모아 보기에서 이 원문을 열었으면(memo-open.js) 붙을 때 그 메모 줄로 내려가 잠깐 칠한다(reveal). 글 일부에 단 메모(quote)는 본문 속 그 자리가 먼저다
 //    (HLJ1, text-highlights.js) — 이 칸은 글 전체 메모와 본문에서 못 찾은 메모만 받는다(memo-reveal.js 두 갈래).
 // 모아 보기 줄(memoRowHtml)은 memo-lines.js(MML1 — 밑줄 목록 줄과 같은 공용 줄 부품·⋯ 메뉴). 여기는 칩 줄(memoChipsHtml)만.
 import {partStyles} from './part-styles.js';
-import {MEMO_LIMITS, memoDraft, memosOf} from './memo-model.mjs';
+import {MEMO_LIMITS, memoDraft, memosOf, isAiMemo, AI_MEMO} from './memo-model.mjs';
 import {saveAsking, lostText} from './save-guard.mjs';
 import {memosNow, memoState, loadMemos, onMemos, leaveMemo, editMemo} from './memo-store.js';
 import {takeMemoReveal, onMemoReveal} from './memo-reveal.js';
@@ -37,7 +37,13 @@ export function createMemoThread({onChange = () => {}} = {}) {
   let box = null, target = null, busy = false, editing = null, editText = '', editBase = null, reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180, wantWrite = false;
   let writeFor = ''; // 지금 쓰기 칸이 어느 원문의 것인가(같은 원문이면 그 요소를 계속 쓴다)
   const drafts = new Map(); // 원문 열쇠 → 쓰던 글(화면 메모리만)
+  const edits = new Map(); // 원문 열쇠 → 고치던 댓글 {id, text, base}(칸을 뗄 때 옮겨 두고, 다시 붙으면 꺼낸다 — 바꾼 글자가 있을 때만)
+  let backEdit = false; // 꺼내 온 고치기 칸은 스스로 초점을 가져가지 않는다(글을 열 때 폰 자판이 뜨지 않게). 쓰기 시작하면 보통 칸
   const key = () => (target ? `${target.type}:${target.id}` : '');
+  const endEdit = () => { editing = null; editText = ''; editBase = null; backEdit = false; };
+  const startEdit = m => { editing = m.id; editText = m.body; editBase = m; backEdit = false; };
+  function keepEdit() { if (target && editing && editText !== editBase?.body) edits.set(key(), {id: editing, text: editText, base: editBase}); endEdit(); }
+  function takeEdit() { const e = edits.get(key()); if (!e) return; edits.delete(key()); editing = e.id; editText = e.text; editBase = e.base; backEdit = true; }
   // [남기기]는 글자가 있을 때만 누를 수 있다(빈 칸·빈칸만이면 흐리게). 저장 중에는 save()가 끈다.
   const canSave = () => { const b = box?.querySelector('[data-cm-save]'), t = box?.querySelector('[data-cm-text]'); if (b && !busy) b.disabled = !(t?.value || '').trim(); };
   const say = text => { const p = box?.querySelector('[data-cm-status]'); if (p) { p.textContent = text; p.hidden = !text; } };
@@ -49,7 +55,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     const flash = m.id === flashId && Date.now() < flashUntil ? ' memo-th-flash' : '';
     // MTL1: 꼬리(날짜 · 폰 ⋯)는 글 단락 안 맨 끝 — 오른쪽으로 띄워(memo-thread.css .memo-th-tail) 마지막 줄 끝에 붙고, 자리가 없으면 그 아래 오른쪽.
     const more = dots ? `<button type="button" class="icon-btn memo-th-more" data-cm-more="${esc(m.id)}" aria-label="댓글 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
-    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail"><time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
+    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail">${isAiMemo(m) ? `<b class="memo-ai" title="AI가 쓴 댓글">${AI_MEMO}</b>` : ''}<time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
   }
   const tiesText = m => { const n = memoTies(m); return n ? `연결 ${n}` : ''; };
   // 연결 수는 뒤에 온다: 줄을 다시 그리지 않고 그 글자만(쓰던 글·초점 그대로).
@@ -64,7 +70,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
   function onLine(e) {
     const b = e.target.closest?.('[data-cm-line]'); if (!b || busy) return;
     const m = memosNow().find(x => x.id === b.dataset.cmLine);
-    if (m && editing !== m.id) { editing = m.id; editText = m.body; editBase = m; paint(); }
+    if (m && editing !== m.id) { startEdit(m); paint(); }
     const field = box?.querySelector(m ? '[data-cm-edit-text]' : '[data-cm-text]'); if (!field) return;
     field.focus({preventScroll: true}); field.scrollIntoView({block: 'nearest', behavior: 'instant'});
     if (!m) field.classList.add('memo-th-open');
@@ -76,7 +82,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (!m || busy || editing) return false;
     const items = withMemoTies([!memoState().legacy && {id: 'edit', label: '댓글 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '댓글 삭제', last: true}], m);
     return openRowMenu(trigger || row, {key: `memo-th:${id}`, label: '댓글', items, at, row, run: key => {
-      if (key === 'edit') { editing = m.id; editText = m.body; editBase = m; paint(); }
+      if (key === 'edit') { startEdit(m); paint(); }
       else if (key === 'copy') void copyText(m.body || '').then(ok => notify(ok ? '복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', {error: !ok, record: false}));
       else if (key === 'delete') void remove(m.id);
       else runMemoTies(key, m, trigger?.isConnected ? trigger : row);
@@ -90,6 +96,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (!st.loaded) { box.innerHTML = `<p class="memo-th-head">댓글</p>${waitInlineHtml()}`; return; }
     if (!st.ready) { box.innerHTML = `<p class="memo-th-head">댓글</p><p class="memo-th-wait" data-cm-wait>${st.missing ? '댓글은 준비 중이에요.' : '댓글을 읽지 못했어요.'}</p>`; return; }
     const rows = memosOf(memosNow(), target.type, target.id);
+    if (backEdit && !rows.some(m => m.id === editing)) endEdit(); // 떠나 있는 동안 지워진 댓글
     const canWrite = !st.legacy || target.type === 'note', canEdit = !st.legacy;
     const keepFocus = writeFor === key() && box.contains(document.activeElement) && document.activeElement.matches?.('[data-cm-text]');
     // 누른 쓰기 칸(.memo-th-open)은 메모 목록이 늦게 와 다시 그려도 큰 채로. 남긴 직후(save가 openOff를 켬)만 한 줄로 돌아간다.
@@ -109,7 +116,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     const ta = box.querySelector('[data-cm-text]'), text = drafts.get(key()) || '';
     if (ta) { if (ta.value !== text) ta.value = text; ta.classList.toggle('memo-th-open', keepOpen); canSave(); if (keepFocus && document.activeElement !== ta) ta.focus({preventScroll: true}); }
     fitAll(box); // 쓰던 글·고치는 글이 있으면 열자마자 그만큼(없으면 한 줄)
-    if (editing) box.querySelector('[data-cm-edit-text]')?.focus({preventScroll: true});
+    if (editing && !backEdit) box.querySelector('[data-cm-edit-text]')?.focus({preventScroll: true});
     if (wantWrite) focusWrite();
     showReveal();
   }
@@ -153,11 +160,11 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (busy || !editing) return;
     let body;
     try { body = memoDraft(editText); } catch (e) { notify(e.message, {error: true, record: false}); return; }
-    const id = editing; busy = true;
+    const id = editing, k = key(); busy = true;
     // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모면 묻는다. 아니오·실패면 고치던 칸과 글이 그대로 남는다.
     const button = () => box?.querySelector('[data-cm-edit-save]') || null;
-    try { await saveAsking(base => editMemo(id, body, base), editBase, button, () => editing === id); if (editing === id) { editing = null; editText = ''; } paint(); box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
-    catch (e) { notify(['note_changed', 'note_missing'].includes(e?.code) ? (editing === id ? e.message : lostText(e)) : '댓글을 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+    try { await saveAsking(base => editMemo(id, body, base), editBase, button, () => editing === id); if (editing === id) endEdit(); if (edits.get(k)?.id === id) edits.delete(k); paint(); box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
+    catch (e) { notify(['note_changed', 'note_missing'].includes(e?.code) ? (editing === id || edits.get(k)?.id === id ? e.message : lostText(e)) : '댓글을 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
     finally { busy = false; }
   }
   async function remove(id) {
@@ -165,7 +172,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     busy = true;
     try {
       if (!await dropMemo(memosNow().find(m => m.id === id), {onRestored: onChange})) return;
-      if (editing === id) { editing = null; editText = ''; }
+      if (editing === id) endEdit();
       onChange(); paint();
     } finally { busy = false; }
   }
@@ -176,7 +183,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     e.stopPropagation();
     if (b.hasAttribute('data-cm-save')) void save();
     else if (b.hasAttribute('data-cm-more')) openMemoMenu(b.closest('[data-cm-row]'), {trigger: b});
-    else if (b.hasAttribute('data-cm-edit-cancel')) { const id = editing; editing = null; editText = ''; paint(); if (id) box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
+    else if (b.hasAttribute('data-cm-edit-cancel')) { const id = editing; endEdit(); paint(); if (id) box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
     else if (b.hasAttribute('data-cm-edit-save')) void saveEdit();
   }
   // S70-40b(reading-screens.md 5절 ④ (가)): 비어 있는 쓰기 칸은 한 줄, 누르면 세 줄 높이로 커진다(memo-thread.css .memo-th-open).
@@ -184,7 +191,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
   function onPress(e) { if (e.target.matches?.('[data-cm-text]')) e.target.classList.add('memo-th-open'); }
   function onInput(e) {
     if (e.target.matches('[data-cm-text]')) { drafts.set(key(), e.target.value); say(''); canSave(); }
-    else if (e.target.matches('[data-cm-edit-text]')) editText = e.target.value;
+    else if (e.target.matches('[data-cm-edit-text]')) { editText = e.target.value; backEdit = false; }
   }
   const offTies = onCounts(() => { if (box?.isConnected) paintTies(); });
   const off = onMemos(() => { if (box?.isConnected && !busy) paint(); });
@@ -195,15 +202,16 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (want) { reveal = want; waitLeft = 180; showReveal(); }
   });
   let unbindMenu = () => {};
-  function detach() { box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; lineBox?.removeEventListener('click', onLine); lineBox = null; box = null; target = null; writeFor = ''; }
+  function detach() { keepEdit(); box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; lineBox?.removeEventListener('click', onLine); lineBox = null; box = null; target = null; writeFor = ''; }
   return {
     // 원문을 그릴 때마다 칸을 받는다. 같은 원문이면 쓰던 글은 그대로. target = {type, id, title}.
     // line = 그 메모 한 줄을 따로 보일 칸(파일 창).
     attach(nextBox, nextTarget, {line = null} = {}) {
       const same = box === nextBox && target && nextTarget && target.type === nextTarget.type && target.id === nextTarget.id;
-      if (!same) { detach(); editing = null; editText = ''; }
+      if (!same) detach();
       box = nextBox; target = nextTarget ? {...nextTarget} : null;
       if (!box || !target) return;
+      if (!same) takeEdit();
       const want = takeMemoReveal(target.type, target.id);
       if (want) { reveal = want; waitLeft = 180; }
       if (!same) {
@@ -221,7 +229,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     write(on = true) { wantWrite = !!on; if (on) focusWrite(); },
     detach,
     hasDraft: () => !!(box && target && String(drafts.get(key()) || '').trim()),
-    reset() { detach(); drafts.clear(); editing = null; editText = ''; busy = false; reveal = null; },
+    reset() { detach(); drafts.clear(); edits.clear(); busy = false; reveal = null; },
     destroy() { this.reset(); off(); offTies(); offReveal(); },
   };
 }

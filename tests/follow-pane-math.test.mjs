@@ -111,3 +111,24 @@ test('roomBelow: 내용이 짧은 칸은 제 높이까지만 여유를 두고, �
     assert.deepEqual([...new Set(totals)], [Math.min(own, 728)], `제 높이 ${own}`);
   }
 });
+
+import {roomy} from '../app/follow-pane.js';
+import {tailBelow} from '../app/follow-tail.js';
+test('roomy: 처음 자리에서 붙었을 때 높이의 60% 이상이면 화면을 더 굴릴 여유를 두지 않는다(요청 5553번 A-9)', () => {
+  assert.equal(roomy({view: 678, top: 12, rectTop: 52}), true);
+  assert.equal(roomy({view: 678, top: 12, rectTop: 735}), false); // 위 상자가 길어 칸이 화면 아래에서 시작
+});
+test('tailBelow: 칸 아래 떠 있는 줄 + 12px에서 이미 있는 틈을 뺀다, 칸 아래에 다른 내용이 있으면 맞추지 않는다', () => {
+  assert.equal(tailBelow({below: 92, after: 0}), 104);
+  assert.equal(tailBelow({below: 92, after: 10}), 94);
+  assert.equal(tailBelow({below: 92, after: 300}), null);
+});
+
+import {overBelow} from '../app/follow-tail.js';
+test('overBelow: 화면 끝 여백에서 떠 있는 줄 몫을 뺀 만큼만 틀 안으로 옮긴다, 틀 아래에 다른 내용이 있으면 옮기지 않는다(요청 5553번)', () => {
+  assert.equal(overBelow({space: 202, below: 92, after: 0}), 99); // 98 + 소수 높이 몫 1
+  assert.equal(overBelow({space: 202.3, below: 92, after: 0}), 99);
+  assert.equal(overBelow({space: 104, below: 92, after: 0}), 0);
+  assert.equal(overBelow({space: 60, below: 92, after: 0}), 0);
+  assert.equal(overBelow({space: 500, below: 92, after: 300}), 0);
+});

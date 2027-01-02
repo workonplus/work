@@ -170,3 +170,133 @@ test('690 두 칸 경계: 손가락으로 끈 뒤 파란 초점 줄이 남지 �
   await page.keyboard.press('ArrowLeft');
   await expect.poll(width).toBe('3px');
 });
+
+// 요청 5553번: 사업 관리에서 누른 보고는 접으면 창으로 이어지고, 펴면 다시 칸에 앉는다(조직 상세와 같은 길).
+const report = page => page.locator('#meetingRoundDetailModal');
+const overlay = page => expect.poll(() => page.evaluate(() => history.state?.kptuOverlay ?? null));
+async function reports(page, pick = '') {
+  const f = await openFold(page); await go(page, 'meetings');
+  await expect(page.locator('#mcolResult #meetingRoundDetailModal')).toContainText('가상 결과 0');
+  if (pick) { await page.locator(`#meetingList [data-meeting-round="${pick}"]`).tap(); await docked(page, pick); }
+  return f;
+}
+const docked = async (page, id) => { await expect(page.locator('#mcolResult #meetingRoundDetailModal')).toBeVisible(); await expect(report(page)).toHaveAttribute('data-meeting-id', id); await expect(report(page)).toHaveAttribute('role', 'region'); await overlay(page).toBeNull(); };
+const windowed = async (page, id) => { await expect(report(page)).toBeVisible(); await expect(report(page)).toHaveAttribute('role', 'dialog'); await expect(report(page)).toHaveAttribute('data-meeting-id', id); await overlay(page).toBe('meetingRoundDetailModal'); };
+
+test('사업 관리: 누른 보고는 접으면(412) 창으로, 펴면(690) 칸으로 이어지고 헛 뒤로가기가 없다', async ({ page }) => {
+  const { errors } = await reports(page, 'm3');
+  await size(page, 412, 850); await windowed(page, 'm3');
+  await expect(page.locator('#mrdResult')).toContainText('가상 결과 3');
+  await size(page, 690); await docked(page, 'm3');
+  await expect(page.locator('#meetingList [data-meeting-round="m3"]')).toHaveAttribute('aria-current', 'true');
+  await size(page, 412, 850); await windowed(page, 'm3');
+  await size(page, 690); await docked(page, 'm3');
+  await page.goBack();
+  await expect.poll(() => current(page)).toBe('home');
+  expect(errors).toEqual([]);
+});
+
+test('사업 관리: 접은 창에서 뒤로 = 창만 닫히고 목록, 다시 접었다 펴도 닫은 창이 뜨지 않으며, 뒤로 한 번이면 앞 화면', async ({ page }) => {
+  await reports(page, 'm3');
+  await size(page, 412, 850); await windowed(page, 'm3');
+  await page.goBack();
+  await expect(report(page)).toBeHidden(); expect(await current(page)).toBe('meetings');
+  await size(page, 690); await docked(page, 'm3'); // 펴면 고른 보고는 칸에 그대로
+  await size(page, 412, 850); await expect(page.locator('#meetingList [data-mrd-meeting="m3"]')).toBeVisible(); await settle(page);
+  await expect(report(page)).toBeHidden(); await overlay(page).toBeNull();
+  await page.goBack();
+  await expect.poll(() => current(page)).toBe('home');
+});
+
+test('사업 관리: 저절로 열린 첫 보고는 접으면 목록만, 접은 채 창으로 연 보고는 펴면 그 보고가 칸에', async ({ page }) => {
+  await reports(page);
+  await size(page, 412, 850);
+  const row = page.locator('#meetingList [data-mrd-meeting="m5"]');
+  await expect(row).toBeVisible(); await settle(page);
+  await expect(report(page)).toBeHidden(); await overlay(page).toBeNull();
+  await row.tap(); await windowed(page, 'm5');
+  await size(page, 690); await docked(page, 'm5');
+  await expect(page.locator('#mrdResult')).toContainText('가상 결과 5');
+});
+
+test('사업 관리: 보고를 고치다 접었다 펴도 쓰던 글이 남고, 접은 창의 뒤로가기는 버리지 않고 먼저 묻는다', async ({ page }) => {
+  const { errors } = await reports(page);
+  await page.locator('#mrdMore').tap();
+  await page.getByText('수정', { exact: true }).locator('visible=true').first().tap();
+  const place = page.locator('#mrdEditShortName');
+  await expect(page.locator('#mrdEditor')).toBeVisible();
+  await place.fill('가상 줄임');
+  await size(page, 412, 850); await windowed(page, 'm0');
+  await expect(page.locator('#mrdEditor')).toBeVisible(); await expect(place).toHaveValue('가상 줄임');
+  await page.goBack();
+  await expect(page.locator('#mrdLeave')).toBeVisible(); await windowed(page, 'm0'); await expect(place).toHaveValue('가상 줄임');
+  await size(page, 690); await docked(page, 'm0');
+  await expect(page.locator('#mrdEditor')).toBeVisible(); await expect(place).toHaveValue('가상 줄임');
+  expect(errors).toEqual([]);
+});
+
+test('조직 상세: 쟁의 단계 이름이 어느 폭에서도 잘리지 않는다(412·600·690·884·1280)', async ({ page }) => {
+  await team(page);
+  const select = page.locator('#wdModal .wd-stage .wd-stage-select').first();
+  for (const width of [690, 600, 884, 1280]) {
+    await size(page, width, 800); await expect(select).toBeVisible(); await settle(page);
+    // 가장 긴 이름이 칸 안(양옆 여백·화살표 자리를 뺀 폭)에 들어간다.
+    const room = await select.evaluate(s => { const c = getComputedStyle(s), pen = document.createElement('canvas').getContext('2d'); pen.font = c.font; return s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - Math.max(...[...s.options].map(o => pen.measureText(o.text).width)); });
+    expect(room, `${width} 남는 폭`).toBeGreaterThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width} 옆으로 넘치지 않음`).toBeLessThanOrEqual(0);
+  }
+  await size(page, 690); await settle(page); await size(page, 412, 850); await expect(page.locator('#wdModal')).toHaveAttribute('role', 'dialog');
+  expect(await select.evaluate(s => { const pen = document.createElement('canvas').getContext('2d'), c = getComputedStyle(s); pen.font = c.font; return s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - Math.max(...[...s.options].map(o => pen.measureText(o.text).width)); }), '412 남는 폭').toBeGreaterThanOrEqual(0);
+});
+
+test('사업 관리: 접은 창에서 고치기를 시작한 뒤 펴도 쓰던 글이 칸에 남고 헛 뒤로가기가 없다', async ({ page }) => {
+  const { errors } = await reports(page, 'm3');
+  await size(page, 412, 850); await windowed(page, 'm3');
+  await page.locator('#mrdMore').tap();
+  await page.getByText('수정', { exact: true }).locator('visible=true').first().tap();
+  await page.locator('#mrdEditShortName').fill('가상 줄임');
+  await size(page, 690); await docked(page, 'm3');
+  await expect(page.locator('#mrdEditor')).toBeVisible(); await expect(page.locator('#mrdEditShortName')).toHaveValue('가상 줄임');
+  await expect(page.locator('#mrdLeave')).toBeHidden();
+  await page.locator('#mrdCancelEdit').tap(); await expect(page.locator('#mrdEditor')).toBeHidden();
+  await page.goBack();
+  await expect.poll(() => current(page)).toBe('home');
+  expect(errors).toEqual([]);
+});
+
+test('사업 관리: 보고 여럿을 누르고 접으면 뒤로 = 창만, 한 번 더 = 앞 화면(헛 뒤로가기 없음), 창 머리에 차수가 있다', async ({ page }) => {
+  const { errors } = await reports(page, 'm3');
+  for (const id of ['m2', 'm4']) { await page.locator(`#meetingList [data-meeting-round="${id}"]`).tap(); await docked(page, id); }
+  await expect(page.locator('#mrdMeta')).not.toContainText('차');
+  await size(page, 412, 850); await windowed(page, 'm4');
+  await expect(page.locator('#mrdMeta')).toContainText('36차');
+  await page.goBack();
+  await expect(report(page)).toBeHidden(); await settle(page); expect(await current(page)).toBe('meetings');
+  // 접은 채 다른 줄을 창으로 열었다 닫아도 창만 닫힌다.
+  await page.locator('#meetingList [data-mrd-meeting="m5"]').tap(); await windowed(page, 'm5');
+  await page.goBack();
+  await expect(report(page)).toBeHidden(); await settle(page); expect(await current(page)).toBe('meetings');
+  await page.goBack();
+  await expect.poll(() => current(page)).toBe('home');
+  expect(errors).toEqual([]);
+});
+
+test('사업 관리: 펼친 채로는 뒤로 = 앞에 누른 보고 그대로, 펴면 창 머리의 차수가 빠진다', async ({ page }) => {
+  await reports(page, 'm3');
+  await page.locator('#meetingList [data-meeting-round="m2"]').tap(); await docked(page, 'm2');
+  await size(page, 412, 850); await windowed(page, 'm2'); await expect(page.locator('#mrdMeta')).toContainText('38차');
+  await size(page, 690); await docked(page, 'm2'); await expect(page.locator('#mrdMeta')).not.toContainText('차');
+  await page.goBack(); await docked(page, 'm3');
+  await page.goBack(); await expect.poll(() => current(page)).toBe('home');
+});
+
+test('조직 관리: 조직 여럿을 누르고 접으면 뒤로 = 창만, 한 번 더 = 앞 화면(헛 뒤로가기 없음)', async ({ page }) => {
+  await team(page);
+  const rows = page.locator('#soOrganizationList [data-so-org]'), modal = page.locator('#wdModal');
+  for (const n of [1, 2, 0]) { const row = rows.nth(n); await row.tap(); await expect(row).toHaveAttribute('aria-current', 'true'); }
+  await size(page, 412, 850); await expect(modal).toHaveAttribute('role', 'dialog'); await overlay(page).toBe('wdModal');
+  await page.goBack();
+  await expect(modal).toBeHidden(); await settle(page); expect(await current(page)).toBe('team');
+  await page.goBack();
+  await expect.poll(() => current(page)).toBe('home');
+});

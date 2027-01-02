@@ -139,3 +139,25 @@ test('보드 칸 메뉴 [PDF로 내보내기]: 쪽 1 이상인 PDF 파일, 빈 �
   expect((await dl).suggestedFilename()).toMatch(/\.html$/);
   expect(errors).toEqual([]);
 });
+
+// 요청(보드 내보내기): 두 줄이 넘는 긴 제목은 화면처럼 두 줄 끝이 '…'이다. 전에는 줄 제한이 파일에서 풀려 말줄임 없이 글자가 잘렸다.
+test('긴 카드 제목은 내보낸 파일에서도 두 줄 끝이 …로 줄고, 짧은 제목은 그대로', async ({ page }) => {
+  const long = '아주긴가상제목'.repeat(12);
+  const card = (id, title, y, extra = {}) => ({ id, title, metadata: { boards: { [BID]: { x: 420, y, r: 0, z: 1 } } }, ...extra });
+  const { errors } = await fixture(page, 1280, { seed: [card('40000000-0000-4000-8000-0000000000b1', long, 120), card('40000000-0000-4000-8000-0000000000b2', '짧은 제목', 240)] });
+  const look = p => p.locator('[data-nb-card]').evaluateAll(cards => cards.map(c => { const t = c.querySelector('.nb-title'), s = getComputedStyle(t), r = document.createRange(); r.selectNodeContents(t);
+    const w = t.getBoundingClientRect(); return { lines: Math.round(t.clientHeight / parseFloat(s.lineHeight)), clamp: s.webkitLineClamp, more: t.scrollHeight > t.clientHeight + 1, inCard: w.bottom <= c.getBoundingClientRect().bottom + 1 }; }));
+  const { bytes } = await openExport(page, 'html');
+  const view = await page.context().newPage(); await view.setContent(bytes.toString('utf8'));
+  const got = await look(view);
+  expect(got).toEqual(await look(page));
+  expect(got.filter(g => g.lines === 2 && g.more && g.inCard)).toHaveLength(1);
+  // '…'이 마지막(둘째) 줄에 붙는 조건: 줄 제한이 걸리는 display이고, 높이는 굳히지 않는다(굳히면 첫 줄 끝에 붙고 둘째 줄이 그냥 잘린다).
+  expect(await view.locator('.nb-title').evaluateAll(all => all.every(t => t.style.display === '-webkit-box' && t.style.height === 'auto'))).toBe(true);
+  // 그려진 모양도 같다: 둘째 줄 오른쪽 끝 12px에 '…'(줄 아래쪽 점)만 있고 줄 위쪽에는 글자 획이 없다.
+  const strip = await view.locator('.nb-title', { hasText: '아주긴' }).evaluate(t => { const b = t.getBoundingClientRect(), line = b.height / 2; return { x: b.right - 12, w: 12, y2: b.top + line, h: line * 0.55 }; });
+  const ink = async y => view.evaluate(async src => { const i = new Image(); i.src = 'data:image/png;base64,' + src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 120) n++; return n; }, (await view.screenshot({ clip: { x: strip.x, y, width: strip.w, height: strip.h } })).toString('base64'));
+  expect(await ink(strip.y2), '둘째 줄 끝').toBe(0);
+  expect(errors).toEqual([]);
+});

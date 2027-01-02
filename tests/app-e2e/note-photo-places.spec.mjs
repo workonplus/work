@@ -3,8 +3,11 @@
 import {test, expect} from '@playwright/test';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
+import {clickView} from './helpers/shell-navigation.mjs';
+import {expectProjectDetail} from './helpers/project-detail.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {asUser} from './helpers/session-login.mjs';
-import {linkFixture, openNotes, openNote, N2, O, UP, U, SB} from './helpers/record-links-fixture.mjs';
+import {linkFixture, openNotes, openNote, N2, O, UP, U, SB, P1} from './helpers/record-links-fixture.mjs';
 import {bootLibrary, libFolder, libDoc} from './helpers/library-folder-server.mjs';
 
 test.use({hasTouch: true});
@@ -188,3 +191,93 @@ test('업무 자료의 노트 읽기: 기능 키가 없는 계정은 노트 화�
   await expect(box.locator('.ed-embed')).toHaveCount(0);
   expect(asks).toEqual([]);
 });
+
+for (const width of [412, 1280]) {
+  test(`조직 기록 목록 ${width}: 줄을 펴면 '[사진]' 글자 대신 그 자리에 사진, 누르면 크게, 접으면 전처럼`, async ({page}) => {
+    const f = await linkFixture(page, width, {home: HOME, notes: [photoNote(NA, {title: null}), photoNote(NB, {kind: 'basket', title: null})], links: [{note_id: NA, organization_id: O}, {note_id: NB, organization_id: O}]});
+    await photoServer(page);
+    await page.evaluate(async id => { await window.KPTUViewLoader.load('team'); await window.KPTURouter.go('team'); await window.KPTUWorkplace.load?.(); await window.KPTUWorkplace.open(id); }, O);
+    for (const id of [NA, NB]) {
+      const row = page.locator(`#wdUpdates [data-basket-link-note="${id}"]`), line = row.locator('[data-link-summary-text]');
+      const strip = row.locator('[data-record-photos]');
+      await expect(line).not.toContainText('[사진]');
+      await expect(strip).toBeVisible();
+      await row.locator('[data-rec-fold]').click();
+      await photoSeen(page, line);
+      await expect(strip).toBeHidden();
+      await line.locator('.ed-photo[data-ed-zoom]').click();
+      await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('[data-basket-photo-view]')).toHaveCount(0);
+      await expect(line.locator('.ed-photo-img')).toHaveCount(1);
+      await row.locator('[data-rec-fold]').click();
+      await expect(line).not.toContainText('[사진]');
+      await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+      await expect(strip).toBeVisible();
+    }
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('사업 기록 목록 412: 줄을 펴면 그 자리에 사진, 접으면 전처럼', async ({page}) => {
+  const f = await linkFixture(page, 412, {home: HOME, notes: [photoNote(NA, {title: null})], links: [{note_id: NA, project_id: P1}]});
+  await photoServer(page);
+  await clickView(page, 'projects');
+  await page.locator(`#projectGrid .ps3-plist [data-ps3-project="${P1}"]`).click();
+  await expectProjectDetail(page, P1);
+  const row = page.locator('#ps3Body [data-ps3-records]>[data-basket-link]'), line = row.locator('.ps3-rec-text');
+  const strip = row.locator('[data-record-photos]');
+  await expect(line).not.toContainText('[사진]');
+  await expect(strip).toBeVisible();
+  await row.locator('[data-rec-fold]').click();
+  await photoSeen(page, line);
+  await expect(strip).toBeHidden();
+  await line.locator('.ed-photo[data-ed-zoom]').click();
+  await expect(page.locator('[data-basket-photo-view]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('[data-basket-photo-view]')).toHaveCount(0);
+  await expectProjectDetail(page, P1);
+  await expect(line.locator('.ed-photo-img')).toHaveCount(1);
+  await row.locator('[data-rec-fold]').click();
+  await expect(line).not.toContainText('[사진]');
+  await expect(line.locator('.ed-photo-img')).toHaveCount(0);
+  await expect(strip).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+// 사진만 든 기록은 접힌 줄에 그림만(글 자리 이름은 화면 밖). [수정]으로 요약을 저장해 '[사진]'이 글자로 든 줄도 글만 보이고, 펴면 작은 그림이 남는다(사진을 잃지 않는다).
+test('조직 기록 목록 412: 사진만 든 기록은 그림만, 요약에 남은 사진 자리는 쓰지 않고 작은 그림은 남는다', async ({page}) => {
+  const f = await linkFixture(page, 412, {home: HOME, notes: [photoNote(NA, {title: null, raw_text: '[사진]', doc: ed(pic(PHOTO))}), photoNote(NB, {kind: 'basket', title: null})], links: [{note_id: NA, organization_id: O}, {note_id: NB, organization_id: O, summary: '고친 앞글 [사진] 고친 뒷글'}]});
+  await photoServer(page);
+  await page.evaluate(async id => { await window.KPTUViewLoader.load('team'); await window.KPTURouter.go('team'); await window.KPTUWorkplace.load?.(); await window.KPTUWorkplace.open(id); }, O);
+  const row = id => page.locator(`#wdUpdates [data-basket-link-note="${id}"]`);
+  const photoOnly = row(NA).locator('[data-link-summary-text]');
+  await expect(row(NA).locator('[data-record-photos]')).toBeVisible();
+  await expect(photoOnly.locator('.kptu-rec-sr')).toHaveText('사진 1장');
+  expect(await photoOnly.innerText()).not.toContain('[사진]');
+  const edited = row(NB).locator('[data-link-summary-text]');
+  await expect(edited).toHaveText('고친 앞글 고친 뒷글');
+  await expect(row(NB).locator('[data-record-photos]')).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+for (const width of [412, 1280]) {
+  test(`사업 기록 목록 ${width}: 편 줄의 파일 이름 칩과 작은 그림이 모두 글 왼쪽에 맞는다`, async ({page}) => {
+    const pdf = {drive_file_id: 'fileBBBB0001', file_name: '가상 자료.pdf', mime_type: 'application/pdf', size_bytes: 100};
+    const f = await linkFixture(page, width, {home: HOME, notes: [note(NA, {title: null, raw_text: '가상 기록 글', attachments: [pdf, file(PHOTO)]})], links: [{note_id: NA, project_id: P1}]});
+    await photoServer(page);
+    await clickView(page, 'projects');
+    await page.locator(`#projectGrid .ps3-plist [data-ps3-project="${P1}"]`).click();
+    await expectProjectDetail(page, P1);
+    const row = page.locator('#ps3Body [data-ps3-records]>[data-basket-link]');
+    await row.locator('[data-rec-fold]').click();
+    const chip = row.locator('[data-record-file]'), thumb = row.locator('[data-photo-tile]');
+    await expect(chip).toBeVisible(); await expect(thumb).toBeVisible();
+    const left = async el => (await laidOutBox(el)).x, text = await left(row.locator('.ps3-rec-text'));
+    expect(Math.abs(await left(chip) - text)).toBeLessThanOrEqual(1);
+    expect(Math.abs(await left(thumb) - text)).toBeLessThanOrEqual(1);
+    const box = await laidOutBox(chip), line = await laidOutBox(row);
+    expect(box.x + box.width).toBeLessThanOrEqual(line.x + line.width); // 칩이 줄 밖으로 넘치지 않는다
+    expect(f.errors).toEqual([]);
+  });
+}

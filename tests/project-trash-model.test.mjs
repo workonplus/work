@@ -332,3 +332,9 @@ test('TRASH-교섭 건(요청 #4399): 종류 bargaining_case — 줄 이름·종
   assert.match(text, /“합성 임금교섭” 교섭 건을 영구 삭제할까요\?/);
   assert.match(text, /업무 자료의 파일은 남아요/);
 });
+
+test('휴지통 노트 줄의 폴더: 서버가 칸을 주면 그 폴더(없으면 빈 폴더), 칸이 없는 서버면 모름(null)', () => {
+  const row = {kind: 'note', note_kind: 'note', title: '가상', deleted_at: '2027-01-01T00:00:00Z'};
+  const places = normalizeTrashRows([{...row, id: 'a', folder_id: 'f1', folder: '가상 폴더'}, {...row, id: 'b', folder_id: null, folder: null}, {...row, id: 'c'}], 'note').map(r => r.place);
+  assert.deepEqual(places, [{metadata: {folder_id: 'f1', folder: '가상 폴더'}}, {metadata: {folder_id: null, folder: null}}, null]);
+});

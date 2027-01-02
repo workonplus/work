@@ -523,6 +523,8 @@
   #appView #libraryListCard[data-lu-split]{display:flow-root;position:relative;padding-left:calc(var(--lu-fnav-w) + 12px);min-height:320px;--lu-fnav-w:clamp(180px,24vw,300px);column-gap:12px}
   /* S69-29 LIB-한칸크기끌기: 가운데 세로 선은 두 칸 사이(12px) 한가운데 — 칸 폭 손잡이(split-resize.js, column-gap 12px로 같은 자리)가 이 선 위에 놓인다.
      끌어 정한 폭은 library-pane-size.js가 --lu-fnav-w(px)로 넣는다(없으면 위 clamp 기본값). */
+  /* 펼친 폴드(폰 틀): 24vw면 180px라 폴더 이름이 잘렸다. 끌기 전 기본은 236px(목록 320px는 남김, 요청 5553번) — library-pane-size.js NAV_FOLD와 같은 값. */
+  @media (max-width:760px){#appView #libraryListCard[data-lu-split]{--lu-fnav-w:236px}}
   #appView #libraryListCard[data-lu-split]::before{content:"";position:absolute;top:0;bottom:0;left:calc(var(--lu-fnav-w) + 6px);border-left:.5px solid var(--kptu-border);pointer-events:none}
   /* S69-29: 카드 아래 테두리를 끌어 높이를 정하면(height-resize.js, data-lu-fixed-h) 카드는 그 높이이고 왼쪽 나무·오른쪽 목록이 각 칸 안에서 굴러간다.
      짧으면 빈 곳(목록 칸이 남은 높이를 채워 사각형 고르기·파일 놓기를 받는다). 정하지 않았으면 위 규칙(내용만큼 늘어남) 그대로. */

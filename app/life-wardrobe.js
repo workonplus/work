@@ -38,6 +38,7 @@ import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPho
 import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, isPending, onStays, stayed, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
+import {written} from './sheet-written.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
@@ -803,7 +804,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + `<div class="lw-field"><span class="lw-label">색</span><span class="lw-value"><span data-ls-color-at></span></span></div><div data-ls-colors-at></div>`
       + `<div class="lw-field"><span class="lw-label">계절</span><span class="lw-seasons" role="group" aria-label="계절">${SEASONS.map(s => `<button type="button" class="ds-chip" data-ls-season="${s}" aria-pressed="false">${s}</button>`).join('')}</span></div>`
       + `<details class="lw-more-box" data-ls-body><summary>${FIT}·실측</summary><div class="lw-field"><span class="lw-label">${FIT}</span><span class="lw-fits" role="group" aria-label="${FIT}">${FITS.map(f => `<button type="button" class="ds-chip" data-ls-fit="${f}" aria-pressed="false">${f}</button>`).join('')}</span></div><div class="lw-field"><span class="lw-label">실측</span><span class="lw-value lw-sizes" role="group" aria-label="실측" data-ls-sizes></span></div></details><p class="lw-form-say" data-ls-say role="status"></p></form>`;
-    const sheet = openBottomSheet({id: 'lifeClothSheet', className: 'lw-sheet', label: '새 옷', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b), onClose: () => { if (F.url) URL.revokeObjectURL(F.url); }});
+    const sheet = openBottomSheet({id: 'lifeClothSheet', className: 'lw-sheet', label: '새 옷', html, trigger, dirty: written(), host: document.querySelector('#appView') || document.body, onClick: b => click(b), onClose: () => { if (F.url) URL.revokeObjectURL(F.url); }});
     const p = sheet.panel, q = s => p.querySelector(s), name = q('[data-ls-name]'), save = q('[data-ls-save]');
     const color = colorField({names: colorNames, always: true}); q('[data-ls-color-at]').replaceWith(color.line); q('[data-ls-colors-at]').replaceWith(color.list);
     const ready = () => { save.disabled = F.busy || !name.value.trim(); };
@@ -822,7 +823,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       const img = document.createElement('img'); img.alt = '선택한 사진'; img.src = F.url; q('[data-ls-pic]').replaceChildren(img);
     };
     function click(b) {
-      if (b.matches('[data-ls-close]')) { void sheet.close(); return; }
+      if (b.matches('[data-ls-close]')) { void sheet.leave(); return; }
       if (b.dataset.lsPhoto) { const input = q(`[data-ls-file="${b.dataset.lsPhoto}"]`); input.value = ''; input.click(); return; }
       if (b.dataset.lsKind) { F.kind = kinds[+b.dataset.lsKind]; press('data-ls-kind', x => kinds[+x.dataset.lsKind] === F.kind); drawSizes(); return; }
       if (b.dataset.lsFit) { F.fit = F.fit === b.dataset.lsFit ? null : b.dataset.lsFit; press('data-ls-fit', x => x.dataset.lsFit === F.fit); return; }

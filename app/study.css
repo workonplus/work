@@ -3,9 +3,11 @@
 #appView #studyView .life-body{ padding:0 0 var(--ds-bar-touch); }
 .st{ --st-ok:var(--ds-goal-ok-ink); --st-ok-bg:var(--ds-goal-ok-bg); --st-no:var(--ds-goal-over-ink); --st-no-bg:var(--ds-goal-over-bg); max-width:var(--ds-read-line-width); margin:0 auto; padding:0 var(--ds-gap-pane); word-break:keep-all; overflow-wrap:anywhere; scroll-margin-top:var(--kptu-stick-top,0px); }
 .st-top{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+@media (max-width:599px){ .st-top .ds-seg{ --ds-seg-pad-x:calc(var(--ds-seg-inset) * 2); } #appView .st-top button.ds-seg-btn{ min-width:0; } } /* 여섯 칸이 폰(접은 폴드 344)에서도 한 줄 */
+@media (max-width:380px){ .st-top .ds-seg{ --ds-seg-pad-x:var(--ds-chip-row-gap); } }
 #appView .st [hidden]{ display:none; }
-.st p{ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; }
-.st h4{ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
+.st p:where(:not(.note-read-text p)){ margin:0 0 8px; font-size:var(--ds-text-read); line-height:1.6; } /* 공부 칸에서 읽는 노트의 글은 노트 글 모양 그대로(base-ui.css·ed-doc.css) */
+.st h4:where(:not(.note-read-text h4)){ margin:18px 0 6px; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
 .st-title{ margin:0 0 8px; font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
 .st .st-dim{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .st .is-block{ display:block; }
@@ -36,8 +38,8 @@
 .st-relic-pic{ box-sizing:border-box; width:100%; max-width:420px; aspect-ratio:3/2; overflow:hidden; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
 .st-relic-pic img{ display:block; width:100%; height:100%; object-fit:contain; }
 /* 문제 사진이 오기 전에는 답을 못 누른다. 받는 잠깐은 흐려지지 않고(깜박임 없음), 못 받았을 때만 흐리다. */
-#appView .st .st-relic:has([data-img-state="loading"]) ~ :is(.st-opt,.secondary){ opacity:1; }
-#appView .st .st-relic:has([data-img-state="failed"]) ~ :is(.st-opt,.secondary){ opacity:.5; }
+#appView .st .st-read:has(.st-relic [data-img-state="loading"]) ~ :is(.st-opt,.secondary){ opacity:1; }
+#appView .st .st-read:has(.st-relic [data-img-state="failed"]) ~ :is(.st-opt,.secondary){ opacity:.5; }
 .st-relic figcaption{ margin-top:6px; font-size:var(--ds-text-read); line-height:1.6; }
 .st-relic figcaption b{ margin-right:6px; }
 .st-relic-by{ display:block; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
@@ -48,6 +50,12 @@
 .st-kv dt,.st-kv dd{ margin:0; min-width:0; }
 .st-kv dd,.st-kv.is-year dt{ font-weight:var(--ds-weight-strong); }
 .st-kv.is-year dd{ font-weight:var(--ds-weight-regular); }
+.st-kv.is-year.is-tips > div{ grid-template-columns:7.5em minmax(0,1fr); }
+.st-kv.is-tips dd b{ font-weight:var(--ds-weight-strong); }
+/* 카드: 앞면은 통째로 누르는 칸, 뒷면은 답. 둘의 크기가 같아 뒤집어도 자리가 바뀌지 않는다. */
+.st .st-face{ font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); }
+#appView .st .st-flip{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; box-sizing:border-box; width:100%; min-height:220px; padding:16px; white-space:normal; text-align:center; color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); }
+#appView .st .st-flip p{ margin:0; }
 .st-ul{ margin:4px 0 12px; padding-left:18px; font-size:var(--ds-text-read); line-height:1.6; }
 .st-ul li{ margin-bottom:4px; }
 .st-src{ margin:0 0 12px; padding:12px; font-size:var(--ds-text-read); line-height:1.7; white-space:pre-line; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
@@ -82,6 +90,15 @@
   #appView .st .st-set-src > [data-st-fold]{ display:none; }
 }
 
+/* 오답(설계 2-6절): 줄마다 문제 한 줄 + 과목·틀린 횟수·날. 접는 줄은 시대별 목록과 같은 줄(.st-fold). */
+.st-wrong-head{ flex-wrap:wrap; margin:var(--ds-gap-bar) 0; }
+.st-wrong-head > .secondary{ margin-left:auto; }
+.st-wrong-line{ display:inline-flex; align-items:baseline; gap:8px; box-sizing:border-box; width:calc(100% - 1.4em); vertical-align:top; }
+.st-wrong-line .st-clip{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.st-wrong-line .st-dim{ flex:none; font-variant-numeric:tabular-nums; }
+.st-wrong-body{ padding:10px 2px 14px; border-bottom:var(--ds-line-width) solid var(--kptu-border); }
+.st-wrong-right{ margin-top:16px; }
+
 /* 말하기 */
 .st-stage{ --st-rec:var(--kptu-danger); display:flex; flex-direction:column; gap:12px; min-height:60dvh; }
 .st-stage-body{ flex:1 1 auto; }
@@ -99,3 +116,25 @@
 .st-facts{ display:flex; flex-wrap:wrap; gap:2px 14px; margin:6px 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .st-facts b{ color:var(--kptu-ink); font-weight:var(--ds-weight-strong); }
 .st-facts b.is-warn{ color:var(--st-no); }
+
+/* 노트 폴더로 읽는 과목(설계 2-5절): 권마다 접히는 목록은 시대별 목록과 같은 줄(.st-fold·.st-lesson). 읽기는 노트 읽기 부품 그대로이고 여기는 자리만 잡는다. */
+.st-lib-head{ align-items:flex-end; }
+.st-lib-locked{ margin:8px 0; }
+.st-note-subs{ margin:0 0 12px; }
+.st-lib-head h4{ margin:18px 0 6px; }
+.st-lib-acts{ display:flex; align-items:center; gap:10px; }
+.st-note-row .st-num{ width:auto; min-width:2.6em; }
+#appView .st .st-lesson[aria-current="true"]{ background:var(--kptu-surface-subtle); font-weight:var(--ds-weight-medium); }
+.st-note-text{ margin:0 0 12px; }
+.st-note-memos{ margin-top:16px; }
+@media (min-width:600px){
+  /* 목록 칸은 좁게(기본 24:76) — 글 칸이 넓어야 표 낱말이 끊기지 않는다. 경계는 공용 칸 폭 부품(split-resize.js)으로 끌고, 그 부품이 두 변수에 fr 값을 넣는다. */
+  .st:has(> .st-body .st-lib){ max-width:calc(var(--ds-read-line-width) * 1.5 + 12em); }
+  .st-set.st-lib{ --st-lib-list:24fr; --st-lib-text:76fr; --st-lib-list-min:132px; grid-template-columns:minmax(var(--st-lib-list-min),var(--st-lib-list)) minmax(0,var(--st-lib-text)); gap:var(--ds-gap-pane); }
+  .st-lib-side .st-note-row{ gap:6px; padding-left:2px; padding-right:2px; }
+  .st-lib-side .st-note-row .st-num{ min-width:2em; }
+  /* 좁은 목록 칸의 긴 제목은 두 줄까지만 보인다(글자는 그대로 있어 읽어 주는 이름·눌러 보는 이름은 전체). */
+  .st-lib-side .st-note-row .st-grow{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  /* 목록 칸을 접었을 때: 왼쪽에 남는 펼침 막대(공용 칸 폭 부품)와 글 사이에 두 칸일 때와 같은 틈을 둔다. */
+  .st-lib[data-split-shut] > .st-set-q{ padding-left:var(--ds-gap-pane); }
+}

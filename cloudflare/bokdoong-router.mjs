@@ -298,6 +298,10 @@ function allowedPath(host, path) {
 }
 
 function upstreamPath(host, path) {
+  // 이슈 5561: WORK ON+ 이용자의 공유 주소(share.workonplus.com) 탭 아이콘은 그 이름의 것. 공유 화면이 부르는 경로는 그대로 두고 내주는 파일만 바꾼다.
+  if (host === SHARE_KEPT_HOST && path === '/work/favicon.svg') return '/work/app/icons/workon/app-icon.svg';
+  // workonplus.com의 기본 탭 아이콘 주소(아이콘 줄이 없는 화면에서 브라우저가 스스로 묻는 것)도 WORK ON+ 것. 모양은 PNG 하나(브라우저는 내용 종류를 본다).
+  if (host === WORKON_HOST && (path === '/favicon.png' || path === '/favicon.ico')) return '/work/app/icons/workon/app-icon-48.png';
   if (web2Host(host) && (path === '/favicon.png' || path === '/favicon.ico')) return `/work/personal/portal${path}`;
   return path;
 }
@@ -736,7 +740,7 @@ export default {
     const responseHeaders = new Headers(upstream.headers);
     if (web2Host(host) && upstream.ok) {
       if (incoming.pathname === '/favicon.png') responseHeaders.set('Content-Type', 'image/png');
-      if (incoming.pathname === '/favicon.ico') responseHeaders.set('Content-Type', 'image/x-icon');
+      if (incoming.pathname === '/favicon.ico') responseHeaders.set('Content-Type', host === WORKON_HOST ? 'image/png' : 'image/x-icon');
     }
     // HTML, unversioned assets and unverified versioned assets must revalidate so deployments stay current.
     // A versioned Web2 asset is immutable in the browser and the edge only when its bytes match

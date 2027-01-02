@@ -6,7 +6,7 @@
 //  - 줄 누르기(data-memo-open)는 부르는 화면이 그대로 맡는다(원문 그 자리로 — memo-open.js). ⋯·우클릭·꾹 누르기 = 메모 줄 메뉴(memoMenuItems 한 표).
 // 원문이 없으면 '원래 기록이 없어요'(누르는 링크만 꺼짐, 메뉴의 수정·복사·삭제는 그대로). 잠긴 줄은 글·제목 대신 '잠김'이고 메뉴 없음.
 // 바깥 글자는 모두 esc로만 그린다. 로그에 메모 글·제목을 남기지 않는다.
-import {memoLink, memoFeature, memoSource, memoDraft, memoMenuItems, MEMO_LIMITS, GONE_LINE} from './memo-model.mjs';
+import {isAiMemo, AI_MEMO, memoLink, memoFeature, memoSource, memoDraft, memoMenuItems, MEMO_LIMITS, GONE_LINE} from './memo-model.mjs';
 import {memosNow, memoState} from './memo-store.js';
 import {editMemoAsk} from './memo-edit.js';
 import {sourceMarks} from './text-highlights.js';
@@ -37,7 +37,7 @@ export function memoRowHtml(m, {titleOf = x => x.target_title || '', exists = ()
   const color = locked ? '' : memoColorClass(m);
   const text = `<span class="nh-q memo-line-text">${locked ? '잠김' : memoInlineHtml(cut(m.body, 600), esc)}</span>`;
   const quote = !locked && m.quote ? `<span class="nh-meta memo-line-quote"><q>${esc(cut(m.quote, 120))}</q></span>` : '';
-  const meta = `<span class="nh-meta memo-line-meta"><span><b class="nh-src memo-src" data-memo-src="${esc(m.target_type)}">${esc(memoSource(m))}</b></span>`
+  const meta = `<span class="nh-meta memo-line-meta"><span><b class="nh-src memo-src" data-memo-src="${esc(m.target_type)}">${esc(memoSource(m))}</b></span>${!locked && isAiMemo(m) ? `<span><b class="nh-src memo-ai" title="AI가 쓴 댓글">${AI_MEMO}</b></span>` : ''}`
     + `<span><time class="row-tail" datetime="${esc(m.created_at || '')}">${esc(shortDay(m.created_at))}</time></span>`
     + `<span class="row-tail memo-title"><span class="a11y-only">원문: </span>${esc(title)}</span>`
     + `${link.gone ? `<span class="nh-gone row-tail memo-gone" data-memo-gone>${esc(GONE_LINE)}</span>` : ''}</span>`;

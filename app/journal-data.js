@@ -388,7 +388,10 @@ async function attachBriefs(docs, {ws, from, rt}) {
 // SHARE-페이지삭제: a deleted (archived) page is left out.
 export async function readWeekSharePages(start, rt = window.KPTURuntime) {
   const from = dayStartIso(weekDays(start)[0]), to = dayStartIso(shiftWeek(start, 1));
-  return capped(await rt.api(`/rest/v1/app_share_pages?workspace_id=eq.${encode(workspace(rt))}&updated_at=gte.${encode(from)}&updated_at=lt.${encode(to)}&status=neq.archived&select=id,title,status,updated_at&order=updated_at.asc,id.asc&limit=${WEEK_READ_CAP}`));
+  const rows = await rt.api(`/rest/v1/app_share_pages?workspace_id=eq.${encode(workspace(rt))}&updated_at=gte.${encode(from)}&updated_at=lt.${encode(to)}&status=neq.archived&select=id,title,status,updated_at&order=updated_at.asc,id.asc&limit=${WEEK_READ_CAP}`);
+  // 제목은 게시한 노트의 사본이다: 그 노트가 잠근 폴더에 있는지 먼저 알아 둔다(가리는 것은 그릴 때 journal-weekly.js).
+  if (Array.isArray(rows) && rows.length) await (await import('./mirror-lock.js')).askMirrors(rows.map(page => ({type:'share_page', ref:page?.id})), rt);
+  return capped(rows);
 }
 
 // One day's share of each material, already in display order.

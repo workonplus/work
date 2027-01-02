@@ -115,7 +115,7 @@ for (const width of [412, 1280]) {
     await files.locator('summary').click();
     await expect(files.locator('.note-file-line')).toHaveCount(3);
     // 목록은 글자만, 서식 본문·첨부는 연 한 번만.
-    expect(s.lists.every(x => x.includes('note:app_notes(title,raw_text)'))).toBe(true);
+    expect(s.lists.every(x => x.includes('note:app_notes(title,raw_text,folder_id:metadata->folder_id,folder:metadata->folder)'))).toBe(true);
     expect(s.opens.filter(x => x.includes('attachments'))).toHaveLength(1);
     // 사진 누르기 = 크게 보기, 뒤로 = 읽던 그 글.
     await box.locator('.ed-photo[data-ed-zoom]').first().click();

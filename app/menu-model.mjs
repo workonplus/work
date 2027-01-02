@@ -22,8 +22,7 @@
 //   NAV-프로필안수집, 2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말").
 // sub: 하위 줄(PC 왼쪽 메뉴의 .nav-sub · 폰은 그 화면 맨 위 하위 탭 줄 menu-sub-tabs.js). feature가 있는 하위 줄은 서버 허용 표에 그 키가 있을 때만
 //   목록에 남는다(subsOf — 화면 숨김이 아니라 목록에서 빼기, 데이터는 서버가 같은 표로 거절한다). firstSub: 칸을 누르면 보이는 첫 하위 화면을 연다.
-// tabSwipe: false — 폰 하위 탭 줄을 좌우 밀기로 넘기지 않는 칸(탭은 눌러서만 옮김). 켜고 끄는 판정은 이 표 한 곳이고 menu-sub-tabs.js가 읽는다.
-//   RSW1(2026-12-10 사용자 결정, 요청 3976번 "읽기에서 좌우 스와이프로 탭 이동 아예 빼자"): [읽기]는 끈다.
+// 좌우 밀기로 옆 칸(하위 탭)에 가는 길은 없다: 탭은 눌러서만 옮긴다(2026-12-10 [읽기] · 2027-01-01 [생활]·[파일]·[조직·사업] 사용자 결정 — 의도하지 않은 이동이 잦음).
 // bottomBar: true — 폰 맨 위 하위 탭 줄(menu-sub-tabs.js)을 두지 않고 그 칸 화면들이 아래 떠 있는 막대를 쓴다.
 //   RTB2(2026-12-10 사용자 결정, 요청 3992): [읽기]는 아래 막대 [읽을 거리 · 저장한 글 · 밑줄 · 메모] + 머리 제목 고르기(read-bar-model.mjs).
 // rows: 보이는 줄 목록이 하위 화면 목록(sub)과 다른 칸. 줄 하나가 하위 화면 여럿을 맡거나(views) 한 화면 안 보기(tab)를 연다.
@@ -34,7 +33,7 @@
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
 export const LIFE_FEATURE = 'life';
-// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [휴식]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
+// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [휴식]·[경조사] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
 export const MIND_FEATURE = 'full_app';
 export const OCCASION_FEATURE = 'full_app';
 export const WEEKLY_FEATURE = 'weekly_report';
@@ -53,7 +52,6 @@ const ICON = Object.freeze({
   mind: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8.5 13.5c1.2 1.8 5.8 1.8 7 0',
   // OCCASIONS: [경조사] 하위 줄(봉투 그림)
   occasions: 'M4 7h16v11H4zM4 7l8 6 8-6',
-  goals: 'M6 21V4M6 5h11l-2 4 2 4H6',
   library: 'M4 4h16v5H4zM5 9v11h14V9M10 13h4',
   // MENU125b: [노트] 안 6칸(노트·보드·달력·밑줄·메모)의 그림 — 노트 화면(라우터 이름 basket)이 [노트] 칸 첫 줄을 맡는다
   basket: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
@@ -93,7 +91,7 @@ export const ITEMS = Object.freeze([
   // '밑줄·메모'는 노트·읽기 어디서 남겼든 한 칸(출처 칩으로 거름), '읽을 거리' 안에 추천·아스날·돌아보기(머리 제목 고르기).
   // READ-추천기본·READ-돌아보기자리(2026-12-26 사용자 결정): 고르기 차례는 [전체·추천·아스날·돌아보기]이고 '읽을 거리'를 누르면 추천이 열린다(row의 first).
   // 옛 [읽기] 안 [밑줄]·[메모] 줄은 없다(?view=reading&tab=marks·memos 옛 주소는 이 칸).
-  {id: 'note', label: '노트', kind: 'note', tabSwipe: false, bottomBar: true, group: ['outside', 'recs', 'reading', 'arsenal', 'review'], icon: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+  {id: 'note', label: '노트', kind: 'note', bottomBar: true, group: ['outside', 'recs', 'reading', 'arsenal', 'review'], icon: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
     sub: Object.freeze([sub('basket', '노트'), sub('outside', '읽을 거리', 'outside'), sub('recs', '추천', 'outside'), sub('reading', '저장한 글'), sub('arsenal', '아스날', 'arsenal'), sub('review', '돌아보기', FULL_FEATURE)]),
     rows: Object.freeze([row('note', '노트', ['basket']), row('board', '보드', ['basket'], 'board'), row('calendar', '달력', ['basket'], 'calendar'), row('marks', '밑줄·댓글', ['basket'], 'marks'),
       row('feed', '읽을 거리', ['outside', 'recs', 'arsenal', 'review'], '', 'recs'), row('saved', '저장한 글', ['reading'])])},
@@ -102,7 +100,7 @@ export const ITEMS = Object.freeze([
   // 저장된 메뉴 순서의 'basket'은 메뉴 이름이 아니다(normalizeLayout — 저장값은 손대지 않음): 하단바에 있었으면 그 자리에 다른 기본 하단바 칸이 서고(barFill), 다른 칸이면 버려진다.
   // S68-09 READ-읽을거리함: 저장한 글은 모든 사람. NEWS-운영자만(S63-03): 읽을 거리(id outside 시절)는 운영자 기능 키 'outside'. 주소 개편 ② E1: 아스날은 키 'arsenal'.
   // NAV-파일·읽기합침: 셋을 [읽기] 한 칸으로. 자리는 옛 저장한 글 자리(위 메뉴 맨 앞), 옛 reading·outside·news·arsenal 칸은 OLD_IDS가 read로 읽는다.
-  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary'], subDock: 'bottom', tabSwipe: false, icon: ICON.calendar,
+  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary'], subDock: 'bottom', icon: ICON.calendar,
     // 폰 하위 줄은 하단바 바로 위(옛 '일정 보기 전환' 줄 자리), 좌우 밀기로는 옮기지 않는다(전과 같음 — 달력은 밀기가 달 넘기기).
     sub: Object.freeze([sub('calendar', '달력'), sub('tasks', '할 일'), ...DAY_SUBS])},
   // 사업영역 관리 화면(라우터 이름 projects)은 메뉴 칸이 없고 [조직·사업] 칸이 맡는다.
@@ -132,10 +130,10 @@ export const ITEMS = Object.freeze([
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
-  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals', 'study'], subDock: 'bottom', icon: ICON.life,
-    // [휴식]·[경조사]·[준비]·[공부](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'study'], subDock: 'bottom', icon: ICON.life,
+    // [휴식]·[경조사]·[공부](사용자 결정, docs/design/approved/mind-tab.md·occasions.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
-    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE), sub('study', '공부', FULL_FEATURE)])}
+    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('study', '공부', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
 // 내 프로필 화면 안 묶음 '기록'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([

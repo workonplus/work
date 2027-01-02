@@ -81,7 +81,7 @@ for (const [label, width, height, touch] of [['PC 1280', 1280, 900, false], ['�
 
 test.describe('폰 손짓', () => {
   test.use({ hasTouch: true });
-  test('한 번 누르기 = 세부, 꾹 누르고 그대로 떼기 = 아무 일 없음, 위아래 밀기 = 스크롤, 좌우 밀기 = 옆 탭 — 순서는 그대로', async ({ page }) => {
+  test('한 번 누르기 = 세부, 꾹 누르고 그대로 떼기 = 아무 일 없음, 위아래 밀기 = 스크롤, 좌우 밀기 = 아무 일 없음(생활은 밀어서 옮기지 않는다) — 순서는 그대로', async ({ page }) => {
     const f = await boot(page, { height: 420, tracks: tracks([1, 2, 3, 4], Array.from({ length: 12 }, (_, i) => T('x' + i, '가상 습관 ' + i, { sort: 10 + i }))) });
     const root = view(page), was = await cards(root);
     await touchDrag(page, await centerOf(head(root, 'b')), null, { hold: 700 });
@@ -101,7 +101,7 @@ test.describe('폰 손짓', () => {
     await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 1000)); // 시험은 시계를 멈춰 둔다 — 실제처럼 앞의 꾹 누르기보다 뒤에 시작한 손짓(gesture-claim.js)
     const p = await centerOf(head(root, 'b'));
     await swipe(page, { x: 320, y: p.y }, { x: 120, y: p.y });
-    await expect.poll(() => now(page)).toBe('wardrobe');
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); expect(await now(page)).toBe('habits'); // 화면 옮기기는 손을 뗄 때 정해진다: 두 번 그린 뒤에도 그대로
     expect(sorts(f)).toBe(0);
     expect(f.errors).toEqual([]);
   });

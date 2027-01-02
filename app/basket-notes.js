@@ -34,7 +34,7 @@ import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteR
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
 import { spotAtLine, findSpot, showSpot, stickyBottom, viewHeight } from './read-spot.js'; // NRS1 읽던 자리
-import { foldSpot } from './fold-spot.js';
+import { foldRows, foldSpot } from './fold-spot.js';
 import { paintNoteProps, openPropsEditor, closePropsEditor } from './note-props.js'; // NTP 노트 속성(요청 3640번): 속성 줄·폴더 [속성 칸…] 창
 import { noteProps, tableProps, toggleTableCol, patchTableView, compareProp, propColKey, propColId, propColWidth, tableWidths, withTableWidth, formatValue, optionOf, effectiveProps, propAge, seoulToday, nextNumber, numberTaken, FILTER_TYPES, FILTER_TEXT_MAX, DATE_OP_NAMES, cleanFilters, matchFilters, filterLabel, setPropFilters } from './note-props-model.mjs';
 // FOLDER-순서·색 ②(S49-38): 폴더 색·끌기 순서 공용 부품(folder-look-model.mjs 계산, folder-look.js 그림, reorder-drag.js 끌기).
@@ -58,7 +58,7 @@ import { folderPathHtml } from './folder-path.mjs';
 import { createSelectMode } from './select-mode.js';
 import { bindSelectKeys, bindEscClear, renameTarget, confirmDelete, deleteNeedsConfirm } from './select-keys.js'; // UI-목록공용키(S70-18)·K1 지우기 한 규칙(I-6)
 import { notify, askConfirm, askText, askActions } from './small-notice.js';
-import { quickAct, freshRead } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
+import { quickAct, freshRead, RETRY_LABEL } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
 import { requestNewsItem } from './news-request.mjs';
 import { openOnScreen } from './source-open.js';
 import { createNoteNewsMarks, isNewsAt, NEWS_HL, NEWS_SAVED, NEWS_NAMES, SAVED_KEY } from './note-news-marks.js';
@@ -73,7 +73,7 @@ import { deleteNoteOriginal, trashSubnotes } from './basket-record-delete.js';
 import { hasDoc } from './note-doc.mjs'; // NTB2: 본문(doc)이 있는 노트인지(읽기 화면 paintDoc과 같은 판단)
 import { otherDeleteText } from './project-trash-model.mjs'; // NT3: 하위 노트가 있을 때 묻는 글
 import { mountManualLink } from './basket-manual-link.js';
-import { renderMarkdownInto, showPlainText, preloadMarkdown, markdownTaskLines } from './markdown-view.js';
+import { showPlainText, preloadMarkdown, markdownTaskLines } from './markdown-view.js';
 import { addVideoBoxes } from './video-embed.mjs';
 import { copyText } from './copy-text.js';
 import { GOTO_FOLDER_LABEL, flashRow } from './goto-folder.mjs'; // LIB-최근폴더로가기(S61-12): '최근' 노트 줄 메뉴 맨 위 [폴더로 가기]
@@ -85,7 +85,7 @@ import { zoomFoldControl, zoomScale, bindZoomKeys, NOTE_ZOOM_EVENT } from './not
 import { mountLineWidth } from './line-width.js'; // NOTE-글폭: 노트 글 줄 폭 손잡이
 // ED③ 노트: the note's body is the new editor (note-body.js); its big window is note-window.js.
 import { dropEmptyNewLines, adoptDateLines } from './record-line-model.mjs';
-import { paintDoc, paintMarkdownPhotos, docCopy, mountEditField, notePhotos, noteFiles, startValue, paintSubnoteRows, markdownPhotoCheckLines } from './note-body.js';
+import { docCopy, mountEditField, notePhotos, noteFiles, startValue, paintSubnoteRows, markdownPhotoCheckLines } from './note-body.js';
 import { prepareSave } from './ed-window-model.mjs';
 import { toPlain } from './ed-text.mjs';
 import { driveFileUrl, fileSize, createUploadBatch, uploadNoteFiles, noteFileLine } from './basket-upload.js';
@@ -133,7 +133,6 @@ import { readNoteOpen, noteOpenValue } from './note-open-model.mjs'; // NOTE-펼
 import { createBoardLinks } from './note-board-links-data.js';
 import { onBoard } from './note-boards-model.mjs';
 import { folderTone } from './note-board-model.mjs';
-import { noteMarkdown } from './note-markdown.mjs';
 import { endQuoteTrip } from './quote-jump.js'; // QUOTEJUMP PR2: 노트를 닫거나 고치기로 넘어가면 '↩ 인용' 다녀오기를 먼저 끝낸다(뒤로 가기 겹이 노트 겹과 함께 빠지게)
 import { createReadChecks } from './note-read-check.js'; // NRC1: 읽기 화면에서 체크 줄 네모를 바로 눌러 체크
 import { paintNoteBody } from './note-read-body.js'; // 요청 4420: 노트 읽기 본문 그리기 한 곳(업무 자료 오른쪽 칸 읽기와 같이 씀)
@@ -165,6 +164,7 @@ import { isReviewReport } from './my-review-model.mjs';
 import { noteLinkId, noteLinkHref } from './note-link-model.mjs'; // S69-98 NOTE-에버노트 ⑧ 노트 연결
 import { listedNotes, folderNotes, childrenOf, pathOf, canAddSubnote, subtreeIds, newSubnote, subnoteErrorText, subsFor, canNestUnder, parentIdOf, placeSubnotes, subnoteIdsIn, removedSubnotes, isReportNote, endOrder } from './note-subnote-model.mjs'; // NOTE-하위노트: 상위 노트 칸(parent_note_id)을 읽는 계산
 import { openMemoSource, memoLocked } from './memo-open.js';
+import { createMemoLock } from './note-memo-lock.js';
 import { createNoteMemoPanel, noteMemoBtn } from './note-memo-panel.js'; // NMR1: 머리·저장 줄 [메모] 아이콘과 그 칸
 // NOTE-달력보기(S67-42): [달력] 보기 — 사업 관리 [달력]과 같은 달력 부품(report-views-model.mjs + rv-* 칸, month-cal.css), 기준은 노트 날짜(NOTE-날짜3가지).
 import { noteCalendarHtml, notesByDay, monthNow, navMonth, propDayKey, noteDayKey } from './note-calendar.mjs';
@@ -186,7 +186,7 @@ import { noteShareText, noteFileName, NOTE_SHARE_NOTE } from './note-share-model
 import { shareNoteText, shareNoteFile, openNoteSharePanel, repaintNoteSharePanel, canShareLink } from './note-share.js';
 import { shareArticleLink } from './link-share.js';
 import { sharePanelView, shareOnText, shareChipText, SHARE_MENU_LABEL } from './note-share-panel-model.mjs';
-import { loadNoteMarks, noteMarkCounts, paintNoteMarks, noteCommentsText } from './note-share-marks.js'; // 요청 5543번: 공유에 형광펜·댓글 함께 넣기
+import { loadNoteMarks, noteMarkCounts, noteCommentsText } from './note-share-marks.js'; // 요청 5543번: 공유에 형광펜·댓글 함께 넣기
 import { PUB_ON, photoProgress, MIRROR_MAX } from './note-publish-model.mjs';
 import { paintNoteSource } from './note-import-view.js';
 import { busyTitle, noteSource } from './note-import-model.mjs';
@@ -401,7 +401,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     noteOf:id => { const n = loaded ? notes.find(row => row.id === id) : null; return n ? {title:n.title, ...(hasBody(n) ? {raw_text:n.raw_text} : {})} : undefined; },
     openNoteMenu:(anchor, id, x) => { const n = notes.find(row => row.id === id); if (!n || !anchor) return false; if (busy || selected && (!splitOpen() || editing)) return true; if (x) window.KPTUContextMenu?.pinAt?.(anchor, x.x, x.y); openMenu(anchor, n, 'saved'); return true; },
     noteText:id => { if (!loaded) return undefined; const n = notes.find(row => row.id === id); return n ? (hasBody(n) ? String(n.raw_text || '') : undefined) : null; },
-    noteHidden:id => pinLock.noteHidden(notes.find(row => row.id === id))});
+    // 생활이 관리하는 노트(rowById)의 밑줄도 같은 잠금으로 가린다. 모르는 노트(삭제됨)는 어느 폴더였는지 알 수 없어, 노트 잠금이 걸려 있는 동안 가린다.
+    noteHidden:id => { const row = rowById(id); return row ? pinLock.noteHidden(row) : pinLock.notesHidden(); }});
   // S69-27 노트 휴지통: 수는 목록을 읽을 때 함께 읽고(refresh), 노트를 지운 뒤에 다시 읽는다. 되돌리면 목록을 다시 읽어 원래 폴더에 다시 보인다.
   // 끄는 중에는 다시 그리지 않는다(잡은 줄이 떨어져 나가지 않게 — 놓은 뒤 옮기기가 어차피 다시 그린다).
   const trashRepaint = () => { if (loaded && view === 'folder' && !dragging) renderList(); };
@@ -1567,7 +1568,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (owner === scope() && !['link-copy', 'link-share', 'blog-view', 'blog-copy'].includes(act)) { if (selected) paintPub(); if (!selected || splitOpen()) renderList(); repaintNoteSharePanel(); }
     }
   }
-  // HTML·PDF: 노트 읽기와 같은 그리기(paintDoc·마크다운·있는 그대로)로 화면 밖 칸에 그린 뒤 보드 내보내기 부품(note-board-export.js)으로 파일 하나.
+  // HTML·PDF: 노트 읽기와 같은 그리기로 파일 하나를 만드는 일은 note-send-file.js(누를 때 받음).
   let noteFileBusy = false;
   async function shareNoteAs(kind, note, pick = null) {
     if (noteFileBusy) return;
@@ -1575,41 +1576,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     notify(NOTE_SHARE_NOTE.making, {record:false});
     let file = null;
     try {
-      const ex = await import('./note-board-export.js');
-      file = await withNoteBody(note, page => ex.snapshotFile(kind, ex.elementSnapshot(page), noteFileName(note.title, kind)), pick);
-    } catch { notify(NOTE_SHARE_NOTE.failed, {error:true, record:false}); }
+      const {noteFile} = await import('./note-send-file.js');
+      file = await noteFile(kind, note, {host, rt, fileName:noteFileName(note.title, kind), pick, kids:kidsOf(note), subTitle, embedCtx});
+    } catch { notify(NOTE_SHARE_NOTE.failed, {error:true, record:false, actions:[{label:RETRY_LABEL, run:({close}) => { close(); void shareNoteAs(kind, note, pick); }}]}); }
     finally { noteFileBusy = false; }
     if (file) await shareNoteFile(file);
-  }
-  async function withNoteBody(note, make, pick = null) {
-    const wrap = document.createElement('div');
-    wrap.className = 'basket-read note-read note-share-print';
-    wrap.setAttribute('aria-hidden', 'true'); wrap.inert = true;
-    wrap.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;pointer-events:none';
-    const page = document.createElement('div');
-    page.style.cssText = 'padding:24px;background:var(--kptu-surface);color:var(--kptu-ink)';
-    const head = document.createElement('h1');
-    head.style.cssText = 'margin:0 0 12px;font-size:20px;line-height:1.35';
-    head.textContent = note.title || '노트';
-    const box = document.createElement('div'); box.className = 'basket-read-text';
-    page.append(head, box); wrap.append(page); host.append(wrap);
-    try {
-      const raw = note.raw_text || '';
-      if (!paintDoc(box, note, {rt})) {
-        if (raw && noteMarkdown(note)) { if (!(await paintMarkdownPhotos(box, note, {rt}))) await renderMarkdownInto(box, raw, {}); }
-        else showPlainText(box, raw);
-      }
-      await paintNoteMarks(box, note.id, pick); // 요청 5543번: 고른 형광펜·댓글을 보낼 글 사본 위에(링크를 받은 화면과 같은 그리기)
-      // 글 속 사진이 다 뜰 때까지(못 뜬 사진은 빈 자리) — 10초 안.
-      for (const end = Date.now() + 10000; Date.now() < end;) {
-        if (!box.querySelector('[data-img-state="loading"]') && [...box.querySelectorAll('img')].every(img => img.complete)) break;
-        await new Promise(r => setTimeout(r, 150));
-      }
-      // 이슈 5549번: 화면에서 가로로 밀어 보는 넓은 표는 파일에서 밀 수 없으니(PDF) 그만큼 종이를 넓혀 오른쪽 칸까지 담는다.
-      const over = Math.max(0, ...[...box.querySelectorAll('.ed-table-wrap,.ed-photo-row')].map(el => el.scrollWidth - el.clientWidth));
-      if (over > 1) wrap.style.width = `${760 + over}px`;
-      return await make(page);
-    } finally { wrap.remove(); }
   }
   function paintTagView(chipsBox, rowsBox, m) {
     const groups = tagGroups(notes.filter(n => (!m || m(n)) && !pinLock.noteHidden(n)));
@@ -1656,7 +1627,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const noteMemoTitle = m => { const n = memoNote(m); return n ? lineTitle(n) : m.target_title; };
   const noteMemoExists = m => (m.target_type === 'note' ? !!memoNote(m) : memoExists(m));
   // S69-95: 텔레그램 메모는 텔레그램 잠금이 걸려 있으면 가린다(누르면 그 자리 잠금 풀기 창 — memo-thread.js data-lock-here).
-  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m));
+  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m) || memoLock.hidden(m));
+  const memoLock = createMemoLock({rt, repaint:() => { if (loaded && !selected && !dragging && view === 'comment') renderList(); }}); // 노트로 비춘 보고·조직 기록의 댓글
   function paintCommentView(chipsBox, rowsBox) {
     chipsBox.setAttribute('aria-label', '댓글 출처');
     chipsBox.hidden = false;
@@ -1665,6 +1637,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     chipsBox.innerHTML = memoChipsHtml(memoGroupsPresent(all), memoGroup);
     if (!st.loaded) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
     if (!st.ready) { rowsBox.innerHTML = emptyHtml(st.missing ? '댓글은 준비 중이에요.' : '댓글을 읽지 못했어요.'); return; }
+    if (memoLock.waiting(all)) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
     const rows = memoRows(all, {group:memoGroup, query, titleOf:noteMemoTitle, hidden:noteMemoHidden});
     rowsBox.innerHTML = rows.length ? `<div class="memo-lines nh-list nw-card nnm-card" data-memo-lines>${rows.map(m => memoRowHtml(m, {titleOf:noteMemoTitle, exists:noteMemoExists, hidden:noteMemoHidden})).join('')}</div>`
       : emptyHtml(query ? '맞는 댓글 없음' : '댓글 없음 · 노트·읽을 거리·저장한 글 아래 [댓글 남기기]');
@@ -1691,7 +1664,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 폭이 바뀌면(폴드 접기·펴기) 두 칸 ↔ 한 화면도 다시 정한다(열린 노트는 그대로).
   // 요청 5553번: 읽던 문장도 그대로(fold-spot.js) — 노트는 두 칸에서도 화면이 굴러가 줄바꿈만 바뀌는데, 접고 펼 때마다 자리가 몇 문단씩 밀렸다.
   const readingAt = foldSpot({query:wideList, box:() => null, text:() => readBox(), key:() => (selected && !editing ? selected.id : '')});
-  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); readingAt.restore(); });
+  const rowsAt = foldRows({query:wideList, key:el => el.dataset.nxNote, rows:() => (selected || list.hidden ? [] : [...host.querySelectorAll('[data-note-rows] [data-nx-note]')].filter(el => el.getClientRects().length))});
+  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); readingAt.restore(); rowsAt.restore(); });
   // STAB131: 목록을 읽는 사이 노트를 열거나 닫으면(epoch가 옮겨짐) 그 읽기를 통째로 버려, 열린 노트도 뒤로 간 목록도 옛 글로 남았다.
   // 그사이 열기·닫기만 있었고(shown) 노트가 하나도 바뀌지 않았으면(같은 notes) 읽은 것을 그대로 쓰고, 아니면(고치는 중·저장함) 노트를 닫을 때 다시 읽는다(missedRead).
   let shown = 0, lastRead = 0, missedRead = false;

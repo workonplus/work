@@ -40,10 +40,11 @@ function show(trigger){
 }
 
 // 여는 길 하나. id가 있으면 창을 연 뒤 그 사업영역 상세를 연다(PC는 오른쪽 칸, 폰은 창 위의 상세 창).
-async function open({id=null,trigger=document.activeElement}={}){
-  const run=++seq,cold=!window.KPTUViewLoader?.isLoaded?.('projects')&&!window.KPTUViewLoader?.loading?.('projects');
+async function open({id=null,trigger=document.activeElement,still=null}={}){ // still(선택): 부른 쪽이 아직 그 자리인가 — 받는 사이 닫았으면 띄우지 않는다
+
+  const run=++seq,view=window.KPTURouter?.current,cold=!window.KPTUViewLoader?.isLoaded?.('projects')&&!window.KPTUViewLoader?.loading?.('projects');
   const after=async()=>{
-    if(run!==seq)return;
+    if(run!==seq||(view&&window.KPTURouter.current!==view)||still?.()===false)return; // 받는 사이 다른 화면으로 갔으면 그 위에 늦게 띄우지 않는다
     const was=isOpen();if(!show(trigger))return;
     // 다른 화면의 연결로 그 사업영역을 바로 연 창(direct): 폰에서 뒤로가기로 상세를 닫으면 창도 닫혀 한 번에 원래 자리로 돌아간다.
     if(!was){const direct=!!id&&window.KPTURouter?.current!=='meetings';win().dataset.areaDirect=direct?'1':'';

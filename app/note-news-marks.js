@@ -14,6 +14,7 @@ import {requestNewsOpen} from './news-request.mjs';
 import {openOnScreen, openTelegramItem} from './source-open.js';
 import {lockedLineHtml} from './locked-line.mjs';
 import {sourceLocked} from './source-lock.js';
+import {askMirrors, mirrorHidden, MIRROR_EVENT} from './mirror-lock.js';
 import {notify} from './small-notice.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {sourceTag, quoteGone} from './text-highlights-model.mjs';
@@ -62,9 +63,10 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
   // 목록 맨 아래 '텔레그램 밑줄 n줄 · 잠김 [풀기]' 한 줄(공용 locked-line.mjs — 풀기는 공용 잠금 창).
   const hlAll = () => visibleMarks(highlightsNow(), {newsOn, noteHidden});
   const tgLocked = () => sourceLocked('telegram');
-  const hlNow = () => { const all = hlAll(); return all && tgLocked() ? all.filter(h => h.source_type !== 'telegram') : all; };
+  // 저장한 글의 '직접 쓴 글'에 그은 밑줄: 그 노트가 잠근 폴더에 있으면 노트 밑줄과 같이 두지 않는다(mirror-lock.js).
+  const hlNow = () => { const all = hlAll()?.filter(h => !mirrorHidden(h.source_type, h.source_id)); return all && tgLocked() ? all.filter(h => h.source_type !== 'telegram') : all; };
   const lockedLine = () => { const n = tgLocked() ? (hlAll() || []).filter(h => h.source_type === 'telegram').length : 0; return n ? lockedLineHtml({features: ['telegram'], label: '텔레그램 밑줄', count: n, cls: 'nbx-faint forget-locked', attrs: 'data-nh-locked'}) : ''; };
-  window.addEventListener('kptu:feature-lock-changed', () => { if (!off) onChange(); });
+  for (const type of ['kptu:feature-lock-changed', MIRROR_EVENT]) window.addEventListener(type, () => { if (!off) onChange(); });
   const savedNow = () => liveSaved(saved, {noteOf, hidden: noteHidden});
   const tellWritten = () => { if (saved) written?.fromRows(saved.map(e => e.row)); else if (savedFailed) written?.lost(); };
   async function load() {
@@ -75,6 +77,8 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     newsOn = marksNewsOn(features);
     if (!newsOn) { saved = []; savedFailed = false; }
     const [hl, sv, ar] = await Promise.allSettled([loadHighlights({force: true}), newsOn ? readSavedFresh() : Promise.resolve([]), newsOn ? readArticles() : Promise.resolve(new Map())]);
+    if (my !== seq) return;
+    await askMirrors((highlightsNow() || []).filter(h => h.source_type === 'reading').map(h => ({type: 'reading', ref: h.source_id})));
     if (my !== seq) return;
     if (ar.status === 'fulfilled') arts = ar.value;
     hlFailed = hl.status === 'rejected' && !highlightsNow();
@@ -216,6 +220,8 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
       void openTelegramItem(h.source_id, {highlight: h.id}).then(ok => { if (!ok) lost(); }, lost);
       return;
     }
+    // 공부 글 밑줄(STUDY-TAB): 공부 칸이 그 과목의 그 글을 열고 밑줄 자리로 간다.
+    if (h.source_type === 'study') { window.KPTUStudyOpen = {id: h.source_id, highlight: h.id}; void openOnScreen('study'); return; }
     if (requestNewsOpen({type: h.source_type, id: h.source_id, highlight: h.id})) void goNews();
   };
   box?.addEventListener('click', e => {

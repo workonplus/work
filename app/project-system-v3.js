@@ -20,7 +20,7 @@ import {saveIfSame,versionGuard,paintConflict,askShowNew,changedOnly,sameValue} 
 import {inWeeklySummary,canToggleSummary,weeklySummaryMetadata} from './business-area-model.mjs'; // V93-BR5: 사업영역마다 주간 보고 사업요약표 넣기·빼기
 import {recordLines} from './note-preview.mjs';
 import {createInlineEditBack} from './edit-back-inline.js';
-import {readRecordPages,readLinkRecords,recordShownText,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo} from './basket-link-records.js';
+import {readRecordPages,readLinkRecords,recordShownHtml,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo,recordNoteSrcAttr} from './basket-link-records.js';
 import {recordFilesHtml,paintRecordFiles,bindRecordFiles,renameInRecordRows,applyRenamedLines,recordPhotosOpen} from './record-files.js';
 import {isPictureDoc,splitPictures} from './photo-fold-model.mjs'; // LIB-사진숨김: 사진은 [자료] 줄에서 빼고 칩 줄 끝 '사진 n'
 import {docKindHtml,photoTilesHtml,bindPhotoTileMenus} from './photo-fold.js';
@@ -35,6 +35,7 @@ import {DOCUMENT_LIST_FIELDS} from './report-list-read.js'; // 나가는 데이�
 import {reportTitle,reportKindTag} from './report-links-model.mjs';
 import {TRASH_KIND,TRASH_KINDS,TRASH_KIND_LABEL,TRASH_STATE,TRASH_TEXT,classifyTrashError,classifyTrashList,normalizeTrashRows,mergeTrashStates,restoredText,parentFirstText,deleteDialogText,trashErrorText,purgeConfirmText,archiveButtonLabel,firstArchiveTab,noteKindWord,sharePrevWord,projectRecordWord} from './project-trash-model.mjs';
 import {purgeDocuments} from './trash-rpc.js';
+import {trashNoteShut,lockReady} from './source-lock.js'; // SEC-기능PIN잠금: 지운 잠긴 노트는 '잠김'(노트 휴지통과 같은 판정)
 import {deleteProjectRecordToTrash} from './project-record-delete.js'; // TRASH-사업기록 ②: 진행 기록·진행상황 [삭제] = 휴지통으로(사업 보고 창과 같은 서버 길)
 import {BIZ_NOW_EVENT} from './business-now-data.js';
 import {purgePage as purgeSharePage} from './share-pages-archive.mjs';
@@ -450,7 +451,7 @@ function itemRecord(w){return recordButton(w.id,keyOf(w.created_at),esc(w.title|
 // from (잊지 말기·업데이트·노트). No source mark, the line goes nowhere, and its ⋯ is the one record menu [수정][메모][삭제] (basket-link-records.js
 // recordMenuHtml, the same as 조직 관리 기록). [삭제] removes this record (the link) only; the original stays as it is.
 const LINK_NOTE_KINDS=['basket','note'];
-function basketRecord(b,{open=false}={}){const text=recordShownText(b);return `<div class="ps3-rec ps3-rec-basket" data-basket-link="${esc(b.id)}"><div class="ps3-rec-line"><time>${esc(day(keyOf(b.occurred_at)))}</time><span class="ps3-rec-text kptu-clamp">${esc(text)}</span></div><button type="button" class="ps3-rec-more" data-ps3-record-menu="basket:${esc(b.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="ps3RecordMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>${recordFilesHtml(b,{open})}</div>`}
+function basketRecord(b,{open=false}={}){return `<div class="ps3-rec ps3-rec-basket" data-basket-link="${esc(b.id)}"><div class="ps3-rec-line"><time>${esc(day(keyOf(b.occurred_at)))}</time><span class="ps3-rec-text kptu-clamp"${recordNoteSrcAttr(b)}>${recordShownHtml(b)}</span></div><button type="button" class="ps3-rec-more" data-ps3-record-menu="basket:${esc(b.id)}" aria-label="기록 메뉴" aria-haspopup="true" aria-expanded="false" aria-controls="ps3RecordMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>${recordFilesHtml(b,{open})}</div>`}
 // ORG-기록첨부(S50-22): 연결 줄 아래 그 업데이트의 그림(작게, 누르면 크게)·파일(이름 줄, 누르면 열기) — 담당조직 기록과 같은 부품(record-files.js).
 // UI-기록줄균일(S70-85): 기록 줄 = 본문 두 줄 높이 고정 + 펼칠 것이 있는 줄만 ⋯ 아래 꺾쇠, 본문 글자를 누르면 그 자리에서 펴고 접기(text-clamp.js 공용,
 // 조직 관리 기록과 같은 부품). 펼칠 것이 없는 줄의 글자를 누르면 지금처럼 그 기록을 연다. 그리기 뒤마다 ps3PaintFiles가 잰다.
@@ -960,6 +961,7 @@ async function renderArchiveList(){const box=$('#ps3ArchiveList'),rows=archived(
 function trashSig(){return trash.merged+'|'+TRASH_KINDS.map(k=>trash.kinds[k]||'').join(',')+'|'+trash.rows.map(r=>`${r.kind}:${r.id}:${r.child_count}:${r.file_count}:${r.parent_in_trash}`).join(',')}
 function paintArchiveBtn(el){const b=el||$('#ps3ArchiveBtn');if(!b)return;const label=archiveButtonLabel({archived:archived().length,trashCount:trash.rows.length,trash:trash.merged});b.textContent=label||'보관 0';b.hidden=!label}
 function trashRowHtml(r){
+ if(trashNoteShut(r))return `<div class="ps3-restore-line ps3-trash-line" data-ps3-trash-locked data-lock-here="notes"><div class="ps3-prow-main kptu-list-row"><span class="kptu-list-row-main"><span class="ps3-prow-name kptu-list-name">잠김</span><span class="ps3-prow-meta kptu-list-summary">${esc([noteKindWord(r.note_kind),date(r.deleted_at)+' 넣음'].join(' · '))}</span></span></div><button type="button" class="row-act lk-open ps3-prow-restore">풀기</button></div>`;
  const folder=r.kind==='library_folder',note=r.kind==='note',share=r.kind==='share_page',prec=r.kind==='project_record',meta=[r.kind===TRASH_KIND?'':note?noteKindWord(r.note_kind):prec?projectRecordWord(r.project_table):TRASH_KIND_LABEL[r.kind],share?sharePrevWord(r.prev_status):'',folder?(r.project_name||word('사업영역 없음')):prec?r.project_name:'',date(r.deleted_at)+' 넣음',r.child_count?`하위 ${r.child_count}개`:'',folder&&r.file_count?`자료 ${r.file_count}개`:'',note&&r.file_count?`첨부 ${r.file_count}개`:'',note&&r.link_count?`연결 ${r.link_count}곳`:share&&r.link_count?`링크 ${r.link_count}개`:'',share&&r.file_count?`사진 ${r.file_count}장`:''].filter(Boolean).map(esc).join(' · ');
  // 휴지통 줄(모든 종류 공용): 이름 · 설명은 한 줄에 들어가면 한 줄, 안 들어가면 이름 줄·설명 줄 두 줄(각자 말줄임). 위가 휴지통이라는 안내는 늘 그 아래 따로 한 줄(project-system-v3.css .ps3-trash-line).
  const hint=r.parent_in_trash?`<span class="ps3-trash-hint">${esc(parentFirstText(r.kind))}</span>`:'';
@@ -1001,10 +1003,10 @@ async function refreshTrash(){
  if(trashFlight)return trashFlight;
  const epoch=projectEpoch,run=(async()=>{
   // 종류마다 따로 읽는다. 한 종류가 아직 없어도(DB 적용 전) 다른 종류는 그대로 보인다.
-  const got=await Promise.all(TRASH_KINDS.map(async kind=>{
+  const got=await lockReady().then(()=>Promise.all(TRASH_KINDS.map(async kind=>{
    try{const data=await api('/rest/v1/rpc/app_trash_list',{method:'POST',body:{p_kind:kind},singleFlight:false});return{kind,state:classifyTrashList(data),rows:normalizeTrashRows(data,kind)}}
    catch(e){return{kind,state:classifyTrashError(e,kind),rows:[]}}
-  }));
+  })));
   if(epoch===projectEpoch){
    trash.kinds=Object.fromEntries(got.map(g=>[g.kind,g.state]));trash.state=trash.kinds[TRASH_KIND];trash.merged=mergeTrashStates(trash.kinds);
    trash.rows=got.flatMap(g=>g.rows).sort((x,y)=>String(y.deleted_at||'').localeCompare(String(x.deleted_at||''))||x.id.localeCompare(y.id))
@@ -1032,11 +1034,11 @@ function inTrashTurn(id,work){
  trashTurn=run.catch(()=>{});return run
 }
 async function restoreFromTrash(id){
- if(!trash.rows.some(x=>x.id===id))return;
+ if(!trash.rows.some(x=>x.id===id&&!trashNoteShut(x)))return;
  return inTrashTurn(id,async row=>{const r=await trashRestore(id,row.kind);toast(r.ok?restoredText(row.kind):r.message)})
 }
 async function purgeFromTrash(id){
- const row=trash.rows.find(x=>x.id===id);if(!row)return;
+ const row=trash.rows.find(x=>x.id===id);if(!row||trashNoteShut(row))return;
  const [ask,...rest]=purgeConfirmText(row).split('\n');
  if(!(await askConfirm(document.activeElement,{text:ask,note:rest.join(' '),ok:'영구 삭제',danger:true})))return;
  return inTrashTurn(id,async row=>{
@@ -1049,6 +1051,7 @@ async function purgeFromTrash(id){
  catch(e){toast(trashErrorText(e,'영구 삭제하지 못했어요. 다시 시도해 주세요.'))}
  })
 }
+window.addEventListener('kptu:feature-lock-changed',()=>{if(trash.tab==='trash'&&$('#ps3ArchiveModal')?.classList.contains('hidden')===false)paintArchive()});
 function openArchive(){trash.tab=firstArchiveTab({archived:archived().length});paintArchive();openModal('ps3ArchiveModal');void syncTrash()}
 async function restoreArchive(id){await setStatusQuick(id,'active',{done:()=>toast(word('사업영역을 복구했습니다.'))});paintArchive()}
 // 사업 보고 [연결](모든 종류에서 고름). 연결 풀기는 사업 보고 [수정] › [연결할 곳](S71-73). 저장은 report-links.js 한 곳.

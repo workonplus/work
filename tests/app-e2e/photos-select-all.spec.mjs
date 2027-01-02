@@ -99,10 +99,10 @@ test.describe('사진 고르기 폰 390', () => {
     await expect(count(page)).toHaveText('0개 선택됨'); await expect(all).toHaveAttribute('aria-checked', 'false');
     expect(state.errors).toEqual([]);
   });
-  test('고르는 중이 아니면 옆으로 밀기는 전처럼 옆 메뉴', async ({ page }) => {
+  // 2027-01-01 사용자 결정: [파일]도 좌우로 밀어 옆 칸에 가지 않는다.
+  test('고르는 중이 아니어도 옆으로 밀면 사진 화면 그대로', async ({ page }) => {
     await fixture(page, BASE); await openFolder(page);
-    await swipe(page, 240);
-    await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).not.toBe('photos');
+    for (const dx of [240, -240]) { await swipe(page, dx); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('photos'); }
   });
   test('크게 보기 [폴더로 옮기기]: 폴더를 읽는 사이 메뉴 단추가 사라져도, 목록에 없는 한 장이어도 [옮길 곳] 창이 열린다', async ({ page }) => {
     const slow = { on: false }; slow.wait = new Promise(done => { slow.go = done; });

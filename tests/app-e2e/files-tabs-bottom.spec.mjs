@@ -10,7 +10,7 @@ import { bootLibrary } from './helpers/library-folder-server.mjs';
 //  ① 하위 탭은 [드라이브|업무 자료] 둘(보강 2026-12-09: 하위 이름 '파일' → '드라이브')(자료 요약 없음), 하단바 바로 위 가운데 전환 줄([조직·사업] 큰 탭 V90-TB1과 같은 자리·같은 부품). 칸 맨 위 탭 줄은 없다.
 //  ② 탭이 빠진 화면 머리 줄의 단추는 앱 머리 줄 제목 오른쪽·찾기 앞으로 — [파일] 출처 그림·보기 단추, [업무 자료] [폴더 ▾][분류 ▾]. 탭을 바꾸면 그 탭 것으로.
 //     단추가 빠져 빈 화면 머리 줄은 없다. 앱 머리 줄에 들어가지 않는 좁은 폭에서는 글자를 자르지 않고 화면 첫 줄에 남는다.
-//  ③ 누르기·좌우 밀기로 탭 전환, 뒤로가기 = 이전 탭. 목록 마지막 줄은 탭에 가리지 않는다. 열 때·탭 바꿀 때 자리가 흔들리지 않는다.
+//  ③ 누르기로 탭 전환(좌우 밀기로는 옮기지 않음 — 2027-01-01 사용자 결정), 뒤로가기 = 이전 탭. 목록 마지막 줄은 탭에 가리지 않는다. 열 때·탭 바꿀 때 자리가 흔들리지 않는다.
 // PC 틀(761px~): 왼쪽 메뉴 하위 줄에 [업무 자료]만(자료 요약 없음), 머리 줄 단추 자리는 그대로(화면 안 첫 줄).
 // 가짜 서버·합성 자료만 쓴다.
 
@@ -144,7 +144,7 @@ test.describe('폰 412', () => {
 
   // [폴더 ▾][분류 ▾]가 앱 머리 줄에 들어가는지는 글꼴 폭에 달렸다(들어가지 않으면 화면 첫 줄 — 아래 360 시험). 글꼴이 넓은 CI에서도 들어가는 폭(폰 틀 460)으로
   // '올라간 경우'의 자리·동작·흔들림을 본다. 412에서 어느 쪽이든 규칙대로인지는 files-head-one-line.spec.mjs가 본다.
-  test('[업무 자료] 폰 460: 탭은 하단바 위, [폴더 ▾][분류 ▾]는 앱 머리 줄 제목 오른쪽(찾기·＋·⋯ 앞), 탭 누르기·좌우 밀기·뒤로가기, 바꿀 때 자리 흔들림 없음', async ({ page }) => {
+  test('[업무 자료] 폰 460: 탭은 하단바 위, [폴더 ▾][분류 ▾]는 앱 머리 줄 제목 오른쪽(찾기·＋·⋯ 앞), 탭 누르기·뒤로가기(좌우 밀기는 그대로), 바꿀 때 자리 흔들림 없음', async ({ page }) => {
     await page.setViewportSize({ width: 460, height: 860 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -171,27 +171,22 @@ test.describe('폰 412', () => {
     await page.goBack();
     await expect.poll(() => view(page)).toBe('files');
     expect((await geo(page, 'files')).parts).toEqual(['srcs', 'view']);
-    // 좌우 밀기: 왼쪽 = 다음 탭(업무 자료), 오른쪽 = 앞 탭, 맨 앞·맨 끝에서는 그대로.
-    // 탭 순서 [업무 자료 | 드라이브 | 사진] — 사진이 맨 끝, 업무 자료가 맨 앞.
-    await swipe(page, -140);
+    // 좌우 밀기로는 옮기지 않는다(2027-01-01 사용자 결정). 탭 순서 [업무 자료 | 드라이브 | 사진]은 눌러서만 옮긴다.
+    const stays = async v => { for (const dx of [-140, 140]) { await swipe(page, dx); await page.waitForTimeout(400); expect(await view(page), `${v} ${dx}`).toBe(v); } };
+    await stays('files');
+    await strip(page, 'files').locator('[data-view="photos"]').tap();
     await expect.poll(() => view(page)).toBe('photos');
     await expect(page.locator('#photosView')).toBeVisible();
     const s = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { strip: r('#photosView > [data-menu-sub-tabs]').bottom, bar: r('#appView .mobile-tabs').top, dock: getComputedStyle(document.documentElement).getPropertyValue('--kptu-switch-dock').trim() }; });
     expect(Math.abs(s.bar - s.strip), '사진도 탭 줄은 하단바 바로 위').toBeLessThanOrEqual(8);
     expect(s.dock, '사진도 탭 줄 몫을 화면 아래에서 비움').toBe('44px');
     await expect.poll(() => tabNames(strip(page, 'photos'))).toEqual(['업무 자료', '드라이브', '사진']);
-    await swipe(page, -140);
-    await page.waitForTimeout(400);
-    expect(await view(page), '맨 끝(사진)').toBe('photos');
-    await swipe(page, 140);
-    await expect.poll(() => view(page)).toBe('files');
-    await expect(page.locator('#filesView')).toBeVisible();
-    await swipe(page, 140);
+    await stays('photos');
+    await strip(page, 'photos').locator('[data-view="library"]').tap();
     await expect.poll(() => view(page)).toBe('library');
-    await swipe(page, 140);
-    await page.waitForTimeout(400);
-    expect(await view(page), '맨 앞(업무 자료)').toBe('library');
-    await swipe(page, -140);
+    await expect(page.locator('#libraryView')).toBeVisible();
+    await stays('library');
+    await strip(page, 'library').locator('[data-view="files"]').tap();
     await expect.poll(() => view(page)).toBe('files');
     // 다른 메뉴로 가면 머리 줄 단추는 화면 안 원래 자리로 돌아가 숨는다.
     await page.locator('.mobile-tabs [data-view="home"]:visible').tap();

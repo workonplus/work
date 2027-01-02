@@ -100,7 +100,7 @@ function renderTeam(){const box=document.querySelector('#soOrganizationList');if
  // MULTI-다른담당자맞춤 ②: 묶음이 있거나(값) 빈 묶음을 만들었으면 묶음 칸·손잡이·묶음 ⋯(org-groups-drag.js), 아니면 지금처럼 가나다순 한 목록.
  const grouped=!!soGroupsMod&&(window.KPTUOrganizationOrder.hasGroups?.()||soGroupsMod.hasPending());
  box.classList.toggle('so-picking',pk);
- const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){/* STAB109: 줄을 통째로 다시 그려도 열려 있던 밀기 칸·밀던 손가락은 공용 keep(row-swipe.js)이 같은 줄에 다시 이어 붙인다 */(box===soSwipeBox&&soSwipe?soSwipe.keep:paint=>paint())(()=>{box.innerHTML=html});soTeamHtml=html;soTeamBox=box}bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
+ const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){box.innerHTML=html;soTeamHtml=html;soTeamBox=box}bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
  // DESK-전체현황표: 담당조직 맨 위 소탭 [목록|전체 표]. 전체 표(org-overview.js)는 같은 내 담당조직 목록을 받아 묶음별 표로 그린다.
  if(soLoadedFor===soWorkspace&&(mine.length||document.querySelector('#soTeamTabs')))import('./org-overview.js').then(m=>m.syncOverview({orgs:mine,workspaceId:soWorkspace,rt})).catch(err=>console.error('org overview',err))}
 // ORG-쟁의단계: 목록 줄 꼬리표(모든 조직의 지금 단계, 색 = 투쟁 중·끝남·평시 — ORG-단계꼬리표전부)와 ⋯ 메뉴 [쟁의 단계 관리]. 판정은 org-dispute-stage-model.mjs 한 곳, 읽기·쓰기는 org-dispute-stage.js.
@@ -147,11 +147,11 @@ function orgMenuItems(id){const o=soOrganizations.find(x=>x.id===id);if(!o)retur
 // 서버에 묻지도(app_collab_invite_peek) 들어가지도 않는다(collab-groups-model.mjs dropInviteToken 한 곳 — 옛 ?view=profile 링크는 내 프로필이 같은 것을 부른다).
 // S71-35: 조직 줄 밀기(폰, 공용 row-swipe.js — 결정 장부 W1~W3). 왼쪽 = [보관/꺼내기][이름 바꾸기][삭제](고칠 수 없는 조직은 [보관]만),
 // 오른쪽 = 이 화면의 '여러 개 선택'을 그 줄로 연다. 칸을 눌렀을 때 하는 일은 ⋯ 메뉴와 같은 길(toggleExcluded·openEdit·removeOrg).
-let soSwipeBox=null,soSwipe=null;
-function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;soSwipe=null;import('./row-swipe.js').then(({bindRowSwipe,PICK,RENAME,DELETE})=>{const h=bindRowSwipe(box,{row:'.so-card[data-so-org]',enabled:()=>!picking()&&!soPickBusy,
+let soSwipeBox=null;
+function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;import('./row-swipe.js').then(({bindRowSwipe,PICK,RENAME,DELETE})=>{bindRowSwipe(box,{row:'.so-card[data-so-org]',enabled:()=>!picking()&&!soPickBusy,
  actions:el=>{const o=soOrganizations.find(x=>x.id===el.dataset.soOrg);if(!o)return null;const mine=canEdit(o);return {start:isAdmin()&&mine?PICK:null,end:[isArchived(o)?{key:'restore',label:'꺼내기',tone:'info',icon:'undo'}:{key:'archive',label:'보관',tone:'info',icon:'archive'},mine?RENAME:null,mine?DELETE:null].filter(Boolean)}},
  run:(key,el)=>{const id=el.dataset.soOrg;if(key==='archive'||key==='restore')void toggleExcluded(id);else if(key==='rename')openEdit(id,{trigger:el});else if(key==='delete')void removeOrg(id)},
- select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});if(soSwipeBox===box)soSwipe=h}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
+ select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
 // MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다.
 const setRow=(value,label,extra='')=>`<button type="button" class="home-choice-row" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${value}" data-so-set="${value}"${extra}><span class="home-choice-name">${esc(label)}</span></button>`;
 const settingsHtml=()=>setRow('stage',word('쟁의 단계 관리'))+setRow('files',ORG_FILES_FOLDER_ITEM);
@@ -369,7 +369,7 @@ async function boot(){if(!rt)return false;if(!(await context()))return false;ins
 // PERF-첫로딩 P5: 조직 상세(workplace-detail.js)와 그 할 일 칸(project-catalog.js·google-tasks.js)은 목록이 보인 뒤 받는다(첫 화면 앞에 받던 JS 약 40개).
 // 순서는 옛 view-loader.js organizations()와 같다. 다 받기 전의 열기 길: KPTUWorkplace.open(다른 화면·검색에서 여는 곳)은 받은 뒤 진짜 open으로 넘기고,
 // 목록·프로필의 조직 줄([data-ps-workplace-org]) 클릭은 받은 뒤 같은 줄을 다시 누른다(첫 클릭만 잠깐 늦을 수 있음 — 사용자 결정 11/02).
-let detailFlight=null;
+let detailFlight=null,detailPress=0;
 function loadDetail(){
  // 이미 받은 것(할 일 화면이 먼저 받은 google-tasks.js 등)은 건너뛴다.
  detailFlight||=(async()=>{if(!window.KPTUProjectCatalog)await import('./project-catalog.js');if(!window.KPTUGoogleTasks)await import('./google-tasks.js');if(!detailLoaded()){await import('./workplace-detail.js');import('./workplace-report.js').catch(console.error)}})();
@@ -377,14 +377,17 @@ function loadDetail(){
  return detailFlight;
 }
 const detailLoaded=()=>window.KPTUWorkplace&&window.KPTUWorkplace.open!==openBeforeDetail;
-async function openBeforeDetail(...args){await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');return window.KPTUWorkplace.open(...args)}
+// 받는 사이 다른 화면으로 갔으면 열지 않는다(늦게 뜬 조직 창이 앞 화면을 덮던 고장).
+async function openBeforeDetail(...args){const view=window.KPTURouter?.current;await loadDetail();if(!detailLoaded())throw new Error('organization detail did not load');if(window.KPTURouter?.current===view)return window.KPTUWorkplace.open(...args)}
 if(!window.KPTUWorkplace)window.KPTUWorkplace={open:openBeforeDetail,load:loadDetail}; // workplace-detail.js가 {open:wdOpen}으로 바꾼다
 document.addEventListener('click',e=>{
  if(detailLoaded())return;
  const row=e.target.closest?.('[data-ps-workplace-org]');if(!row)return;
  e.preventDefault();e.stopImmediatePropagation();
  row.setAttribute('aria-busy','true');
- loadDetail().then(()=>{row.removeAttribute('aria-busy');if(row.isConnected&&detailLoaded())row.click()}).catch(err=>{row.removeAttribute('aria-busy');console.error('organization detail load',err);notify(word('조직 상세를 불러오지 못했어요. 다시 눌러 주세요.'),{error:true})});
+ // 마지막에 누른 줄만, 누른 자리(화면·기록 칸)에 그대로 있을 때만 이어서 연다. 뒤로 가서 숨은 목록의 줄도 문서에는 남아 있다.
+ const press=++detailPress,at=()=>[window.KPTURouter?.current,window.navigation?.currentEntry?.key].join(),was=at();
+ loadDetail().then(()=>{row.removeAttribute('aria-busy');if(press===detailPress&&at()===was&&row.isConnected&&detailLoaded())row.click()}).catch(err=>{row.removeAttribute('aria-busy');console.error('organization detail load',err);notify(word('조직 상세를 불러오지 못했어요. 다시 눌러 주세요.'),{error:true})});
 },true);
 function afterReveal(){return new Promise(resolve=>{const next=()=>requestAnimationFrame(()=>setTimeout(resolve,0));if(document.querySelector('#appView')?.classList.contains('kptu-ui-ready'))return next();window.addEventListener('kptu:app-ui-ready',next,{once:true})})}
 // 담당조직 화면에 들어왔을 때만 미리 받는다(달력 일정 칸 등 목록 모듈만 쓰는 화면에서는 받지 않음). 앱 화면 안에서만(KPTUViewLoader가 있을 때)

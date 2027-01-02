@@ -171,7 +171,7 @@ export function createDayLines(ctx) {
     host.querySelector(`[data-ddl-step="${step}"]:not([disabled])`)?.focus({preventScroll:true});
   });
   // 좌우 밀기 = 전날·다음 날(공용 판정 side-swipe.js — 옆으로 굴러가는 종류 줄 위에서는 받지 않는다).
-  // 이 칸에서 시작한 밀기는 이 칸 것이다: 손짓 주인 표에 적어 폰 하위 탭 줄 밀기(tab-swipe.js)가 같은 손짓으로 옆 화면에 가지 않게 한다.
+  // 이 칸에서 시작한 밀기는 이 칸 것이다: 손짓 주인 표에 적어 다른 좌우 밀기(side-swipe.js)가 같은 손짓을 받지 않게 한다.
   bindSideSwipe(host, {key:'ddlSwipe', onSwipe:dir => { claimGesture(); if (dir > 0 && at.day >= ctx.today()) return; ctx.moveDay(dir); }});
 
   return {

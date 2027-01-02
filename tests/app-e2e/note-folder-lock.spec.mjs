@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import {screenFind} from './helpers/screen-find.mjs';
+import { marksTab, MARKS_BOX } from './helpers/note-view.mjs';
 import { openNoteRowMenu, openNoteFolderMenu, enterNoteFolder } from './helpers/note-row-menu.mjs'; // C11: ⋯ 없는 기기는 줄 우클릭
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -30,6 +31,7 @@ function lockServer({ pin = null, locked = [] } = {}) {
   const tryPin = p => { if (p === s.pin) { s.fail = 0; return { ok: true, left: 5, blocked_until: null }; } s.fail++; return { ok: false, left: 5 - s.fail, blocked_until: null }; };
   const row = (id, title, metadata = {}) => ({ id, workspace_id: 'w', kind: 'note', title, raw_text: title + ' 본문 글', occurred_at: '2026-10-05T01:00:00Z', created_at: '2026-10-05T01:00:00Z', updated_at: '2026-10-05T01:00:00Z', archived_at: null, ai_export_allowed: true, attachments: [], metadata });
   const notes = [row('n1', '열린 노트', { folder_id: F3, folder: '보통' }), row('n2', '감춘 노트', { folder_id: F1, folder: '비밀' }), row('n3', '안쪽 노트', { folder_id: F2, folder: '안쪽' }), row('n4', '옛 이름 노트', { folder: '비밀' })];
+  Object.assign(s, { folders, notes });
   s.install = async page => {
     await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_lock_'), async route => {
       const name = new URL(route.request().url()).pathname.split('/').pop();
@@ -187,4 +189,25 @@ for (const width of [412, 1280]) test(`다시 잠기면 열어 둔 노트 [메�
   await look('visible');
   await expect(page.locator('#noteMemoSheet')).toHaveCount(0);
   await expect(page.locator('[data-note-detail]')).toBeHidden();
+});
+
+// 노트 [밑줄] 모아 보기: 잠긴 폴더 노트의 밑줄 글은 나오지 않는다. 생활이 관리하는 노트(식물 폴더)와 지워져 폴더를 모르는 노트도 같다. PIN을 풀면 모두 보인다.
+test('[밑줄] 모아 보기는 잠긴 폴더의 생활 노트·지워진 노트 밑줄도 가리고, 풀면 보인다 (412)', async ({ page }) => {
+  const server = lockServer({ pin: '1234', locked: [F1] }), LIFE = U(4);
+  server.folders.push({ ...server.folders[0], id: LIFE, parent_id: F1, name: '가상 식물', sort_order: 3072, table_view: { life: 'plants' } });
+  server.notes.push({ ...server.notes[0], id: 'n5', title: '가상 화분', raw_text: '가상 화분 본문 글', metadata: { folder_id: LIFE, folder: '가상 식물' } });
+  await page.setViewportSize({ width: 412, height: 860 });
+  await openHome(page, { beforeLoad: () => server.install(page) });
+  const mark = (n, id, quote) => ({ id: U(100 + n), workspace_id: 'w', source_type: 'note', source_id: id, source_part: null, quote, quote_prefix: '', quote_suffix: '', memo: null, source_title: quote + ' 제목', source_media: '노트', source_date: null, source_url: null, mark_kind: 'highlight', mark_color: 'yellow', mark_style: null, created_at: '2026-10-05T01:00:00Z', updated_at: '2026-10-05T01:00:00Z' });
+  const rows = [mark(1, 'n1', '열린 밑줄'), mark(2, 'n2', '감춘 밑줄'), mark(3, 'n5', '식물 밑줄'), mark(4, 'n9', '지워진 밑줄')];
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_news_highlights', r => r.request().method() === 'GET' ? r.fulfill({ json: structuredClone(rows) }) : r.fallback());
+  await openNotes(page, server);
+  await (await marksTab(page, 'highlight')).click();
+  const list = page.locator(`${MARKS_BOX} .nh-row`), box = page.locator(MARKS_BOX);
+  await expect(box).toContainText('열린 밑줄');
+  await expect(list).toHaveCount(1);
+  for (const gone of ['감춘', '식물', '지워진']) await expect(box).not.toContainText(gone);
+  await page.evaluate(() => window.KPTUFeatureLock.askNotes());
+  await hereKeys(page, '1234');
+  await expect(list).toHaveCount(4);
 });

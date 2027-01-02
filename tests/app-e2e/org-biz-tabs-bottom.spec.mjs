@@ -152,8 +152,8 @@ for(const width of [360,412,700])test(`${width}px: 조직·사업을 열 때 큰
  expect(errors).toEqual([]);
 });
 
-// 좌우 밀기·뒤로가기 유지: 밀기는 화면(탭 줄 위 빈 곳)에서 시작해 옆 큰 탭으로, 뒤로가기는 이전 큰 탭.
-test('412px: 좌우로 밀어 큰 탭이 옮겨지고 뒤로가기는 이전 탭',async({page})=>{
+// 좌우 밀기로는 옮기지 않는다(2027-01-01 사용자 결정): 화면(탭 줄 위 빈 곳)에서 밀어도 그대로, 누르면 옮기고 뒤로가기는 이전 큰 탭.
+test('412px: 좌우로 밀어도 큰 탭은 그대로, 누르면 옮기고 뒤로가기는 이전 탭',async({page})=>{
  const errors=await fixture(page,412);
  await openTab(page,'team');
  const swipe=(panel,dx)=>page.evaluate(({panel,dx})=>{
@@ -164,10 +164,13 @@ test('412px: 좌우로 밀어 큰 탭이 옮겨지고 뒤로가기는 이전 탭
   target.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],changedTouches:[touch(x+dx)]}));
  },{panel,dx});
  const cur=()=>page.evaluate(()=>window.KPTURouter?.current);
- await swipe('#teamView',-160);
- await expect.poll(cur).toBe('meetings');
- await swipe('#meetingsView',-160);
- await expect.poll(cur).toBe('weekly');
+ const stays=async(panel,view)=>{for(const dx of [-160,160]){await swipe(panel,dx);await page.evaluate(()=>import('./gesture-claim.js').then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))));expect(await cur(),`${view} ${dx}`).toBe(view)}};
+ const press=async(panel,view)=>{await page.locator(`${panel} [data-orgbiz-tabs] [data-view="${view}"]`).click();await expect.poll(cur).toBe(view)};
+ await stays('#teamView','team');
+ await press('#teamView','meetings');
+ await stays('#meetingsView','meetings');
+ await press('#meetingsView','weekly');
+ await stays('#homeView','weekly');
  await page.goBack();
  await expect.poll(cur).toBe('meetings');
  await expect(page.locator('#meetingsView [data-orgbiz-tabs] [data-view="meetings"]')).toHaveAttribute('aria-pressed','true');

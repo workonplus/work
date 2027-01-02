@@ -20,7 +20,6 @@ import { plantsServer } from './helpers/plants-server.mjs'; // LIFE-L3: 생활 �
 import { photoPlant, cell, viewer, sheet, openPickFromViewer } from './helpers/photo-plant-server.mjs'; // PLANTPICK: 사진 [식물에 넣기] 판
 import { wardrobeServer } from './helpers/wardrobe-server.mjs';
 import { studyServer, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
-import { goalServer, GOAL_NOW, GOAL_FEATURES, U as goalId } from './helpers/goal-server.mjs'; // GOALS-TAB: 생활 › 준비
 import { farSession } from './helpers/habit-view-fixture.mjs';
 import { READ_CTX_SCREENS, shownMenuLabels } from './helpers/read-ctx-screens.mjs';
 import { readFileSync } from 'node:fs';
@@ -153,25 +152,6 @@ for (const [name, open] of LIFE_SCREENS) for (const width of [344, 412, 1280]) t
   const { errors } = await open(page, width);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
-  expect(errors).toEqual([]);
-});
-
-// GOALS-TAB: 생활 › 준비도 같은 가로 넘침 기준표(Z3, 폴드 접힘 344 포함) — 목록과 한 장(자격시험 틀·취업 틀: 세 칸 단추·진도 줄·점수 표·지원한 곳).
-// 그 밖의 동작(뒤로가기 한 겹씩·휴지통·저장)은 goal-tab.spec.mjs가 지킨다.
-for (const width of [344, 412, 1280]) test(`Z3 생활 › 준비 ${width}: 목록과 한 장이 가로로 넘치지 않는다`, async ({ page }) => {
-  const errors = []; page.on('pageerror', e => errors.push(e.message));
-  await page.setViewportSize({ width, height: 860 });
-  const srv = goalServer(page);
-  await openHome(page, { menuLayout: null, query: '?view=goals', now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: async () => { await srv.install(); await farSession(page); } });
-  const over = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, ...[...document.querySelectorAll('#goalsView :is(.gl-box,.gl-list)')].map(e => e.scrollWidth - e.clientWidth)));
-  await expect(page.locator('#goalsView [data-lw-card]').first()).toBeVisible();
-  expect(await over()).toBeLessThanOrEqual(1);
-  for (const n of [1, 2]) {
-    await page.locator(`#goalsView [data-gl-open="${goalId(n)}"]`).click();
-    await expect(page.locator('#goalsView [data-gl-sec="prog"]')).toBeVisible();
-    expect(await over(), `목표 ${n}`).toBeLessThanOrEqual(1);
-    if (width < 761) await page.locator('#goalsView [data-gl-back]').click();
-  }
   expect(errors).toEqual([]);
 });
 
@@ -2686,46 +2666,45 @@ test.describe('S13 휴지통 줄 그림 단추·꾹 눌러 고르기', () => {
   });
 });
 
-// ---------- P1 한 화면(메뉴) 안의 보기 전환은 좌우로 밀어 옮긴다 ----------
-// NAV-조직사업합침(2026-11-28): [조직·사업] 큰 탭 [조직 관리][사업 관리][주간 보고]. 새 보기 전환 화면은 이 표에 한 줄 더한다.
-// 화면을 열 때 큰 탭 줄이 칸과 함께 최종 모양(탭 셋)으로 나오고 그 뒤 바뀌지 않는지도 같이 본다(깜박임 없음).
-async function orgBizTabs(page) {
-  await openHome(page, { menuLayout: null, query: '?view=team' });
-  const strip = view => page.locator(`${{ team: '#teamView', meetings: '#meetingsView', weekly: '#homeView' }[view]} [data-orgbiz-tabs]`);
+// ---------- P1 한 화면 안의 보기 전환은 좌우로 밀어 옮긴다(메뉴의 옆 칸은 밀어서 옮기지 않는다) ----------
+// 2027-01-01 사용자 결정: [파일]·[조직·사업]·[생활] 옆 칸은 눌러서만. 남은 보기 전환 = 노트 보기 [폴더|목록|태그]. 새 보기 전환 화면은 이 표에 한 줄 더한다.
+async function noteViews(page) {
+  await openHome(page, { menuLayout: null, query: '?view=basket' }); // 노트 화면 모듈을 첫 화면에서 받아 두고
+  await chooseBasketKind(page, 'note'); // [노트] 칸으로
+  const list = page.locator('[data-note-list]');
+  // 밀기 뒤 잠깐(400ms) 다시 밀기를 막는 시계를 넘긴다(시험 시계는 멈춰 있다 — note-highlight-tab.spec과 같은 방법).
+  let tick = await page.evaluate(() => Date.now());
   return {
-    views: ['team', 'meetings', 'weekly'],
-    strip,
-    async swipe(view, dx) {
-      const panel = { team: '#teamView', meetings: '#meetingsView', weekly: '#homeView' }[view];
-      await page.evaluate(({ panel, dx }) => {
-        const box = document.querySelector(`${panel} [data-orgbiz-tabs]`).getBoundingClientRect();
-        const x = Math.round(innerWidth / 2), y = Math.round(box.top - 24), target = document.querySelector(panel); // V90-TB1: 큰 탭 줄은 하단바 위 — 줄 위 칸 안 빈 곳에서 시작
-        const t = cx => new Touch({ identifier: 3, target, clientX: cx, clientY: y });
-        target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t(x)], changedTouches: [t(x)] }));
-        target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [t(x + dx)] }));
-      }, { panel, dx });
+    views: ['folder', 'list', 'tag'],
+    strip: page.locator('.nv-switch[data-nv-group="note"]'),
+    current: () => list.getAttribute('data-notes-view'),
+    async swipe(dx) {
+      tick += 5000; await page.clock.setFixedTime(new Date(tick));
+      await page.locator('[data-nx-body]').evaluate((el, dx) => {
+        const y = el.getBoundingClientRect().top + 60, x = Math.round(innerWidth / 2);
+        const t = cx => new Touch({ identifier: 3, target: el, clientX: cx, clientY: y });
+        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t(x)], changedTouches: [t(x)] }));
+        el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [t(x + dx)] }));
+      }, dx);
     },
   };
 }
-const VIEW_SWIPE_SCREENS = [['조직·사업 큰 탭', orgBizTabs]];
-for (const [name, open] of VIEW_SWIPE_SCREENS) test(`P1 ${name} 폰 412: 왼쪽으로 밀면 다음 보기, 오른쪽이면 앞 보기, 끝에서는 그대로, 뒤로가기 = 앞 보기`, async ({ page }) => {
+const VIEW_SWIPE_SCREENS = [['노트 보기', noteViews]];
+for (const [name, open] of VIEW_SWIPE_SCREENS) test(`P1 ${name} 폰 412: 왼쪽으로 밀면 다음 보기, 오른쪽이면 앞 보기, 끝에서는 그대로`, async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width: 412, height: 860 });
   const s = await open(page);
-  const current = () => page.evaluate(() => window.KPTURouter?.current);
   for (const [i, view] of s.views.entries()) {
-    await expect.poll(current).toBe(view);
-    await expect(s.strip(view).locator('button').nth(i)).toHaveAttribute('aria-pressed', 'true');
-    await expect(s.strip(view).locator('button')).toHaveCount(s.views.length);
-    if (i < s.views.length - 1) await s.swipe(view, -140);
+    await expect.poll(s.current).toBe(view);
+    await expect(s.strip.locator('button').nth(i)).toHaveAttribute('aria-pressed', 'true');
+    await expect(s.strip.locator('button')).toHaveCount(s.views.length);
+    if (i < s.views.length - 1) await s.swipe(-140);
   }
-  await s.swipe(s.views.at(-1), -140);
+  await s.swipe(-140);
   await page.waitForTimeout(300);
-  expect(await current()).toBe(s.views.at(-1));
-  await s.swipe(s.views.at(-1), 140);
-  await expect.poll(current).toBe(s.views.at(-2));
-  await page.goBack();
-  await expect.poll(current).toBe(s.views.at(-1));
+  expect(await s.current()).toBe(s.views.at(-1));
+  await s.swipe(140);
+  await expect.poll(s.current).toBe(s.views.at(-2));
   expect(errors).toEqual([]);
 });
 

@@ -29,8 +29,8 @@ test('달 계산과 칩 이름', () => {
   assert.deepEqual(parseMonth('2026-10'), {year: 2026, month: 9});
   assert.equal(parseMonth('2026-13'), null);
   assert.equal(validTab('calendar'), 'calendar');
-  for (const t of ['folders', 'albums']) assert.equal(validTab(t), t);
-  for (const t of ['map', '', null]) assert.equal(validTab(t), 'all', String(t));
+  for (const t of ['map', 'folders', 'albums']) assert.equal(validTab(t), t);
+  for (const t of ['place', '', null]) assert.equal(validTab(t), 'all', String(t));
   assert.equal(EMPTY_STOP, 24);
 });
 
@@ -101,9 +101,9 @@ test('거르기 네 가지·칸 수(폰 3~6·PC 5~12)·photo_view 읽기(결정 
   assert.equal(colsFor(false, null), 4); assert.equal(colsFor(true, null), 8);
   assert.equal(colsFor(false, 10), 6, 'PC에서 고른 값도 폰 범위로'); assert.equal(colsFor(true, 3), 5);
   assert.equal(stepPhotoCols(false, 3, 1), 3, '끝이면 그대로'); assert.equal(stepPhotoCols(false, 4, -1), 5); assert.equal(stepPhotoCols(true, 12, -1), 12);
-  assert.deepEqual(parsePhotoView({filter: 'shot', cols: 7}), {filter: 'shot', cols: 7, sort: 'taken_desc', burst: true, cal: 'day'});
-  assert.deepEqual(parsePhotoView({filter: 'bad', cols: 2}), {filter: 'all', cols: null, sort: 'taken_desc', burst: true, cal: 'day'});
-  assert.deepEqual(parsePhotoView(null), {filter: 'all', cols: null, sort: 'taken_desc', burst: true, cal: 'day'});
+  assert.deepEqual(parsePhotoView({filter: 'shot', cols: 7}), {filter: 'shot', cols: 7, sort: 'taken_desc', burst: true});
+  assert.deepEqual(parsePhotoView({filter: 'bad', cols: 2}), {filter: 'all', cols: null, sort: 'taken_desc', burst: true});
+  assert.deepEqual(parsePhotoView(null), {filter: 'all', cols: null, sort: 'taken_desc', burst: true});
   assert.equal(validValue('photo_view', {filter: 'video', cols: 12}), true);
   for (const bad of [{cols: 13}, {cols: 2}, {filter: 'x'}, {other: 1}, [], 'all', {cols: 4.5}]) assert.equal(validValue('photo_view', bad), false, JSON.stringify(bad));
 });
@@ -244,7 +244,7 @@ test('화면 연결: [폴더]·[앨범] 칩, 폴더 나무는 공용 줄 모양(
   // UI-보기탭드롭다운(11/10): 보기는 [사진 ▾] 고르기 상자 하나(이름은 photos-model.mjs TAB_TEXT).
   assert.match(js, /<select class="photos-view-select" data-photos-view aria-label="사진 보기"[^>]*>\$\{viewOptions\}<\/select>/);
   assert.match(js, /const viewOptions = TABS\.map\(v => `<option value="\$\{v\}">\$\{TAB_TEXT\[v\]\}<\/option>`\)/);
-  assert.deepEqual(TABS.map(t => TAB_TEXT[t]), ['사진', '달력', '폴더', '앨범', '휴지통']);
+  assert.deepEqual(TABS.map(t => TAB_TEXT[t]), ['사진', '달력', '지도', '폴더', '앨범', '휴지통']);
   assert.match(js, /from '\.\/folder-path\.mjs'/);
   assert.match(js, /from '\.\/anchored-menu\.js'/);
   assert.match(js, /className:`photos-fx-row\$\{/); // UI-폴더목록한모양(S69-90): 사진 폴더 줄도 공용 줄(ftFolderRowHtml)

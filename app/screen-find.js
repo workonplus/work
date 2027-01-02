@@ -86,6 +86,10 @@ function pick() {
 // 첫 곳으로 옮기며, Enter는 다음 곳. 줄을 숨기거나 화면을 다시 그리지 않는다(글은 그대로). 메뉴 밖 화면(내 프로필·설정 등)은 지금처럼 칸이 없다.
 // 저장하는 것 없음(글자는 이 탭 메모리, 화면마다 따로).
 const pageScopes = new Map(); // view -> spec
+// 글자 찾기 칸에 그 화면의 찾기를 하나 더 얹는다(요청 5574번 — 공부: 보이는 글자 칠하기는 그대로이고, 이어 둔 노트의 제목·글도 찾는다).
+// fn(찾는 글, 맞는지(글) → 참·거짓): 찾는 글이 바뀔 때마다 불린다. 화면이 자기 목록을 다시 그리면 칠하기는 그 뒤 그림 틀에서 한다.
+const pageHooks = new Map(); // view -> fn
+export const onPageFind = (view, fn) => { pageHooks.set(view, fn); };
 const visiblePanel = () => [...document.querySelectorAll('#appView .view-panel')].find(p => !p.classList.contains('hidden') && p.getClientRects().length > 0) || null;
 export function pageViewName(view) {
   if (!view || view === 'home' || view === 'search') return '';
@@ -114,7 +118,8 @@ function pageScope() {
         const next = String(q ?? '');
         if (next !== text) at = -1;
         text = next;
-        findFor(key, text);
+        const f = findFor(key, text);
+        pageHooks.get(view)?.(text, line => !f.empty && !!f.test(line));
         // 칠하기는 다음 그림 틀(paintMarks) — 그 뒤 맞은 곳으로 옮긴다. 치는 중엔 첫 곳, Enter는 다음 곳.
         requestAnimationFrame(() => requestAnimationFrame(() => { at = goToMatch(submit ? at + 1 : Math.max(at, 0)); }));
       },

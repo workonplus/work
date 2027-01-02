@@ -3,7 +3,7 @@ import { openHeadMenu, sizeBtn } from './helpers/photo-head.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // PHOTO-위쪽두줄앨범보기(요청함 10/31 16:18, 사용자 '시안대로 진행'). 지어낸 서버(onedrive-photos·gdrive-photos·app_photo_tags·app_my_features), 네트워크 없음.
-// - (UI-보기탭드롭다운 11/10) 보기는 [사진 ▾] 고르기 상자 하나. 다섯 보기 모두 위쪽 높이가 같고 도구 줄 한 줄(S70-57: 화면 첫 줄 제목 없음).
+// - (UI-보기탭드롭다운 11/10) 보기는 [사진 ▾] 고르기 상자 하나. 여섯 보기 모두 위쪽 높이가 같고 도구 줄 한 줄(S70-57: 화면 첫 줄 제목 없음).
 // - 출처 아이콘은 맨 위 줄(폰 틀 앱 머리 줄·PC 상단 줄, S70-57). 구글 드라이브 칩의 점(::before ≤10px)·누르는 범위(::after ≥44px) 그대로.
 // - 앨범 탭: 정렬 [－][＋] … 출처 [+ 새 앨범](출처 칩은 모든 탭에서 보임). [－][＋]로 큰 칸 → 작은 그림 목록(이름·장수·기간) → 한 줄 목록, 서버(view_prefs.album_view)에 저장되어 새로고침해도 그대로.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -15,7 +15,7 @@ const OD = [
 const TAGS = [{ id: 't1', name: '제주', cover_key: null }, { id: 't2', name: '가족', cover_key: null }];
 const LINKS = [{ tag_id: 't1', source: 'onedrive', item_key: 'O1', taken_day: '2026-10-30' }, { tag_id: 't1', source: 'onedrive', item_key: 'O2', taken_day: '2026-10-02' },
   { tag_id: 't2', source: 'onedrive', item_key: 'O2', taken_day: '2026-10-02' }];
-const TABS = ['all', 'calendar', 'folders', 'albums', 'trash'];
+const TABS = ['all', 'calendar', 'map', 'folders', 'albums', 'trash'];
 
 async function fixture(page, width, prefs = { photo_sources_pc: { onedrive: true, gdrive: true } }) {
   const errors = [];
@@ -75,12 +75,12 @@ const gdMarks = page => page.locator('[data-sf-tools="photos"] [data-photos-src-
 });
 
 for (const width of [412, 1280]) {
-  test(`사진 위쪽: 다섯 보기 모두 [사진 ▾] 고르기 상자·같은 높이, 맨 위 줄 한 줄(가져올 곳 포함) ${width}`, async ({ page }) => {
+  test(`사진 위쪽: 여섯 보기 모두 [사진 ▾] 고르기 상자·같은 높이, 맨 위 줄 한 줄(가져올 곳 포함) ${width}`, async ({ page }) => {
     const f = await fixture(page, width);
     await openPhotos(page, width);
     await expect(page.locator('[data-sf-tools="photos"] [data-photos-src-pick]')).toBeVisible();
     const view = page.locator('[data-sf-tools="photos"] [data-photos-view]');
-    await expect(view.locator('option')).toHaveText(['사진', '달력', '폴더', '앨범', '휴지통']);
+    await expect(view.locator('option')).toHaveText(['사진', '달력', '지도', '폴더', '앨범', '휴지통']);
     // S70-57: 폰은 앱 머리 줄이 이름 '사진'·찾기·출처(화면 첫 줄 제목 없음), PC는 상단 줄.
     if (width <= 760) await expect(page.locator('#appView > .mobile-shell-header')).toBeVisible();
     const heights = {};
@@ -98,11 +98,12 @@ for (const width of [412, 1280]) {
       // 요청 4203번: [연속 사진 묶어 보기] 단추는 [사진] 보기(날 보기·찍은 날 순서)에만, [순서] 바로 앞.
       if (tab === 'all') expect(order).toEqual(['view', 'filter', 'burst', 'sort', 'src', 'more']);
       if (tab === 'calendar') expect(order).toEqual(['view', 'filter', 'src']);
+      if (tab === 'map') expect(order).toEqual(['view', 'src']);
       if (tab === 'folders') expect(order).toEqual(['view', 'sort', 'src', 'more']);
       if (tab === 'albums') expect(order).toEqual(['view', 'sort', 'src', 'more']);
       if (tab === 'trash') expect(order).toEqual(['view', 'src', 'more']);
       // 고른 이름이 상자 글자.
-      expect(await view.evaluate(el => el.selectedOptions[0].textContent)).toBe({ all: '사진', calendar: '달력', folders: '폴더', albums: '앨범', trash: '휴지통' }[tab]);
+      expect(await view.evaluate(el => el.selectedOptions[0].textContent)).toBe({ all: '사진', calendar: '달력', map: '지도', folders: '폴더', albums: '앨범', trash: '휴지통' }[tab]);
     }
     expect(new Set(Object.values(heights)).size, JSON.stringify(heights)).toBe(1);
     // 키보드: [사진 ▾]에서 Enter로 작은 목록(공용 select-menu.js) → ↓ → Enter면 다음 보기, Esc는 닫기만.

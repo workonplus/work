@@ -29,6 +29,7 @@ function hold(server, match) {
 
 test('달력: 구글 답을 붙든 동안 홈이 받은 그 주 일정이 먼저 보이고, 상태와 일정을 함께 묻는다', async ({ page }) => {
   const {server, log, errors} = await start(page);
+  await page.evaluate(() => window.KPTURuntime.quiet()); // 홈이 물은 것이 모두 끝난 뒤부터 센다(토요일에는 홈 '다가오는 것'이 다음 주에 드는 내일을 따로 묻는다)
   const google = hold(server, url => url.pathname.endsWith('/google-calendar'));
   log.mark('calendar'); await openScreen(page, 'calendar');
   await expect(page.locator('#calendarView [data-google-event="e1"]').first()).toBeVisible();

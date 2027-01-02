@@ -21,12 +21,13 @@ import {freshRead} from './quick-act.js';
 import {keepMine, dropMine} from './kept-mine.js';
 import {createWorkouts, workoutIds, workoutText, WORKOUT} from './habit-sets.js';
 import {readRows} from './page-reads.mjs';
+import {noteShut, lockReady, askNoteLock} from './source-lock.js';
 
 const enc = encodeURIComponent;
 const wsOf = rt => rt.context.read()?.workspace?.id || '';
 const LIST_FIELDS = 'id,created_at,raw_text,metadata', LINE_MAX = 120, IDS_MAX = 20;
 export const firstLine = text => [...(String(text ?? '').split(/\r?\n/).map(v => v.trim()).find(Boolean) || '')].slice(0, LINE_MAX).join('');
-const rowOf = n => ({id: n.id, track: n.metadata.habit.track, day: n.metadata.habit.day, line: firstLine(n.raw_text), at: n.created_at || ''});
+const rowOf = n => ({id: n.id, track: n.metadata.habit.track, day: n.metadata.habit.day, line: firstLine(n.raw_text), at: n.created_at || '', place: {metadata: {folder_id: n.metadata.folder_id ?? null, folder: n.metadata.folder ?? null}}});
 const order = (a, b) => b.day.localeCompare(a.day) || a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
 
 // 이 작업공간의 내용 줄 전부(최신 날짜 먼저). 서식은 받지 않는다.
@@ -76,14 +77,21 @@ export function createHabitNotes(ctx) {
   async function read(mine) {
     const who = ctx.scope();
     if (owner !== who) { rows = null; owner = who; }
+    await lockReady();
     let got = null; try { got = await freshRead(() => readHabitNotes(rt), {on: /\/app_(notes|trash_restore)$/}); } catch { /* 아래에서 실패로 */ }
     if (mine !== run) return latest;
     if (who !== ctx.scope()) return;
     failed = !got; if (got) rows = got;
     ctx.changed();
   }
-  // 한 습관의 내용 줄. 아직 모르면 null.
-  const of = id => (owner === ctx.scope() && rows ? rows.filter(r => r.track === id) : null);
+  // 한 습관의 내용 줄. 아직 모르면 null. SEC-기능PIN잠금: 잠근 노트 폴더에 있는 내용은 줄을 빼지 않고(빈 날로 보여 또 만들지 않게) '잠김'으로 준다. 그릴 때마다 묻는다.
+  const of = id => (owner === ctx.scope() && rows ? rows.filter(r => r.track === id).map(r => (noteShut(r.place) ? {...r, line: '잠김', locked: true} : r)) : null);
+  // 열어 둔 내용이 잠기면 닫는다(쓰던 글은 닫으며 저장한다). 줄은 다시 그린다.
+  let shown = null; // {handle, w, place}
+  window.addEventListener('kptu:feature-lock-changed', () => {
+    if (shown?.handle && !shown.handle.closed && shown.w.note && noteShut(shown.w.note)) { if (shown.place) shown.place.leave(); else shown.handle.close(); }
+    ctx.changed();
+  });
 
   // 내용을 적은 날은 저절로 한 날이 된다. 못 넣으면 표시를 되돌리고 [다시 시도].
   async function ensurePainted(id, day) {
@@ -179,6 +187,7 @@ export function createHabitNotes(ctx) {
       const known = id || of(trackId)?.find(r => r.day === day)?.id || (of(trackId) ? '' : (await readHabitNotes(rt)).find(r => r.track === trackId && r.day === day)?.id) || '';
       const note = known ? await readNoteDoc(known, rt) : null;
       if (known && !note) { drop(known); ctx.changed(); notify('그 내용은 이미 삭제됐어요.', {error: true, record: false}); return false; }
+      if (note) { await lockReady(); if (noteShut(note)) { ctx.changed(); if (place?.alive() !== false) askNoteLock(opener); return false; } }
       let handle = null;
       const sets = createWorkouts({rt, track, day, put: putEntry, drop: dropEntry, changed: () => void handle?.saveNow?.(), handle: () => handle});
       const setsKnown = await sets.load().then(() => true, () => false);
@@ -208,6 +217,7 @@ export function createHabitNotes(ctx) {
         finish: sets.finish, kept: () => ({has: !!w.note, blank: w.blank}),
         onClose: result => { const home = result.leaving || result.silent ? null : afterBack(back), rest = closed(result, w, {key, name, home, sets, inText, toPlain}).catch(() => {}).finally(() => closing.delete(key)); closing.set(key, rest); }});
       if (!handle) { back(); return false; }
+      shown = {handle, w, place};
       handle.ready.catch(() => {});
       return true;
     } catch { if (place?.alive() === false) return false; back?.(); notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return false; }
@@ -276,9 +286,9 @@ export function createHabitNotes(ctx) {
     await open(at.track, at.day, id);
   }
   // 꾹 누르기·우클릭 메뉴. [노트로]는 그날 기록이 있을 때만(지금 그대로).
-  const menuHtml = (el, note) => { const had = noteOfCell(el), item = (key, word) => `<button type="button" class="row-act" data-repeat-menu-${key}>${word}</button>`;
+  const menuHtml = (el, note) => { const had = noteOfCell(el), locked = !!of(el.dataset.repeatTrack)?.find(n => n.id === had)?.locked, item = (key, word) => `<button type="button" class="row-act" data-repeat-menu-${key}>${word}</button>`;
     // 내용이 있는 날은 칸을 누르면 내용이 열리므로(HV8), 했음을 풀고 다시 남기는 것은 여기서 한다.
-    return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('paint', ctx.checkOf(el.dataset.repeatTrack, dayOfCell(el)) ? '했음 풀기' : '했음') + item('drop', '내용 삭제') : ''); };
+    return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('paint', ctx.checkOf(el.dataset.repeatTrack, dayOfCell(el)) ? '했음 풀기' : '했음') + (locked ? '' : item('drop', '내용 삭제')) : ''); };
   // 닫은 창의 저장이 아직 가는 중이면 앱을 다시 열지 않고(최신화), 브라우저를 닫을 때는 한 번 묻는다.
   window.addEventListener('kptu:before-reload', e => { if (closing.size) e.preventDefault(); });
   window.addEventListener('beforeunload', e => { if (closing.size) { e.preventDefault(); e.returnValue = ''; } });

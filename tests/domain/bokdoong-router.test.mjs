@@ -1361,8 +1361,12 @@ test('the notice link never carries a sealed sign-in value and cannot leave work
 });
 
 test('workonplus.com keeps the favicon, /s/ short addresses, about pages and the Web1 move; refuses POST', async () => {
-  const icon = await request('https://workonplus.com/favicon.png', { upstream: new Response('png') });
-  assert.equal(icon.calls[0].url, 'https://workonplus.github.io/work/personal/portal/favicon.png');
+  // 기본 탭 아이콘 주소도 WORK ON+ 그림(PNG) 하나. 있는 파일인지는 tests/workon-face.test.mjs.
+  for (const path of ['/favicon.png', '/favicon.ico']) {
+    const icon = await request(`https://workonplus.com${path}`, { upstream: new Response('png', { headers: { 'Content-Type': 'application/octet-stream' } }) });
+    assert.equal(icon.calls[0].url, 'https://workonplus.github.io/work/app/icons/workon/app-icon-48.png');
+    assert.equal(icon.response.headers.get('Content-Type'), 'image/png');
+  }
   const short = await request(`https://workonplus.com/s/${SLUG}`);
   assert.equal(short.response.status, 302);
   assert.equal(short.response.headers.get('Location'), `https://share.workonplus.com/work/share/?s=${SLUG}`);
@@ -1520,8 +1524,9 @@ test('share.bokdoong.com answers the share page and its files like share.workonp
     const seen = {};
     for (const host of ['share.workonplus.com', 'share.bokdoong.com']) {
       const { response, calls } = await request(`https://${host}${path}`, { upstream: new Response('x') });
+      // 탭 아이콘만 주소의 이름을 따른다(이슈 5561): share.workonplus.com은 WORK ON+의 그림.
       seen[host] = [response.status, (response.headers.get('Location') || '').replace(host, 'HOST'), response.headers.get('Cache-Control'),
-        calls.map(call => call.url).join()];
+        calls.map(call => call.url.replace('/work/app/icons/workon/app-icon.svg', '/work/favicon.svg')).join()];
     }
     assert.deepEqual(seen['share.bokdoong.com'], seen['share.workonplus.com'], path);
   }
@@ -1788,7 +1793,7 @@ test('share.workonplus.com serves the share page, its app files and favicon.svg 
     ['https://share.workonplus.com/work/share/', 'https://workonplus.github.io/work/share/'],
     ['https://share.workonplus.com/work/share/share.css', 'https://workonplus.github.io/work/share/share.css'],
     ['https://share.workonplus.com/work/share/frame.html', 'https://workonplus.github.io/work/share/frame.html'],
-    ['https://share.workonplus.com/work/favicon.svg', 'https://workonplus.github.io/work/favicon.svg'],
+    ['https://share.workonplus.com/work/favicon.svg', 'https://workonplus.github.io/work/app/icons/workon/app-icon.svg'],
     ...['/work/app/theme-tokens.css', '/work/app/ed-render.mjs', '/work/app/share-pages-model.mjs'].map(path => [`https://share.workonplus.com${path}`, `https://workonplus.github.io${path}`])
   ]) {
     const { response, calls, fetchInits } = await request(url);

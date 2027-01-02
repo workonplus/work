@@ -157,7 +157,7 @@ function bottomDock(){const cs=getComputedStyle(document.documentElement),v=n=>p
 // step of its own (router pick). The first pick from the summary keeps the summary as one step, so ‹ goes to the task picked before,
 // then the summary (list only), then the screen before. ‹ › over a picked task opens it again; one no longer in the list leaves the list only.
 function showPickedTask({task:id}={}){if(!pcColumns()||!tasksViewShown())return true;const open=isDocked()&&!document.querySelector('#gtTaskModal')?.classList.contains('hidden');if(!id){if(open)void closeDocked();return true}if(open&&editing?.id===id)return true;const task=lastTasks.find(t=>t.id===id);if(task)void openEditor(task,{docked:true});else if(open)void closeDocked();return true}
-window.KPTURouter?.pick?.on?.('tasks',showPickedTask);
+window.KPTURouter?.pick?.on?.('tasks',showPickedTask,{inPane:pcColumns});
 // 폴드 펼침(이슈 5553): 접거나 펴도 보던 할 일과 쓰던 글이 남는다 — 같은 수정 창 하나가 칸 ↔ 창으로 자리만 옮긴다(조직 상세 wdPlace와 같은 방식).
 // 전에는 폭이 바뀌면 칸을 그냥 닫아, 아직 저장하지 않은 제목·내용이 사라졌다. 창(접음)에서는 [저장]으로, 칸(펼침)에서는 바로 저장된다.
 // 펴면 고른 줄이 목록 칸 안에 보이게(문서는 움직이지 않는다).
@@ -714,7 +714,7 @@ function renderTasks(tasks){
     run:(key,el)=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);if(!t)return;if(key==='toggle')void completeTask(t);else if(key==='edit')openEditor(t,{docked:false,picked:false});else if(key==='delete')queueDelete(t.id)},
     // S70-64 UI-오른쪽밀기고르기: 고르기 막대 [삭제] = 고른 할 일을 한꺼번에 줄 [삭제]와 같은 길(queueDelete — 5초 '삭제 대기 [되돌리기]', 확인 없음).
     // 요청 4386 C(주간 점검 3·12·14번): PC는 Ctrl·Shift+누름·Ctrl+A·빈 곳 사각형·Delete·F2, 손가락은 꾹 누르기로도 같은 고르기(막대·[삭제] 길 하나).
-    select:{attr:'data-google-task',label:'선택한 할 일',pc:true,hold:true,shown:el=>el.checkVisibility?.()??el.getClientRects().length>0,acts:()=>[{key:'delete',label:'삭제',danger:true}],run:async(key,ids)=>{if(key!=='delete')return;for(const id of ids)if(lastTasks.some(t=>t.id===id))queueDelete(id)}}});bindTaskPick(body)}
+    select:{attr:'data-google-task',label:'선택한 할 일',seat:()=>body.querySelector('.gt-cols'),pc:true,hold:true,shown:el=>el.checkVisibility?.()??el.getClientRects().length>0,acts:()=>[{key:'delete',label:'삭제',danger:true}],run:async(key,ids)=>{if(key!=='delete')return;for(const id of ids)if(lastTasks.some(t=>t.id===id))queueDelete(id)}}});bindTaskPick(body)}
   else if(taskSwipe?.picking())taskSwipe.setPicked(taskSwipe.picked()); // 목록에서 빠진 줄은 고른 것에서도 뺀다
   body.querySelectorAll('[data-gt-edit]').forEach(b=>b.onclick=()=>{const task=lastTasks.find(t=>t.id===b.dataset.gtEdit);if(task)openEditor(task,{docked:pc,picked:pc})});
   body.querySelectorAll('[data-gt-menu]').forEach(b=>b.onclick=()=>taskMenu.open(b));

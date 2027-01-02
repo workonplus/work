@@ -64,7 +64,7 @@ test('?view=photos opens the new photo menu and never the retired photo room',as
   await page.goto(app+'?view=photos');
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/,{timeout:20000});
   await expect(page.locator('#photosView')).toBeVisible({timeout:20000});
-  await expect(page.locator('[data-sf-tools="photos"] [data-photos-view] option')).toHaveText(['사진','달력','폴더','앨범','휴지통']);
+  await expect(page.locator('[data-sf-tools="photos"] [data-photos-view] option')).toHaveText(['사진','달력','지도','폴더','앨범','휴지통']);
   await page.waitForLoadState('networkidle');
   expect(seen.photoAssets).toEqual([]);
   expect(seen.eventMedia).toBe(0);

@@ -36,7 +36,7 @@ for (const [label, ...size] of SIZES) test.describe(label, () => {
   test('한국사: 하루치를 끝까지 하고, 진도는 서버에 남아 새로 고침 뒤에도 그대로', async ({ page }) => {
     const { s, row, errors } = await open(page, size);
     await expect.poll(() => view(page)).toBe('study');
-    await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', 'NCS', '영어 말하기']);
+    await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', 'NCS', '식물', '텔레마케팅', '영어 말하기', '오답']);
     await expect(st(page).locator('[data-st-go]')).toHaveText('오늘 공부 시작');
     expect(await overflow(page)).toBeLessThanOrEqual(1);
     await st(page).locator('[data-st-go]').click();
@@ -135,7 +135,7 @@ test('푸는 중 뒤로가기 = 공부 처음 화면, 하다 멈춘 자리에서
 test('말하는 중에 다른 화면으로 가면 마이크를 놓고, 돌아오면 처음 화면', async ({ page }) => {
   const { s, errors } = await open(page, PHONE, {}, '?view=study&st=speak');
   await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-phase')).toHaveText('준비');
-  await page.evaluate(async () => { await window.KPTUViewLoader.load('goals'); window.KPTURouter.go('goals'); }); // 화면은 그 프로그램을 처음 받은 뒤에 바뀐다
+  await page.evaluate(async () => { await window.KPTUViewLoader.load('habits'); window.KPTURouter.go('habits'); }); // 화면은 그 프로그램을 처음 받은 뒤에 바뀐다
   await expect.poll(() => page.evaluate(() => window.__micStops)).toBe(1);
   await page.evaluate(() => window.KPTURouter.go('study'));
   await expect(st(page).locator('[data-st-go]')).toBeVisible();
@@ -172,6 +172,16 @@ test('날짜를 넘겨 [같은 문제 다시]를 하면 새 답은 그날 기록
   await nextDay(page); await st(page).getByRole('button', { name: '같은 문제 다시' }).click(); await speakTo(page);
   await expect.poll(() => times(s)).toEqual([[11, DAY1], [11, DAY2]]);
   await st(page).locator('[data-st-quit]').click(); await expect(st(page).locator('details summary')).toHaveText([/^1월 5일 · 1문제/, /^1월 4일 · 1문제/]); expect(errors).toEqual([]);
+});
+
+for (const ok of [true, false]) test(`저장 답이 오기 전에 나가도 방금 한 답이 기록에 있다 · 답이 ${ok ? '오면 그대로' : '실패면 알리고 뺀다'}`, async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, {}, '?view=study&st=speak'), days = st(page).locator('details summary');
+  await st(page).locator('[data-st-kind="op"]').click(); let go; s.hold = new Promise(done => { go = done; }); s.fail = !ok;
+  await speakTo(page); await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample answer/); // 받아쓴 글이 보인 때 = 저장을 보낸 때
+  await st(page).locator('[data-st-quit]').click(); await expect(days).toHaveText([/^1월 4일 · 1문제/]); go();
+  if (ok) { await expect.poll(() => times(s)).toEqual([[11, DAY1]]); await expect(days).toHaveText([/^1월 4일 · 1문제/]); }
+  else { await expect(notice(page)).toContainText('답 기록을 저장하지 못했어요'); await expect(days).toHaveCount(0); }
+  expect(errors).toEqual([]);
 });
 
 test('저장이 안 되면 알리고 다시 저장하면 남는다', async ({ page }) => {

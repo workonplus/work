@@ -6,6 +6,7 @@
 //  ⑤ 잊지 말기 두 칸 [수정]의 저장 줄이 하단바 몫만큼 떠올라 글 칸 끝을 덮었다 → 글 칸 아래에 선다.
 //  ⑥ 꾹 눌러 끌어 폴더로 옮기는 동안 줄 밀기 칸이 같이 열렸다 → 끌기만 된다.
 //  ⑦ 폰 틀 ↔ PC 틀(화면을 돌림)을 넘으면 칸 붙이기가 풀렸다 → 다시 붙는다.
+//  ⑨ 저장한 글 두 칸의 좁은 왼쪽 목록에서 제목이 서너 글자만 보였다(2027-01-01) → 두 줄 + 출처·날짜는 아래. 한 칸(412)·넓은 왼쪽 칸(1280)은 한 줄 그대로.
 //  ⑧ 노트 글을 고르다 오른쪽 끝 글 폭 손잡이에 닿으면 화면이 맨 위로 튀고 아래 글이 모두 골라졌다(2027-01-01) → 고르는 동안 손잡이는 빠진다.
 // 견줄 폭 412·884도 함께 본다. 서버는 흉내, 이름·글은 지어낸 것.
 import {test, expect} from '@playwright/test';
@@ -115,6 +116,30 @@ test('③ 저장한 글: 펴고 접어도 읽던 문단 그대로', async ({page
   expect(errors).toEqual([]);
 });
 
+// 저장한 글 왼쪽 줄: 제목 줄 수, 출처·날짜의 자리, ⋯의 자리.
+const savedRow = page => page.locator('#readingView .rd-row').first().evaluate(row => {
+  const box = s => row.querySelector(s)?.getBoundingClientRect(), nm = row.querySelector('.rd-nm'), n = box('.rd-nm'), m = box('.rd-meta'), more = box('.rd-more'), r = row.getBoundingClientRect();
+  return {lines: Math.round(n.height / (parseFloat(getComputedStyle(nm).lineHeight) || parseFloat(getComputedStyle(nm).fontSize) * 1.45)), below: m.top >= n.bottom - 1, sameLeft: Math.abs(m.left - n.left) < 1,
+    more: !more || (more.left >= n.right - 1 && more.top < n.bottom && more.bottom > m.top && more.right <= r.right + 1), inside: m.right <= r.right + 1 && n.right <= r.right + 1};
+});
+const LONG = '숲길을 오래 걷는 사람들이 알려 준 신발 고르는 법과 신발 끈을 오래 쓰는 손질 순서 모음';
+for (const at of [FOLD, SIDE]) test(`⑨ 저장한 글 ${at.width}: 두 칸의 좁은 왼쪽 목록은 제목 두 줄, 출처·날짜는 아래 줄`, async ({page}) => {
+  const {errors} = await openSavedDoc(page, at.width, {title: LONG});
+  await expect.poll(() => savedRow(page)).toEqual({lines: 2, below: true, sameLeft: true, more: true, inside: true});
+  expect(errors).toEqual([]);
+});
+test('⑨ 저장한 글: 넓은 왼쪽 칸(1280)과 한 칸 목록(412)은 한 줄 그대로', async ({page}) => {
+  const {errors} = await openSavedDoc(page, 1280, {title: LONG});
+  // 글을 연 뒤 목록을 한 번 더 그리므로(받기 전·후) 그 사이에 떨어진 줄을 재지 않게 맞을 때까지 본다.
+  const one = () => expect.poll(() => savedRow(page)).toMatchObject({lines: 1, below: false});
+  await one();
+  await size(page, SHUT);
+  await page.goBack();
+  await expect(page.locator('#readingView [data-rd-list]')).toBeVisible();
+  await one();
+  expect(errors).toEqual([]);
+});
+
 async function openNotes(page, at) {
   await page.setViewportSize(at);
   await installViewPrefsServer(page, {note_view: 'folder'});
@@ -211,4 +236,5 @@ test('⑦ 잊지 말기: PC 틀에서 연 두 칸을 폰 틀로 돌려도 왼쪽
   await fingerScroll(page, {x: 150, y: 560, dy: 300}); await settle(page);
   const b = await rolls(page, LEFT, '[data-basket-detail]');
   expect(b.left).toBeGreaterThan(a.left + 150); expect(b.doc).toBe(a.doc);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), '화면 자체는 더 굴러가지 않는다(A-9)').toBeLessThanOrEqual(0);
 });

@@ -58,3 +58,14 @@ test('farLabelHides: 가까운 이름표는 중요한 것(rank 작은 쪽)만 �
   assert.equal(farLabelHides([], 0.04).size, 0);
   assert.equal(farLabelHides(items, 0).size, 0);
 });
+
+import { farLabelText, FAR_LABEL_MAX } from '../app/note-board-view-model.mjs';
+test('farLabelText: 40자까지는 그대로, 넘으면 잘린 자리에 …(끝난 글처럼 보이지 않게) · 겹침 계산도 보이는 글자로', () => {
+  const fits = '가'.repeat(FAR_LABEL_MAX), long = '가'.repeat(FAR_LABEL_MAX + 1);
+  assert.equal(farLabelText(fits), fits);
+  assert.equal(farLabelText(long), '가'.repeat(FAR_LABEL_MAX - 1) + '…');
+  assert.equal(farLabelText('가'.repeat(38) + ' ' + '나'.repeat(9)), '가'.repeat(38) + '…');
+  assert.equal(farLabelText('😀'.repeat(50)), '😀'.repeat(FAR_LABEL_MAX - 1) + '…');
+  assert.equal(farLabelText(null), '');
+  assert.equal(farLabelWidth(long), farLabelWidth(farLabelText(long)));
+});

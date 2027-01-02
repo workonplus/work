@@ -67,6 +67,7 @@ export function paintSubnoteRows(box, ids, subnote) {
 }
 // embed: 기록 넣기 06 — 넣은 기록 칸에 줄 것(embed-view.js fillEmbeds의 ctx). 주는 화면(노트 읽기)만 칸을 그리고, 없으면 아무것도 그리지 않는다.
 // embed.toNote: 넣은 기록을 읽어 채우지 않는 화면(저장한 글, 요청 5504번) — 그 자리에 노트로 가는 한 줄만. 다른 기록은 읽지 않는다.
+// embed.hold: 빈 틀만 두고, 채우는 때는 부른 쪽이 정한다(보내기 파일 — note-send-file.js).
 // 글자는 data-line(::before로 그림)에만 둬 글 칸 글자(textContent — 밑줄·댓글 자리 계산)에 섞이지 않는다(text-highlights.js 댓글 줄과 같은 방식).
 const EMBED_LINE = '넣은 기록 · 노트에서 보기';
 function embedLines(doc, toNote) {
@@ -92,7 +93,7 @@ function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = nu
   fillPhotos(box, note, {rt, room});
   // 그리는 부품(embed-view.js)은 넣은 기록이 있는 노트를 처음 열 때 받는다(첫 사슬을 늘리지 않는다). 받는 동안 빈 틀은 모양에 맞는 높이를 먼저 잡는다(ed-doc.css).
   if (embed?.toNote) embedLines(doc, embed.toNote);
-  else if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
+  else if (embed && !embed.hold && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
   if (tasks) void readTaskState(doc, tasks);
 }
 // IMG1: a markdown note without doc (written through the Claude connection) whose letters put one of its own photos on a line of its

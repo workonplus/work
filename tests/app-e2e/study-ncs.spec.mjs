@@ -81,7 +81,7 @@ test('틀린 것은 복습으로 먼저 나오고 많아야 10개. 복습 뒤 �
   await go(page).click();
   for (let i = 0; i < 10; i++) { await expect(st(page).locator('.st-run-head')).toContainText(`복습 ${i + 1}/10`); await answer(page, i > 0); await next(page).click(); }
   await expect(title(page)).toHaveText('중심 내용');
-  await expect.poll(() => row('ncs', 'state').body.box.q41).toEqual({ b: 0, d: today + 1, w: 2 }); expect(row('ncs', 'state').body.box.q42).toEqual({ b: 1, d: today + 3, w: 1 });
+  await expect.poll(() => row('ncs', 'state').body.box.q41).toEqual({ b: 0, d: today + 1, w: 2, a: expect.any(Number) }); expect(row('ncs', 'state').body.box.q42).toEqual({ b: 1, d: today + 3, w: 1, l: today - 1 });
 });
 
 test('영역별 풀기는 그 영역 문제만 10개, 묻기는 문제·표·해설을 보내고 답을 보인다', async ({ page }) => {
@@ -113,7 +113,7 @@ test('모의 시간이 끝나면 저절로 채점하고, 묻던 창은 닫힌다
 });
 
 // 다른 화면으로 가기. 라우터는 그 화면 프로그램을 처음 받은 뒤에 묻는다(느린 컴퓨터에서는 몇 초) — 다 받은 것을 보고 간다.
-const goGoals = page => page.evaluate(async () => { await window.KPTUViewLoader.load('goals'); window.KPTURouter.go('goals'); });
+const goHabits = page => page.evaluate(async () => { await window.KPTUViewLoader.load('habits'); window.KPTURouter.go('habits'); });
 for (const [tab, query] of [['NCS', '?view=study&st=ncs'], ['한국사', '?view=study']]) test(`${tab} 모의 중 나가면 묻는다: [나가기]·뒤로가기·다른 화면 모두, 머물면 고른 답 그대로`, async ({ page }) => {
   const { s, errors } = await open(page, PHONE, {}, query);
   const start = () => (tab === 'NCS' ? st(page).locator('[data-st-mock="3"]') : st(page).getByRole('button', { name: /^모의 25문제/ })).click();
@@ -121,11 +121,11 @@ for (const [tab, query] of [['NCS', '?view=study&st=ncs'], ['한국사', '?view=
   await start(); await next(page).click(); await st(page).locator('.st-opt').first().click();
   await st(page).locator('[data-st-quit]').click(); await stay();
   await page.goBack(); await stay();
-  await goGoals(page); await stay(); expect(await view(page)).toBe('study');
+  await goHabits(page); await stay(); expect(await view(page)).toBe('study');
   // 답하고 나가면 처음 화면, 채점 기록 없음
   await st(page).locator('[data-st-quit]').click(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible();
   await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.goBack(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study');
-  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await goGoals(page); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect.poll(() => view(page)).toBe('goals');
+  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await goHabits(page); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect.poll(() => view(page)).toBe('habits');
   await page.evaluate(() => window.KPTURouter.go('study')); await expect(go(page)).toBeVisible();
   for (const w of s.writes) expect(w.body.body?.mocks || []).toEqual([]); expect(errors).toEqual([]);
 });
@@ -155,7 +155,7 @@ const startSpeak = async page => { await st(page).locator('[data-st-mock]').clic
 const toResult = async page => { await speakTo(page); await expect(st(page).locator('.st-one textarea')).toHaveCount(11); };
 test('말하기 전체 모의를 푸는 중에는 [나가기]·뒤로가기·다른 화면 모두 묻고, 머물면 그 문제 그대로', async ({ page }) => {
   const { s, errors } = await open(page, PHONE, {}, SPEAK); await startSpeak(page);
-  await quitRun(page); await stay(page); await page.goBack(); await stay(page); await goGoals(page); await stay(page);
+  await quitRun(page); await stay(page); await page.goBack(); await stay(page); await goHabits(page); await stay(page);
   expect(await view(page)).toBe('study'); await expect(st(page).locator('.st-run-head')).toContainText('1번'); expect(s.asks).toEqual([]); expect(errors).toEqual([]);
 });
 

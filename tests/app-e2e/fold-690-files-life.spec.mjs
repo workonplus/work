@@ -2,13 +2,16 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
-import { start as startFiles, openFiles } from './helpers/files-server.mjs';
-import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
+import { start as startFiles, openFiles, setFilesView } from './helpers/files-server.mjs';
+import { leftoverDeviceKeys, installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { bootLibrary, libFolder, libDoc } from './helpers/library-folder-server.mjs';
 import { plantsServer, garden, PL, HOME } from './helpers/plants-server.mjs';
-import { note, U, wardrobeServer, closet } from './helpers/wardrobe-server.mjs';
+import { note, U, wardrobeServer, closet, folder } from './helpers/wardrobe-server.mjs';
 import { habitViewFixture, farSession, HV_NOW } from './helpers/habit-view-fixture.mjs';
 import { repeatServer } from './helpers/repeat-server.mjs';
+import { openMind } from './helpers/mind-server.mjs';
+import { openOccasions } from './helpers/occasion-server.mjs';
+import { installRealFrames, useRealFrames } from './helpers/real-frames.mjs';
 
 // 이슈 #5553(사용자 12/31 "폴드펼침 왼쪽 오른쪽 스크롤 구분 안됨"·"폴드펼침 기능 고장 전수조사") 묶음 B: 파일·업무 자료·생활·아스날.
 // 펼친 폴드 = CSS 폭 약 690px, 높이 약 770px, 손가락, 하단바와 전환 줄이 있는 폰 틀. 884·1280만 보던 시험이 놓친 폭이다.
@@ -137,39 +140,158 @@ const LIFE = {
   plants: { id: 320, name: '식물', open: async page => { const srv = plantsServer(page, { folders: garden(), notes: Array.from({ length: 30 }, (_, i) => note(U(300 + i), `가상 식물 ${i + 1}`, U(1), { props: { [PL.no]: `P-${i + 1}`, [PL.place]: HOME } })), rows: [] }); await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install }); } },
   wardrobe: { id: 420, name: '옷장', open: async page => { const srv = wardrobeServer(page, { folders: closet(), notes: Array.from({ length: 30 }, (_, i) => note(U(400 + i), `가상 옷 ${i + 1}`, U(2))) }); await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=all', beforeLoad: srv.install }); } },
 };
-for (const [view, { id, name, open }] of Object.entries(LIFE)) test(`${name}: 폴드(690)에서 한 개를 열면 가려진 목록을 거르는 찾기 칸이 없다 · 돌린 화면(770) 두 칸에서는 찾기 칸이 있고 [+] 단추가 목록 칸 안`, async ({ page }) => {
-  await open(page);
-  const root = page.locator(`#${view}View`), find = page.locator(`[placeholder="${name}에서 찾기"]:visible`);
-  await expect(find).toHaveCount(1);
-  await root.locator(`[data-lw-open="${U(id)}"]`).tap();
-  await expect(root.locator('[data-lw-title]')).toBeVisible();
-  await expect(root.locator('[data-lw-list]')).toBeHidden();
-  await expect(find).toHaveCount(0);
-  await page.setViewportSize(TURNED);
-  await expect(root.locator('[data-lw-list]')).toBeVisible();
-  await expect(root.locator('[data-lw-title]')).toBeVisible();
-  await expect(find).toHaveCount(1);
-  const list = await root.locator('[data-lw-list]').boundingBox(), add = await root.locator('[data-lw-new]:visible').boundingBox();
-  expect(add.x + add.width).toBeLessThanOrEqual(list.x + list.width + 1);
-  await page.setViewportSize(FOLD);
-  await expect(root.locator('[data-lw-title]')).toBeVisible();
-  await root.locator('[data-lw-back]').tap();
-  await expect(find).toHaveCount(1);
+// 2027-01-01 사용자 결정(docs/design/approved/fold-690-life-two.md): 식물·옷장·아스날도 펼친 폴드에서 하나를 열면 왼쪽에 목록이 남는다. 열기 전에는 목록이 화면을 다 쓴다.
+const SHUT = { width: 412, height: 860 };
+const TWO = {
+  ...Object.fromEntries(Object.entries(LIFE).map(([view, { id, name, open }]) => [view, { name, split: view, open, plus: true, list: `#${view}View [data-lw-list]`, detail: `#${view}View [data-lw-detail]`, back: `#${view}View [data-lw-back]`,
+    row: n => `#${view}View [data-lw-open="${U(id - 20 + n)}"]`, shown: `#${view}View [data-lw-title]`, which: page => page.locator(`#${view}View [data-lw-detail]`).getAttribute('data-lw-id'), idOf: n => U(id - 20 + n) }])),
+  arsenal: { name: '아스날', split: 'arsenal', open: page => openHome(page, { now: '2026-10-06T01:00:00Z', query: '?view=arsenal' }), list: '#arsenalRoot [data-ars-list]', detail: '#arsenalRoot [data-ars-detail]', back: '#arsenalRoot [data-ars-back]',
+    row: n => `#arsenalRoot [data-ars-row] >> nth=${n}`, shown: '#arsenalRoot [data-ars-review]', which: page => page.locator('#arsenalRoot [data-ars-review]').getAttribute('data-ars-review') },
+};
+const entry = page => page.evaluate(() => navigation.currentEntry.index), roll = page => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+for (const [view, S] of Object.entries(TWO)) test.describe(`${S.name} 펼친 폴드 두 칸`, () => {
+  const at = page => ({ list: page.locator(S.list), detail: page.locator(S.detail), find: page.locator(`[placeholder="${S.name}에서 찾기"]:visible`) });
+  async function start(page) {
+    await installRealFrames(page); await S.open(page);
+    await expect(page.locator(S.row(0))).toBeVisible(); await useRealFrames(page); await page.setViewportSize(FOLD); await settle(page);
+  }
+
+  test('열기 전에는 목록이 화면을 다 쓰고, 열면 왼쪽 목록 | 오른쪽 연 것, 뒤로 한 번이 보던 자리의 목록', async ({ page }) => {
+    await start(page);
+    const { list, detail, find } = at(page);
+    await expect(detail).toBeHidden(); await expect(page.locator('#appView .split-resize-handle:visible')).toHaveCount(0);
+    expect(await wide(list)).toBeGreaterThan(640);
+    await page.locator(S.row(20)).evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await settle(page);
+    const from = await docY(page), was = await entry(page); expect(from).toBeGreaterThan(100);
+    await page.locator(S.row(20)).tap();
+    await expect(page.locator(S.shown)).toBeVisible(); await expect(list).toBeVisible();
+    await expect.poll(() => wide(list)).toBe(256); expect(await wide(detail)).toBeGreaterThanOrEqual(390);
+    const [l, d] = [await list.boundingBox(), await detail.boundingBox()]; expect(d.x).toBeGreaterThanOrEqual(l.x + l.width); expect(Math.abs(d.y - l.y)).toBeLessThanOrEqual(1);
+    await expect(page.locator(S.row(20)), '연 것이 목록 칸 안에 보인다').toBeInViewport({ ratio: .9 });
+    await expect(find).toHaveCount(1);
+    for (const pane of [list, detail]) expect(await pane.evaluate(e => e.scrollWidth - e.clientWidth), '칸이 좌우로 밀리지 않는다').toBe(0);
+    if (S.plus) {
+      expect(await list.locator('.lw-grid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
+      const plus = await page.locator('#appView button.ds-new:visible').boundingBox(); expect(plus.x).toBeGreaterThan(l.x + l.width / 2); expect(plus.x + plus.width).toBeLessThanOrEqual(l.x + l.width); expect(plus.y + plus.height).toBeLessThanOrEqual(await dockTop(page));
+      await list.evaluate(e => { e.scrollTop = e.scrollHeight; }); await settle(page);
+      const last = await list.locator('[data-lw-card]').last().boundingBox(); expect(last.y + last.height, '마지막 카드는 [+] 위').toBeLessThanOrEqual(plus.y);
+    }
+    // 다른 것을 바로 눌러도 뒤로 한 번이 목록이다.
+    const now = await S.which(page); await page.locator(S.row(18)).tap(); await expect.poll(() => S.which(page)).not.toBe(now);
+    await page.goBack();
+    await expect(detail).toBeHidden(); await expect.poll(() => wide(list)).toBeGreaterThan(640);
+    await expect.poll(() => entry(page)).toBe(was); await expect.poll(async () => Math.abs(await docY(page) - from)).toBeLessThanOrEqual(2);
+    if (view === 'arsenal') { // 앞으로 가면 마지막에 본 경기가 다시 열린다
+      const last = await page.locator(S.row(18)).getAttribute('data-ars-row');
+      await page.goForward(); await expect(page.locator(S.shown)).toHaveAttribute('data-ars-review', last); await page.goBack(); await expect(detail).toBeHidden();
+    }
+    // ‹ 목록도 같은 일이고 헛도는 뒤로가기를 남기지 않는다.
+    await page.locator(S.row(20)).tap(); await expect(page.locator(S.shown)).toBeVisible();
+    await page.locator(S.back).tap(); await expect(detail).toBeHidden(); await expect.poll(() => entry(page)).toBe(was);
+  });
+
+  test('두 칸은 따로 굴러가고 화면은 굴러가지 않으며 하단바·전환 줄에 가리지 않는다', async ({ page }) => {
+    await start(page); const { list, detail } = at(page);
+    await page.locator(S.row(1)).tap(); await expect(page.locator(S.shown)).toBeVisible();
+    await detail.evaluate(e => { const f = document.createElement('div'); f.style.height = '1500px'; e.append(f); }); await settle(page);
+    await expect.poll(() => roll(page), '화면이 더 굴러갈 몫').toBeLessThanOrEqual(0);
+    for (const pane of [list, detail]) await aboveDock(page, pane);
+    const before = await top(list);
+    await push(page, await middle(list), 560); expect(await top(list)).toBeGreaterThan(before + 100); expect(await top(detail)).toBe(0); expect(await docY(page)).toBe(0);
+    const mine = await top(list);
+    await push(page, await middle(detail), 560); expect(await top(detail)).toBeGreaterThan(100); expect(await top(list)).toBe(mine); expect(await docY(page)).toBe(0);
+  });
+
+  test('접으면 보던 것이 한 칸으로 이어지고, 펴면 다시 두 칸 · 돌린 화면(770)에서도 그대로', async ({ page }) => {
+    await start(page); const { list, detail, find } = at(page);
+    const was = await entry(page);
+    await page.locator(S.row(3)).tap(); await expect(page.locator(S.shown)).toBeVisible(); const id = await S.which(page);
+    const title = page.locator(`#${view}View [data-lw-title]`); if (S.plus) await title.fill('쓰다 만 이름');
+    await page.setViewportSize(SHUT);
+    await expect(list).toBeHidden(); await expect(detail).toBeVisible(); await expect(find).toHaveCount(0); expect(await S.which(page)).toBe(id);
+    await expect(page.locator('#appView .kptu-follow-pane:visible')).toHaveCount(0);
+    if (S.plus) await expect(title).toHaveValue('쓰다 만 이름');
+    await page.setViewportSize(FOLD);
+    await expect(list).toBeVisible(); await expect(detail).toBeVisible(); await expect(find).toHaveCount(1); await expect.poll(() => roll(page)).toBeLessThanOrEqual(0); await expect(page.locator(S.row(3))).toBeInViewport({ ratio: .9 });
+    if (S.plus) await expect(title).toHaveValue('쓰다 만 이름');
+    await page.setViewportSize(TURNED); await expect(list).toBeVisible(); expect(await S.which(page)).toBe(id);
+    await page.setViewportSize(FOLD); await expect(list).toBeVisible(); await expect(detail).toBeVisible(); expect(await S.which(page)).toBe(id);
+    await page.setViewportSize(SHUT); await expect(list).toBeHidden();
+    await page.goBack(); await expect(list).toBeVisible(); await expect(detail).toBeHidden(); await expect.poll(() => entry(page)).toBe(was);
+    await expect(page.locator(`#${view}View`)).toBeVisible();
+  });
+
+  // 아스날은 폭이 바뀌면 리뷰를 다시 그려 지어낸 줄이 남지 않는다 — 아래 '아스날 690' 시험이 진짜 글로 본다.
+  if (S.plus) test('오른쪽을 내려 읽다 접었다 펴도 읽던 줄이 같은 높이에 있다', async ({ page }) => {
+    await start(page); const { detail } = at(page);
+    await page.locator(S.row(1)).tap(); await expect(page.locator(S.shown)).toBeVisible();
+    await detail.evaluate(e => { for (let i = 0; i < 60; i++) { const p = document.createElement('p'); p.dataset.line = i; p.textContent = `가상 줄 ${i}번 이야기`; e.append(p); } });
+    await page.evaluate(() => { window.__ends = 0; document.addEventListener('scrollend', () => { window.__ends++; }, true); });
+    await detail.evaluate(e => { e.scrollTop = e.querySelector('[data-line="25"]').offsetTop - 100; }); await expect.poll(() => page.evaluate(() => window.__ends)).toBeGreaterThan(0); await settle(page);
+    const line = n => detail.evaluate((e, n) => Math.round(e.querySelector(`[data-line="${n}"]`).getBoundingClientRect().top), n);
+    const n = await detail.evaluate(e => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll('[data-line]')].find(p => p.getBoundingClientRect().bottom > r.top + r.height * .25).dataset.line; });
+    const was = await line(n);
+    for (const to of [SHUT, FOLD]) { await page.setViewportSize(to); await settle(page); await expect.poll(async () => Math.abs(await line(n) - was), `${to.width}`).toBeLessThanOrEqual(60); } // 4분의 1 높이는 화면 높이마다 조금 다르다
+  });
+
+  test('서버에 적힌 폭으로 열리고, 경계를 끌면 바뀌어 서버에만 기억하며, 두 번 누르면 기본', async ({ page }) => {
+    const prefs = await installViewPrefsServer(page, { split_ratio: { [S.split]: .45 } }); await start(page); const { list } = at(page);
+    await page.locator(S.row(1)).tap(); await expect(page.locator(S.shown)).toBeVisible();
+    const handle = page.locator(`#${view}View .split-resize-handle`); await expect(handle).toBeVisible(); await expect.poll(async () => Math.abs(await wide(list) - 295)).toBeLessThanOrEqual(1); const mine = await wide(list);
+    const grip = async () => { const h = await handle.boundingBox(); return { x: h.x + h.width / 2, y: h.y + 200 }; };
+    const from = await grip(); await touchDrag(page, from, { x: from.x + 50, y: from.y });
+    await expect.poll(async () => Math.abs(await wide(list) - mine - 50)).toBeLessThanOrEqual(4);
+    await expect.poll(() => prefs.value?.split_ratio?.[S.split] > .5).toBe(true); expect(await leftoverDeviceKeys(page)).toEqual([]);
+    if (S.plus) await expect.poll(async () => { const l = await list.boundingBox(), p = await page.locator('#appView button.ds-new:visible').boundingBox(); return Math.round(l.x + l.width - p.x - p.width); }, '[+]도 따라온다').toBe(6);
+    const p = await grip(); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y);
+    await expect.poll(() => wide(list)).toBe(256); await expect.poll(() => prefs.value?.split_ratio?.[S.split] ?? null, '기본이면 적어 두지 않는다').toBeNull();
+  });
 });
 
-test('아스날: 리뷰를 보다 폴드를 돌렸다(770) 되돌려도(690) 그 리뷰 그대로, 뒤로 한 번이 목록', async ({ page }) => {
-  await openHome(page, { now: '2026-10-06T01:00:00Z', query: '?view=arsenal' });
-  const row = page.locator('#arsenalRoot [data-ars-row]').nth(3), review = page.locator('#arsenalRoot [data-ars-review]');
-  await row.tap();
-  const id = await review.getAttribute('data-ars-review');
-  await expect(row).toBeHidden();
-  await page.setViewportSize(TURNED);
-  await expect(row).toBeVisible(); await expect(review).toHaveAttribute('data-ars-review', id);
-  await page.setViewportSize(FOLD);
-  await expect(row).toBeHidden(); await expect(review).toBeVisible(); await expect(review).toHaveAttribute('data-ars-review', id);
-  await page.goBack();
-  await expect(row).toBeVisible(); await expect(review).toBeHidden();
-  await expect(page.locator('#arsenalView')).toBeVisible();
+test('아스날 690: 리뷰를 보며 목록을 거르거나 찾아도 읽던 리뷰는 그대로 · 진짜 리뷰 글도 접으면 읽던 줄이 보인다', async ({ page }) => {
+  await installRealFrames(page); await TWO.arsenal.open(page); await useRealFrames(page); await page.setViewportSize(FOLD);
+  const row = page.locator('#arsenalRoot [data-ars-row]'), review = page.locator('#arsenalRoot [data-ars-review]'), detail = page.locator('#arsenalRoot [data-ars-detail]');
+  await row.nth(3).tap(); const id = await review.getAttribute('data-ars-review'), all = await row.count();
+  await page.locator('[placeholder="아스날에서 찾기"]:visible').fill('없는 팀 이름'); await expect(row).toHaveCount(0); await expect(review).toHaveAttribute('data-ars-review', id);
+  await page.locator('[placeholder="아스날에서 찾기"]:visible').fill(''); await expect(row).toHaveCount(all); await expect(review).toHaveAttribute('data-ars-review', id);
+  await page.evaluate(() => { window.__ends = 0; document.addEventListener('scrollend', () => { window.__ends++; }, true); });
+  const line = review.locator('.ars-sec li').nth(5);
+  await line.evaluate(e => { const d = e.closest('[data-ars-detail]'); d.scrollTop += e.getBoundingClientRect().top - d.getBoundingClientRect().top - d.clientHeight * .25; }); await expect.poll(() => page.evaluate(() => window.__ends)).toBeGreaterThan(0); await settle(page);
+  expect(await top(detail)).toBeGreaterThan(100);
+  await page.setViewportSize(SHUT); await settle(page); await expect(line).toBeInViewport();
+  await page.setViewportSize(FOLD); await settle(page); await expect(line).toBeInViewport();
+});
+
+test('아스날 690: 두 칸의 왼쪽 목록은 줄을 바꿔 상대 이름까지 보인다', async ({ page }) => {
+  await TWO.arsenal.open(page); await page.setViewportSize(FOLD); await page.locator(TWO.arsenal.row(3)).tap(); await expect(page.locator(TWO.arsenal.shown)).toBeVisible();
+  const cut = await page.locator('#arsenalRoot .ars-row-title').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth || getComputedStyle(e).whiteSpace === 'nowrap').length);
+  expect(cut, '잘린 제목').toBe(0);
+});
+
+const COATS = (id, t, f) => note(U(id), t, U(f), { metadata: { folder_id: U(f), wardrobe: {} } });
+for (const width of [690, 884, 1280]) test(`옷장 코디 ${width}: 내 코디를 열어 왼쪽 칸이 좁으면 오늘 코디는 한 벌씩, 이름과 까닭이 읽히고 [코디로 저장]도 칸 안 · 닫으면 세 벌 나란히`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  const srv = wardrobeServer(page, { folders: [...closet(), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: [...Array.from({ length: 20 }, (_, i) => COATS(120 + i, `가상 옷 ${i}`, [2, 3, 6, 7][i % 4])), note(U(201), '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [{ note_id: U(121), layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: false }] } } })] });
+  await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install });
+  const v = page.locator('#wardrobeView'), list = v.locator('[data-lw-list]'), looks = v.locator('[data-lo-look]');
+  await expect(looks).toHaveCount(3);
+  const share = () => v.locator('[data-lo-rail]').evaluate(r => r.children[0].offsetWidth / r.clientWidth);
+  await expect.poll(share).toBeLessThan(.4);
+  await v.locator(`[data-lw-open="${U(201)}"]`).tap(); await expect(v.locator('[data-lw-title]')).toBeVisible();
+  if (width === 1280) expect(await share(), '넓은 칸은 전처럼 셋').toBeLessThan(.4);
+  else {
+    await expect.poll(share).toBeGreaterThan(.9);
+    const seen = await looks.first().evaluate(e => ({ names: [...e.querySelectorAll('.lo-look-name .lw-t, .lo-look-name > span')].filter(x => x.scrollWidth > x.clientWidth + 1).length, why: e.querySelector('.lo-why').clientWidth }));
+    expect(seen.names, '잘린 이름').toBe(0); expect(seen.why).toBeGreaterThan(90);
+    const l = await list.boundingBox(), save = await v.locator('[data-lo-save]').boundingBox(); expect(save.x + save.width).toBeLessThanOrEqual(l.x + l.width);
+  }
+  await v.locator('[data-lw-back]').tap(); await expect.poll(share).toBeLessThan(.4);
+});
+
+test('옷장 [옷] 690: 좁은 왼쪽 칸에서도 보기 단추·[자세히]·⋯가 한 줄', async ({ page }) => {
+  await LIFE.wardrobe.open(page); await page.locator(TWO.wardrobe.row(1)).tap(); await expect(page.locator(TWO.wardrobe.shown)).toBeVisible();
+  const mids = await page.locator('#wardrobeView .lw-list .lw-head').first().locator('.lw-tabs, [data-lw-look], [data-lw-screen]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  expect(mids).toHaveLength(3); expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(1);
 });
 
 test('습관 690: 식사 카드의 숫자(1,240/1,850)가 잘리지 않는다', async ({ page }) => {
@@ -178,4 +300,62 @@ test('습관 690: 식사 카드의 숫자(1,240/1,850)가 잘리지 않는다', 
   const nums = page.locator('.hv-td-v');
   await expect(nums.first()).toBeVisible();
   expect(await nums.evaluateAll(els => els.map(e => e.scrollWidth - e.clientWidth))).toEqual(await nums.evaluateAll(els => els.map(() => 0)));
+});
+
+// 요청 5553번: 읽는 폭(640px)이 펼친 폴드에도 걸려 오른쪽만 넓게 비었다. PC 틀(761px~)은 전처럼 640px.
+for (const [name, open, sel] of [['휴식', openMind, '.mind-page'], ['경조사', openOccasions, '.occ-home']]) test(`${name}: 펼친 폴드(600·690·760)에서 왼쪽·오른쪽 여백이 같고, PC 틀(884)은 그대로 640`, async ({ page }) => {
+  await open(page, { width: 690, height: 770 });
+  const box = page.locator(sel); await expect(box).toBeVisible();
+  for (const width of [690, 600, 760]) {
+    await page.setViewportSize({ width, height: 770 }); await settle(page);
+    const [left, right] = await box.evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)]; });
+    expect(right, `${width} 왼쪽 ${left} · 오른쪽 ${right}`).toBe(left);
+  }
+  await page.setViewportSize({ width: 884, height: 770 }); await settle(page);
+  expect(await box.evaluate(e => Math.round(e.getBoundingClientRect().width))).toBe(640);
+});
+
+const wide = loc => loc.evaluate(e => Math.round(e.getBoundingClientRect().width));
+test('업무 자료 한 칸: 폴더 나무 처음 폭은 690에서 236(600·760에서도 목록이 300 넘게 남음), PC는 그대로 · 끌어 둔 폭은 지킨다', async ({ page }) => {
+  await library(page, 12);
+  const nav = page.locator('#libraryFolderNav'), list = page.locator('#documentList');
+  for (const width of [690, 600, 760]) {
+    await page.setViewportSize({ width, height: 770 }); await settle(page);
+    await expect.poll(() => wide(nav), `${width}`).toBe(236);
+    expect(await wide(list), `${width} 목록`).toBeGreaterThan(300);
+  }
+  await page.setViewportSize({ width: 884, height: 770 });
+  await expect.poll(() => wide(nav), '884는 전처럼 4분의 1').toBeLessThan(200);
+  await page.setViewportSize(FOLD); await expect.poll(() => wide(nav)).toBe(236);
+  const handle = page.locator('#libraryListCard > .split-resize-handle'), h = await handle.boundingBox(), from = { x: h.x + h.width / 2, y: h.y + 60 };
+  await touchDrag(page, from, { x: from.x - 50, y: from.y });
+  await expect.poll(async () => Math.abs(await wide(nav) - 186)).toBeLessThanOrEqual(4);
+  const mine = await wide(nav);
+  await page.setViewportSize({ width: 684, height: 770 }); await settle(page); await page.setViewportSize(FOLD); await settle(page);
+  expect(await wide(nav), '끌어 둔 폭 그대로').toBe(mine);
+});
+
+test('드라이브 두 칸 690: 두 목록 사이를 끌어 폭을 바꾸고, 서버에만 기억하며, 나무 폭은 그대로, 두 번 톡이면 반반', async ({ page }) => {
+  const { errors } = await startFiles(page, 690);
+  const prefs = await installViewPrefsServer(page, { split_ratio: { files: .3 } });
+  await page.reload(); await openFiles(page, 690, { two: true }); await page.setViewportSize(FOLD);
+  const pane = i => page.locator(`#filesRoot [data-fx-pane-i="${i}"]`), handle = page.locator('#filesRoot [data-fx-main] > .split-resize-handle');
+  await setFilesView(page, 'two');
+  await expect(pane(1)).toBeVisible(); await expect(handle).toBeVisible(); await settle(page);
+  const half = await wide(pane(0)); expect(Math.abs(half - await wide(pane(1)))).toBeLessThanOrEqual(1);
+  const at = async () => { const h = await handle.boundingBox(); return { x: h.x + h.width / 2, y: h.y + 200 }; };
+  const from = await at(); await touchDrag(page, from, { x: from.x + 90, y: from.y });
+  await expect.poll(async () => Math.abs(await wide(pane(0)) - half - 90)).toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => window.KPTURouter.current)).toBe('files');
+  // 서버의 수 하나에 나무 몫 30%와 왼쪽 목록 몫이 함께 있다.
+  await expect.poll(() => Math.floor(Math.round((prefs.value?.split_ratio?.files || 0) * 1e6) / 1000)).toBe(300);
+  await expect.poll(() => Math.round(prefs.value.split_ratio.files * 1e6) % 1000).toBeGreaterThan(600);
+  const mine = await wide(pane(0));
+  expect(await leftoverDeviceKeys(page)).toEqual([]);
+  await page.reload(); await openFiles(page, 690, { two: true });
+  await expect(pane(1)).toBeVisible(); await expect.poll(async () => Math.abs(await wide(pane(0)) - mine), '다시 열어도 그 폭').toBeLessThanOrEqual(1);
+  const p = await at(); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y);
+  await expect.poll(() => wide(pane(0))).toBe(half);
+  await expect.poll(() => prefs.value.split_ratio.files).toBe(.3);
+  expect(errors).toEqual([]);
 });

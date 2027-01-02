@@ -190,10 +190,10 @@ export const TOOL_LABELS = Object.freeze({
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
 export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록', report: word('사업 보고'),
-  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료', meal: '식사 기록'});
+  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료', meal: '식사 기록', marks: '형광펜·댓글'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
-export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document', 'meal']);
+export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document', 'meal', 'marks']);
 // 식사·식물 기록(16절)·입은 옷 사진(19절) 올리기: 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
 const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림', outfit: '입은 옷 사진 올림'});
 export const isLifeRow = r => r?.action === 'attach' && Object.hasOwn(LIFE_LABELS, r?.kind || '');
@@ -215,10 +215,12 @@ export function writeFiles(r) {
   const size = fileSize(r.file_bytes ?? r.files.reduce((sum, f) => sum + Number(f?.size_bytes || 0), 0));
   return `${isLifeRow(r) ? `사진 ${r.files.length}장` : `${r.files.length.toLocaleString('ko-KR')}개`}${size ? ` · ${size}` : ''}`;
 }
+const CHARS_CAP = 1000000;
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);
-  // 글자 수가 없는 줄(통화·가족 줄 — 사람 칸·상태만 고침)은 빈칸(null을 0자로 보이지 않게).
-  const num = v => v == null ? NaN : Number(v);
+  // 글자 수가 없는 줄(식사·형광펜·통화·가족 줄 — 글이 아닌 것을 고침)은 빈칸. 빈 값은 0자로 보이지 않게, CHARS_CAP은
+  // 기록 함수(DB app_mcp_write_note의 least)가 빈 값 대신 적은 상한 숫자라 글자 수로 읽지 않는다.
+  const num = v => v == null || Number(v) >= CHARS_CAP ? NaN : Number(v);
   const b = num(r?.chars_before), a = num(r?.chars_after);
   if (!Number.isFinite(a)) return '';
   if (r?.action === 'create' || !Number.isFinite(b)) return `${a.toLocaleString('ko-KR')}자`;

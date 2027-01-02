@@ -282,3 +282,14 @@ test('⑭ 미니맵: 휠로 옮기거나 창 크기를 바꾼 바로 그 자리�
   expect(await look()).toEqual(await fresh());
   expect(errors).toEqual([]);
 });
+
+test('⑮ 멀리 보기 이름표: 긴 글은 잘린 자리에 …이 붙고, 짧은 글은 그대로 (1280)', async ({ page }) => {
+  const long = '가나다라마바사아자차'.repeat(5), { errors } = await boardFixture(page, 1280, { bid: BID, seed: SEED.map(r => (r.id === 'Z' ? { ...r, body: long } : r)) });
+  await page.locator('[data-note-board] [data-nb-fit]').click();
+  await zoomOut(page, 6);
+  await expect(page.locator('[data-note-board]')).toHaveAttribute('data-nb-far', '');
+  const label = id => tx(page, id).evaluate(el => getComputedStyle(el, '::after').content);
+  expect(await label('Z')).toBe(`"${long.slice(0, 39)}…"`);
+  expect(await label('R')).toBe('"큰 주제"');
+  expect(errors).toEqual([]);
+});

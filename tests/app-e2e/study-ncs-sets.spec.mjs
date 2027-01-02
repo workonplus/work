@@ -42,7 +42,7 @@ for (const [label, ...size] of SIZES) test(`${label}: 묶음 하나를 끝까지
   await answer(page, 's01', 2, false); expect(await over(page)).toBeLessThanOrEqual(1); await next(page).click(); await expect(stem(page)).toBeInViewport(); await answer(page, 's01', 3);
   expect(await page.evaluate(() => window.__src === document.querySelector('.st-set-src'))).toBe(true); await next(page).click();
   await expect(title(page)).toHaveText('의사소통 실전 묶음 끝'); await expect(st(page)).toContainText('3문제 가운데 2개를 맞혔고 4:30 걸렸어요. 묶음 목표는 4:10이에요. 틀린 1개는 내일 복습에');
-  await expect.poll(() => row('ncs', 'state')?.body.qs).toEqual({ 's01-1': [1, 1], 's01-2': [0, 1], 's01-3': [1, 1] }); expect(row('ncs', 'state').body.box['s01-2']).toEqual({ b: 0, d: today + 1, w: 1 }); expect(row('ncs', 'state').body.sets).toEqual({});
+  await expect.poll(() => row('ncs', 'state')?.body.qs).toEqual({ 's01-1': [1, 1], 's01-2': [0, 1], 's01-3': [1, 1] }); expect(row('ncs', 'state').body.box['s01-2']).toEqual({ b: 0, d: today + 1, w: 1, a: expect.any(Number) }); expect(row('ncs', 'state').body.sets).toEqual({});
   await next(page).click(); await expect(st(page)).toContainText('20개 중 1개 풀었어요'); await sets(page, '의사소통').click(); await expect(st(page).locator('.st-set')).toHaveAttribute('data-set', 's02'); expect(errors).toEqual([]);
 });
 
@@ -89,7 +89,7 @@ test('복습: 틀린 묶음 문제가 지문과 함께 나오고, 같은 지문�
   await answer(page, 's10', 1); await next(page).click(); await expect(head(page)).toContainText('복습 2/3'); await page.goBack();
   await expect(go(page)).toHaveText('이어서 하기'); await expect.poll(() => row('ncs', 'state')?.body.cur?.n).toBe(1); await page.reload(); await expect(go(page)).toHaveText('이어서 하기', { timeout: 10000 }); await go(page).click();
   await answer(page, 's10', 3, false); await next(page).click(); await expect(head(page)).toContainText('복습 3/3'); await expect(st(page).locator('.st-set')).toHaveCount(0); await expect(opts(page)).toHaveCount(5); await opts(page).first().click(); await next(page).click();
-  await expect(title(page)).toHaveText('중심 내용'); await expect.poll(() => row('ncs', 'state').body.box['s10-3']).toEqual({ b: 0, d: today + 1, w: 4 }); expect(row('ncs', 'state').body.box['s10-1']).toEqual({ b: 1, d: today + 3, w: 1 }); expect(errors).toEqual([]);
+  await expect(title(page)).toHaveText('중심 내용'); await expect.poll(() => row('ncs', 'state').body.box['s10-3']).toEqual({ b: 0, d: today + 1, w: 4, a: expect.any(Number) }); expect(row('ncs', 'state').body.box['s10-1']).toEqual({ b: 1, d: today + 3, w: 1, l: today - 1 }); expect(errors).toEqual([]);
 });
 
 // 모의를 끝까지 훑으며 묶음이 붙어 나오는지, 지문이 그대로인지 브라우저 안에서 본다. 답은 모두 맞는 것을 누르되 묶음의 첫 문제만 틀린다.
@@ -114,7 +114,7 @@ for (const [k, count, min, packs, width] of [[3, 30, 30, [2, 1, 1], 344], [10, 4
   await st(page).getByRole('button', { name: '앞 문제' }).click(); await expect(st(page).locator('.st-opt.is-on')).toHaveCount(1); await next(page).click();
   await expect(next(page)).toHaveText('채점하기'); await next(page).click(); await expect(title(page)).toHaveText(`${Math.round((count - used.length) / count * 100)}점`);
   const wrong = st(page).locator('details'); await expect(wrong).toHaveCount(used.length); await wrong.first().locator('summary').click(); await expect(wrong.first().locator('.st-src p')).toHaveText(S[used[0]].passage); await expect(wrong.first()).toContainText('정답:'); expect(await over(page)).toBeLessThanOrEqual(1);
-  await expect.poll(() => row('ncs', 'state')?.body.mocks?.length).toBe(1); for (const id of used) expect(row('ncs', 'state').body.box[`${id}-1`]).toEqual({ b: 0, d: today + 1, w: 1 }); expect(errors).toEqual([]);
+  await expect.poll(() => row('ncs', 'state')?.body.mocks?.length).toBe(1); for (const id of used) expect(row('ncs', 'state').body.box[`${id}-1`]).toEqual({ b: 0, d: today + 1, w: 1, a: expect.any(Number) }); expect(errors).toEqual([]);
 });
 
 const SHEET = u => u.pathname.endsWith('/study/ncs-sets.json'), notice = page => page.locator('.kptu-notice:visible');

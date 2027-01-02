@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import * as M from '../app/photo-places-model.mjs';
 import {cellCenter, CELL_RE} from '../supabase/functions/photo-places/model.mjs';
 import {parsePhotoView, photoViewValue} from '../app/photos-model.mjs';
+import {parsePrefs} from '../app/view-prefs.js';
 
 const at = (d, h = 3) => Date.parse(`${d}T0${h}:00:00Z`);
 const row = (id, day, lat, lon, name = `${id}.jpg`, size = 100, h = 3) => [id, name, at(day, h), day, lat, lon, size, 40, 30, false];
@@ -74,9 +75,10 @@ test('폰 답: 모양이 맞을 때만(옛 앱·틀린 답은 null)', () => {
   for (const v of [null, {}, {ok: true}, {ok: true, rows: 'x'}, {ok: false, rows: []}]) assert.equal(M.phoneAnswer(v), null);
 });
 
-test("보기 값: photo_view.cal은 'place'일 때만 적는다(DB 적용 전에도 다른 칸 저장이 거절되지 않게)", () => {
-  assert.equal(parsePhotoView({}).cal, 'day'); assert.equal(parsePhotoView({cal: 'place'}).cal, 'place'); assert.equal(parsePhotoView({cal: 'x'}).cal, 'day');
-  assert.ok(!('cal' in photoViewValue({cal: 'day'}))); assert.equal(photoViewValue({cal: 'place'}).cal, 'place');
+test('보기 값: 예전 photo_view.cal(달력 안 장소)은 읽지도 적지도 않고, 남아 있어도 거르기·칸 수를 버리지 않는다', () => {
+  const old = {filter: 'star', cols: 5, cal: 'place'}, kept = parsePrefs({photo_view: old}).photo_view;
+  assert.deepEqual(kept, old); const v = parsePhotoView(kept); assert.equal(v.filter, 'star'); assert.equal(v.cols, 5); assert.ok(!('cal' in v));
+  assert.deepEqual(photoViewValue({...v, cal: 'place'}), {filter: 'star', cols: 5});
 });
 
 test('소스: 지도 스크립트 주소는 지도 파일 한 곳, 열쇠 글자 없음, 사진 화면은 장소 화면을 나중에 부른다', () => {
