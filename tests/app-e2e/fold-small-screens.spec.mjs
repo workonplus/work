@@ -3,7 +3,7 @@
 //  ③ 통화에서 여럿 누르고 접으면 뒤로가기가 헛돌았다 → 연 것 닫기 한 번, 앞 화면 한 번.
 //  ④ 통화 목록을 다시 읽다 실패하면 보던 목록이 사라졌다 → 남고, 실패를 알린다.
 //  ⑤ 식물·옷장·경조사: 연 것을 뒤로 닫고 [앞으로]를 누르면 아무것도 안 열렸다 → 그것이 다시 열린다.
-//  ⑥ 옷장 690에서 목록 칸을 끝까지 넓히면 오늘 코디의 옷 이름이 잘렸다 → 좁은 칸에서는 이름이 한 줄을 다 쓰고 길면 줄을 바꾼다.
+//  ⑥ 옷장 690에서 목록 칸을 끝까지 넓히면 오늘 코디의 옷 이름이 잘렸다 → 반 줄에 안 들어가는 이름은 한 줄을 다 쓰고 길면 줄을 바꾼다.
 // (② 노트 → 조직 → 뒤로 → 앞으로 → 뒤로는 basket-link-disconnect.spec.mjs.) 서버는 흉내, 이름·글은 지어낸 것.
 import { test, expect } from '@playwright/test';
 import { openFold } from './helpers/fold-rich.mjs';
@@ -133,8 +133,9 @@ test('⑤ 옷장 412: 코디에서 연 옷도 [앞으로]로 — 코디, 그 코
 });
 
 // ---------- ⑥ 옷 이름 ----------
-for (const width of [690, 884, 1280]) test(`⑥ 옷장 코디 ${width}: 목록 칸을 어느 폭으로 넓혀도 오늘 코디의 옷 이름이 잘리지 않는다 · 닫으면 세 벌 나란히`, async ({ page }) => {
-  await size(page, width); const v = await openLooks(page), list = v.locator('[data-lw-list]');
+for (const width of [690, 884, 1280]) for (const font of ['', '.12em']) test(`⑥ 옷장 코디 ${width}${font ? ' 넓은 글꼴' : ''}: 목록 칸을 어느 폭으로 넓혀도 오늘 코디의 옷 이름이 잘리지 않는다 · 닫으면 세 벌 나란히`, async ({ page }) => {
+  await size(page, width); const v = await openLooks(page); if (font) await page.addStyleTag({ content: `.lo-look-name{letter-spacing:${font}}` }); // 글꼴 폭은 기기마다 다르다
+  const list = v.locator('[data-lw-list]');
   const share = () => v.locator('[data-lo-rail]').evaluate(r => r.children[0].offsetWidth / r.clientWidth);
   const cut = () => v.locator('[data-lo-look]').evaluateAll(els => els.flatMap(e => [...e.querySelectorAll('.lo-look-name .lw-t, .lo-look-name > span')]).filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent));
   await v.locator(`[data-lw-open="${U(201)}"]`).tap(); await expect(v.locator('[data-lw-title]')).toBeVisible();
