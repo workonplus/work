@@ -55,11 +55,11 @@
     delete window.__KPTU_AUTHENTICATED_BOOT_SESSION__;
   };
   const loginUrl=()=>window.KPTUAuth.loginUrl(location.href);
-  // 로그아웃·다른 사람으로 바뀜: 이 기기의 작은 사진 사본(od-thumb-cache.js photo 칸)을 지운 다음 화면을 넘긴다. 어느 화면에서 나가도 여기 한 곳이 지운다.
+  // 로그아웃·다른 사람으로 바뀜: 이 기기의 작은 사진 사본(od-thumb-cache.js)을 지운 다음 화면을 넘긴다. 어느 화면에서 나가도 여기 한 곳이 지운다.
   // 내용은 이미 가렸으므로 잠깐 기다리되, 저장 칸이 답하지 않으면 LEAVE_MS 뒤에 그냥 넘어간다(키에 주인이 있어 남아도 다른 사람에게 보이지 않음).
   const LEAVE_MS=1000;
   const leaveAfterClear=go=>{
-    const cleared=import('./od-thumb-cache.js').then(()=>window.ODThumbCache.clearPhotos()).catch(()=>{});
+    const cleared=import('./od-thumb-cache.js').then(()=>window.ODThumbCache.clearAll()).catch(()=>{});
     void Promise.race([cleared,new Promise(done=>setTimeout(done,LEAVE_MS))]).then(go);
   };
   const redirectToLogin=()=>{
@@ -119,7 +119,7 @@
     if(!event.persisted)return;
     lockPrivateUi();
     const valid=await window.KPTURuntime.session.ensure().catch(()=>false);
-    if(!valid){location.replace(loginUrl());return}
+    if(!valid){const go=()=>location.replace(loginUrl());if(window.KPTURuntime.session.read())go();else leaveAfterClear(go);return}
     markReopen('bfcache');
     location.reload();
   });
