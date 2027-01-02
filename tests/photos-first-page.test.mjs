@@ -20,6 +20,16 @@ test('미리 물은 쪽을 한 번 쓰고, 함께 새로 물어 같으면 그대
   assert.equal(await s.first.recheck(), null);
   assert.equal(s.first.take(true), null, '두 번 쓰지 않는다');
 });
+test('사본이 있는 기기는 연결 확인과 목록을 함께 묻고, 없는 기기는 확인한 뒤에 묻는다. 쓸 수 없다는 답이면 쓰지 않는다', async () => {
+  const run = async (kept, ok) => {
+    const order = []; let open;
+    const first = createFirstPage({key: () => 'k', owner: () => 'o', on: new EventTarget(), keptBefore: async () => kept, ready: () => new Promise(done => { open = () => { order.push('ready'); done(ok); }; }), read: async () => { order.push('read'); return page('a'); }});
+    const got = first.ask().then(() => 'page', () => 'no'); await new Promise(done => setTimeout(done, 5)); open(); return [...order, await got];
+  };
+  assert.deepEqual(await run(true, true), ['read', 'ready', 'page']);
+  const late = await run(false, true); assert.equal(late[0], 'ready'); assert.equal(late.at(-1), 'page');
+  assert.equal((await run(true, false)).at(-1), 'no'); assert.deepEqual(await run(false, false), ['ready', 'no']);
+});
 test('새 쪽이 다르면 그 쪽을 한 번 준다', async () => {
   const s = world({pages: [page('a'), page('b', 'a')]});
   await s.first.ask({ahead: true}); await s.first.take(true);

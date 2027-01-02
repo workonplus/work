@@ -672,7 +672,9 @@ export async function bytesThumb(rt, id, fetcher = globalThis.fetch) {
 }
 async function prefetchLoop(my, rt, owner, year, month, first) {
   const store = keepStore(), l = odThumbLoader(rt), start = monthParam(year, month);
-  let big = 0, kept = await store.count(owner);
+  // 미리 받기는 보관 상한보다 작은 prefetchMax장까지만. 그만큼 들었는지만 알면 된다.
+  const full = store.limits.prefetchMax, keptByMonth = await store.monthCounts(owner, KEEP_SIZE, {enough: full});
+  let big = 0, kept = [...keptByMonth.values()].reduce((a, n) => a + n, 0);
   const live = () => pf.run === my;
   // 받아 둔 이번 달 목록이 있으면 묻지 않고 그 달부터 받는다.
   if (first && await takeMonth(start, first) === 'stop') return;
@@ -683,14 +685,13 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
   if (counts) {
     // 사진이 있는 달만 최근부터(요청 4954번). 기기에 든 장수가 서버 장수와 같은 달은 목록을 받지 않는다. 그 달의 사본 정리는 그 달을 열 때 한다.
     // 최근 100장(recentBig)이 찰 때까지의 달은 큰 그림을 받으려고 장수가 같아도 목록을 받는다.
-    const keptByMonth = await store.monthCounts(owner, KEEP_SIZE);
     for (const ym of Object.keys(counts.months).filter(k => k < start || (k === start && !first)).sort().reverse()) {
       if (!live()) return;
       const seen = walked.get(ym);
       if (seen && seen.n === counts.months[ym]) { big += seen.big; continue; }
       if (big >= PREFETCH.recentBig) {
         if (keptByMonth.get(ym) === counts.months[ym]) continue;
-        if (kept >= store.limits.maxEntries) return; // 상한까지 찼다: 받아도 넣지 않을 목록을 묻지 않는다.
+        if (kept >= full) return; // 미리 받는 상한까지 찼다: 받아도 넣지 않을 목록을 묻지 않는다.
       }
       const before = big;
       if (await askMonth(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1) === 'stop') return;
@@ -741,7 +742,7 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
   async function smallParts(want, ym) {
     for (let at = 0; at < want.length; at += PREFETCH.chunk) {
       if (!live()) return 'stop';
-      if (kept >= store.limits.maxEntries) return 'stop'; // 상한까지 찼다: 더 받지 않는다(오래된 것을 밀어내며 계속 받지 않게).
+      if (kept >= full) return 'stop'; // 미리 받는 상한까지 찼다: 더 받지 않는다(오래된 것을 밀어내며 계속 받지 않게).
       await untilVisible(); await idle();
       if (!live()) return 'stop';
       // 한 몫(최대 100장)의 주소를 대기열(가장 낮은 순서, 20장씩 묶음)로 받아 둔다. 화면이 가려지면 이 몫이 Background Fetch로 넘어간다.

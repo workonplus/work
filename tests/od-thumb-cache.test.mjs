@@ -6,7 +6,7 @@ import vm from 'node:vm';
 // 지어낸 Cache Storage(Map)만 쓴다(네트워크·브라우저 없음).
 
 function fakeCaches() {
-  const stores = new Map();
+  const stores = new Map(), reads = {n: 0};
   const keyUrl = k => (typeof k === 'string' ? k : k.url);
   const make = () => {
     const rows = new Map(); // 넣은 순서 유지, 다시 넣으면 뒤로(Cache Storage와 같게)
@@ -15,11 +15,14 @@ function fakeCaches() {
       async match(k) { const r = rows.get(keyUrl(k)); return r ? r.clone() : undefined; },
       async put(k, res) { const u = keyUrl(k); rows.delete(u); rows.set(u, res.clone()); },
       async delete(k) { return rows.delete(keyUrl(k)); },
-      async keys() { return [...rows.keys()].map(url => ({url})); },
+      // 진짜 브라우저처럼: 통 하나에 너무 많으면 키를 못 읽는다(실제로 잰 값: 1만 4천은 되고 1만 6천은 실패).
+      async keys() { reads.n++; if (rows.size > 15000) throw Object.assign(new Error('Operation too large.'), {name: 'AbortError'}); return [...rows.keys()].map(url => ({url})); },
     };
   };
   return {
-    stores,
+    stores, reads,
+    async has(name) { return stores.has(name); },
+    async keys() { return [...stores.keys()]; },
     async open(name) { if (!stores.has(name)) stores.set(name, make()); return stores.get(name); },
     async delete(name) { return stores.delete(name); },
   };
@@ -31,7 +34,9 @@ await import('../app/od-thumb-cache.js');
 const api = globalThis.ODThumbCache;
 const img = (n = 10, type = 'image/jpeg') => new Blob([new Uint8Array(n)], {type});
 const ORIGIN = 'https://desk.example.test';
-const rows = () => [...CS.stores.get(api.NAME)?.rows.keys() || []];
+const shelf = month => `${api.NAME}/${month}`; // 달마다 통 하나
+const allRows = cs => [...cs.stores].filter(([name]) => name.startsWith(api.NAME)).flatMap(([, store]) => [...store.rows.keys()]);
+const rows = () => allRows(CS);
 
 test('key is owner/size/month/id on this site only; only small image bytes inside the limits are kept', async () => {
   reset();
@@ -43,7 +48,7 @@ test('key is owner/size/month/id on this site only; only small image bytes insid
     ['u:w', 'B', 'small', '2026-10', img(10, 'text/html')], ['u:w', 'B', 'small', '2026-10', img(3 * 1024 * 1024)], ['u:w', 'B', 'small', '2026-10', 'https://x/thumb'],
   ]) assert.equal(await s.put(...bad), false, JSON.stringify(bad.slice(0, 4)));
   assert.equal(rows().length, 1);
-  const stored = await CS.stores.get(api.NAME).match(rows()[0]);
+  const stored = await CS.stores.get(shelf('2026-10')).match(rows()[0]);
   assert.deepEqual([...stored.headers.keys()].sort(), ['content-type', 'x-od-at', 'x-od-bytes'], 'only type, size and time; no address or token');
   const blob = await s.get('u:w', 'A!1', 'small', '2026-10');
   assert.equal(blob.size, 10); assert.equal(blob.type, 'image/jpeg');
@@ -66,6 +71,72 @@ test('limits: other owners go, then the least recently used beyond the count; fu
   assert.equal(await s.count('other:w'), 0);
   await s.prune('u:w', {full: true});
   assert.deepEqual([...await s.monthIds('u:w', 'small', '2026-10')].sort(), ['A', 'D'], '30 bytes > 25: the oldest goes');
+});
+
+const many = async (s, n, from = 0) => { for (let i = from; i < from + n; i++) await s.put('u:w', 'P' + i, 'small', `20${10 + Math.floor(i / 1200)}-${String(1 + Math.floor(i / 100) % 12).padStart(2, '0')}`, img()); };
+const withStorage = async (estimate, run) => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {value: {storage: {estimate}}, configurable: true});
+  try { return await run(); } finally { if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator; }
+};
+
+test('fifty thousand pictures are kept by default; prefetch stays at its old four thousand', async () => {
+  reset();
+  const s = api.create({origin: ORIGIN});
+  assert.equal(s.limits.maxEntries, 50000); assert.equal(s.limits.prefetchMax, 4000);
+  assert.ok(s.limits.maxBytes >= 50000 * 50000, 'room for 50,000 pictures of 50KB');
+  await many(s, 17000); // 통 하나였으면 키를 못 읽어 정리·세기가 모두 안 되던 장수
+  await s.prune('u:w', {full: true});
+  assert.equal(await s.count('u:w'), 17000);
+  assert.ok(await s.get('u:w', 'P0', 'small', '2010-01'), 'the first one is still here');
+});
+
+test('while there is clearly room no keys are read; near the limit the oldest go with slack to spare', async () => {
+  reset();
+  await withStorage(async () => ({quota: 1e9, usage: rows().length * 10}), async () => {
+    const s = api.create({origin: ORIGIN, limits: {maxEntries: 1000, pruneEvery: 50}});
+    await (await CS.open(shelf('2026-10'))).put(s.keyOf('other:w', 'small', '2026-10', 'Z'), new Response(img()));
+    await many(s, 50); assert.ok(CS.reads.n > 0); const once = CS.reads.n; // 처음 한 번은 다른 사람 사본을 치우려고 읽는다
+    await many(s, 650, 50);
+    assert.equal(CS.reads.n, once, 'no more key reads below 80% of the limit'); assert.equal(await s.count('other:w'), 0);
+    await many(s, 400, 700);
+    const left = await s.count('u:w');
+    assert.ok(left <= 1000 && left > 900, `kept ${left}`);
+    assert.equal(await s.get('u:w', 'P0', 'small', '2010-01'), null, 'the oldest went');
+    assert.ok(await s.get('u:w', 'P1099', 'small', '2010-11'));
+  });
+});
+
+test('little room left on the device: keep less than half of what is used plus free', async () => {
+  reset();
+  const s = api.create({origin: ORIGIN});
+  await many(s, 100); // 1,000바이트
+  await withStorage(async () => ({quota: 1200, usage: 1000}), () => s.prune('u:w', {full: true}));
+  assert.equal(await s.count('u:w'), 60, '(1000 + 200) / 2 = 600 bytes');
+});
+
+test('device full: one tidy makes room, the failed picture is simply not kept', async () => {
+  reset();
+  await withStorage(async () => ({quota: 1000, usage: 1000}), async () => {
+    const s = api.create({origin: ORIGIN}); await many(s, 100);
+    const open = CS.open; CS.open = async name => { const c = await open(name); return {...c, put: async () => { throw Object.assign(new Error('full'), {name: 'QuotaExceededError'}); }}; };
+    assert.equal(await s.put('u:w', 'NEW', 'small', '2026-12', img()), false);
+    const reads = CS.reads.n; assert.ok(reads > 0);
+    assert.equal(await s.put('u:w', 'NEW2', 'small', '2026-12', img()), false);
+    assert.equal(CS.reads.n, reads, 'not again and again');
+    CS.open = open; assert.ok(await s.count('u:w') <= 50);
+  });
+});
+
+test('the old single store: its pictures are found, then moved month by month without a new download', async () => {
+  reset();
+  const old = await CS.open(api.NAME), s = api.create({origin: ORIGIN, now: () => 9000});
+  for (const [id, m] of [['A', '2026-10'], ['B', '2026-09']]) await old.put(s.keyOf('u:w', 'small', m, id), new Response(img(), {headers: {'Content-Type': 'image/jpeg', 'X-OD-Bytes': '10', 'X-OD-At': '8000'}}));
+  await old.put(s.keyOf('other:w', 'small', '2026-10', 'Z'), new Response(img()));
+  assert.ok(await s.get('u:w', 'A', 'small', '2026-10')); assert.deepEqual([...await s.monthIds('u:w', 'small', '2026-09')], ['B']);
+  await s.prune('u:w');
+  assert.deepEqual([...CS.stores.keys()].sort(), [shelf('2026-09'), shelf('2026-10')]);
+  assert.ok(await s.get('u:w', 'A', 'small', '2026-10')); assert.ok(await s.get('u:w', 'B', 'small', '2026-09')); assert.equal(await s.count('other:w'), 0);
 });
 
 test('a month list cleans that month only; a deleted photo goes from every month; clear empties the copies', async () => {
@@ -119,13 +190,13 @@ test('service worker: imports the one cache file, keeps only finished image byte
     updateUI: async x => { ui = x; }, waitUntil: p => { waited = p; },
   };
   handlers.backgroundfetchsuccess(event); await waited;
-  const keys = [...cs.stores.get(api.NAME).rows.keys()];
+  const keys = allRows(cs);
   assert.deepEqual(keys, [`${ORIGIN}/__od-thumb/v1/u%3Aw/small/2026-10/A`]);
   assert.ok(keys.every(k => !k.includes('secret-preauth')));
   assert.equal(ui.title, '원드라이브 작은 그림 1장 보관');
   // 다른 이름의 Background Fetch는 건드리지 않는다.
   handlers.backgroundfetchsuccess({...event, registration: {...event.registration, id: 'other'}, waitUntil: p => { waited = p; }}); await waited;
-  assert.equal(cs.stores.get(api.NAME).rows.size, 1);
+  assert.equal(allRows(cs).length, 1);
 });
 
 test('page helpers: newest photos first, stale or unsafe addresses are not handed off, CORS gives up after three blocks', async () => {
