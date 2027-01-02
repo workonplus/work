@@ -36,6 +36,12 @@ on:
       - 'app/calendar-return-bridge.js'
       - 'app/google-link.js'
       - 'cloudflare/**'
+      # 요청 5557: tests/security/tg-search-*.test.mjs가 보는 파일.
+      - 'docs/ops/tg-search*.gs'
+      - 'docs/ops/collector-feed.gs'
+      - 'app/find-match-model.mjs'
+      - 'tests/fixtures/tg-search-corpus.mjs'
+      - 'tests/helpers/d1-sqlite.mjs'
   pull_request:
     branches:
       - main
@@ -69,6 +75,12 @@ on:
       - 'app/calendar-return-bridge.js'
       - 'app/google-link.js'
       - 'cloudflare/**'
+      # 요청 5557: tests/security/tg-search-*.test.mjs가 보는 파일.
+      - 'docs/ops/tg-search*.gs'
+      - 'docs/ops/collector-feed.gs'
+      - 'app/find-match-model.mjs'
+      - 'tests/fixtures/tg-search-corpus.mjs'
+      - 'tests/helpers/d1-sqlite.mjs'
   workflow_dispatch:
 
 # 같은 PR에 다시 push하면 옛 시험 실행을 취소한다(PR 밖 이벤트는 취소하지 않음).

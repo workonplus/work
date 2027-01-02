@@ -17,6 +17,7 @@ const PATHS = Object.freeze({
   plant: (id) => put('plants', ['rec', id, UUID]), // 식물 노트 번호
   habit: () => put('habits'), // 습관 줄의 표시(따로 여는 창 없음)
   work: (id, at) => put('home', ['day', at.day, DAY]), // 업무일지 그날
+  search: () => put('search'), // 전체 찾기(찾는 말은 주소에 싣지 않는다)
   google_task: (id) => put('tasks', ['task', id, TOKEN]),
   google_event: (id, at) => put('calendar', ['date', at.day, DAY], ['event', id, TOKEN]),
 });
