@@ -43,8 +43,9 @@ test('자료실: 왼쪽 나무·두 칸 칸 폴더 줄에 ⋯(그 폴더 메뉴)
 
 test('사진: 선택 모드에서도 손가락 꾹 누르기 = 그 칸 더하기(풀지 않음)', () => {
   const photos = read('photos.js');
-  const down = between(photos, '  if (select.active) {\n    drag = {anchor:item.id', '\n  const pid = e.pointerId;');
-  assert.match(down, /if \(e\.pointerType !== 'mouse'\) hold = /);
-  assert.match(down, /select\.hold\(cellIds\(item\.id\)\)/, '그 칸(묶음 대표면 묶음 사진 모두, 요청 #4179)을 더한다');
-  assert.match(down, /ateClick = true/, '꾹 누른 뒤 따라오는 누르기(풀기)는 먹는다');
+  const grid = between(photos, 'const gridDrag = bindGridDrag(body, {', 'function cancelGestures()'), drag = read('photo-grid-drag.js'); // 손짓은 공용 부품, 무엇을 더할지는 사진 화면
+  assert.match(drag, /if \(!on \|\| !mouse\) startPress\(key, e\);/, '고르는 중에도 손가락은 꾹 누르기를 건다');
+  assert.match(grid, /if \(select\.active\) \{ select\.hold\(cellIds\(id\)\);/, '그 칸(묶음 대표면 묶음 사진 모두, 요청 #4179)을 더한다');
+  assert.match(grid, /return true;/, '이어 끌면 늘 더하기');
+  assert.match(grid, /eat: \(\) => \{ ateClick = true; \}/, '꾹 누른 뒤 따라오는 누르기(풀기)는 먹는다');
 });
