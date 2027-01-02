@@ -12,6 +12,7 @@ import {createServer} from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import {trackPool,closePool} from './pg-close.mjs';
+import {WORD_SHOWN,WORD_SHOWN_APPLIED} from './photo-word-shown-fixture.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
@@ -42,14 +43,13 @@ const sameAsProduction=`
     with check (private.app_is_workspace_owner(workspace_id) and private.app_workspace_has_feature(workspace_id, 'photo_people'));`;
 
 
-const drive=`
+const drive=`${WORD_SHOWN}${WORD_SHOWN_APPLIED}
   create table public.app_onedrive_connections(workspace_id uuid primary key,index_done_at timestamptz);
   create table public.app_onedrive_folders(workspace_id uuid not null,item_id text not null,parent_id text,enabled boolean not null default true,role text,primary key(workspace_id,item_id));
   create table public.app_onedrive_photos(workspace_id uuid not null,item_id text not null,parent_id text not null,name text not null,taken_day date not null,size_bytes bigint,kind text not null default 'photo',trashed_at timestamptz,primary key(workspace_id,item_id));
   alter table public.app_onedrive_connections enable row level security;alter table public.app_onedrive_folders enable row level security;alter table public.app_onedrive_photos enable row level security;
   revoke all on public.app_onedrive_connections,public.app_onedrive_folders,public.app_onedrive_photos from public,anon,authenticated;
   insert into supabase_migrations.schema_migrations(version,name) values ('20261028220000','photo_menu_index'),('20261209010000','photo_find_fast');
-  create table public.app_photo_words(workspace_id uuid,source text,item_key text,hidden_at timestamptz,word_key text);alter table public.app_photo_words enable row level security;
   create table public.app_photo_tags(id uuid,workspace_id uuid,name text);alter table public.app_photo_tags enable row level security;
   create table public.app_photo_tag_items(tag_id uuid,workspace_id uuid,source text,item_key text);alter table public.app_photo_tag_items enable row level security;
   grant select on public.app_photo_words,public.app_photo_tags,public.app_photo_tag_items to authenticated;`;

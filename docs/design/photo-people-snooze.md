@@ -30,7 +30,7 @@
 
 ## 4. 적용 차례
 
-`20270215000000_photo_people_moved` → `20270216000000_photo_people_snooze`. 화면은 먼저 나가도 된다: 목록 답에 `snooze`가 없으면 예전처럼 `hidden_at`을 쓴다.
+번호가 아니라 이 차례: `20270217000000_photo_words_shown` → `20270215000000_photo_people_moved` → `20270216000000_photo_people_snooze`. 화면은 먼저 나가도 된다: 목록 답에 `snooze`가 없으면 예전처럼 `hidden_at`을 쓴다.
 
 ## 재발 방지 점검
 

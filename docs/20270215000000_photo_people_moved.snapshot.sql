@@ -3,5 +3,5 @@ select 'function' as kind,p.oid::regprocedure::text as name,p.prosecdef::text||'
 union all select 'column',a.attname,format_type(a.atttypid,a.atttypmod)||':'||coalesce(a.attacl::text,'default') from pg_attribute a where a.attrelid='public.app_photo_faces'::regclass and a.attnum>0 and not a.attisdropped
 union all select 'constraint',c.conname,pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid='public.app_photo_faces'::regclass
 union all select 'policy',p.polname,coalesce(pg_get_expr(p.polqual,p.polrelid),'')||'|'||coalesce(pg_get_expr(p.polwithcheck,p.polrelid),'') from pg_policy p where p.polrelid='public.app_photo_faces'::regclass
-union all select 'history',version,name from supabase_migrations.schema_migrations where version in ('20261224230000','20261225000000','20270113000000','20270215000000')
+union all select 'history',version,name from supabase_migrations.schema_migrations where version in ('20261224230000','20261225000000','20270113000000','20270217000000','20270215000000')
 order by 1,2,3;
