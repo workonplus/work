@@ -8,6 +8,7 @@ import {copyText} from './copy-text.js';
 import {warmShareRead} from './share-warm.js';
 import {createSharePhotos, shareIdOf} from './share-photos.js';
 import {slotBox, slotImg} from './img-slot.js';
+import {bindToggleGrid} from './photo-grid-drag.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -117,5 +118,9 @@ export async function openBoardShare({rt = window.KPTURuntime, boardId, name = '
       else if (button.hasAttribute('data-nbs-stop')) void run(async () => { await call({action:'board_stop', board:boardId}); scan = await call({action:'board_scan', board:boardId}); redraw(); toast('공유를 멈췄어요'); });
     }});
   fillShots(sheet.panel);
+  // 사진 칸은 꾹 눌러 끌기·Shift+누르기로 여러 장 한꺼번에(사진 격자와 같은 부품). 판을 다시 그려도 바깥 상자는 그대로다.
+  bindToggleGrid(body(), {keyOf: t => t.closest('[data-nbs-photo]')?.dataset.nbsPhoto ?? null, order: pickable, items: () => state.photos, enabled: () => !state.busy, apply: next => {
+    state.photos = new Set(next); for (const b of body().querySelectorAll('[data-nbs-photo]')) b.setAttribute('aria-pressed', String(state.photos.has(b.dataset.nbsPhoto)));
+  }});
   return sheet;
 }

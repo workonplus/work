@@ -19,6 +19,7 @@ import {phoneHideList} from './phone-folders-sync.js';
 import {readDeviceSources} from './photo-sources-device.js';
 import {viewPrefs} from './view-prefs.js';
 import {iconSvg} from './tree-icons.js';
+import {bindToggleGrid} from './photo-grid-drag.js';
 import {waitInlineHtml} from './wait-state.js';
 import {reportAtMs, seoulDay, suggestRange, dayRange, windowMonths, odMonthItems, suggestPhotos, suggestDayPhotos, suggestHead, attachName, nearHead, pickLabel, PICK_MAX, presetPicks, presetHead, PRESET_NOTE} from './time-photos-model.mjs';
 import {isPhotoFile} from './activity-photo-model.mjs';
@@ -215,6 +216,12 @@ export function mountTimePhotos(host, {at, onPick, busy = () => false, allowed =
       paintFoot();
     }
   });
+  // 꾹 눌러 끌기·Shift+누르기로 여러 칸 한꺼번에(사진 격자와 같은 부품).
+  bindToggleGrid($('[data-tp-strip]'), {keyOf: t => t.closest('[data-tp-item]')?.dataset.tpItem ?? null, order: () => items.map(it => it.id), items: () => picked, enabled: () => !busy(), apply: next => {
+    picked = new Set([...next].slice(0, PICK_MAX)); if (next.size > PICK_MAX) note(`한 번에 ${PICK_MAX}장까지 붙여요`);
+    for (const b of host.querySelectorAll('[data-tp-item]')) b.setAttribute('aria-pressed', String(picked.has(b.dataset.tpItem)));
+    paintFoot();
+  }});
   // 다시 맞추기: 창을 새로 열 때·일시가 바뀔 때. 출처를 다시 확인하고 접는다. 미리 골라 두기면 펼쳐서 그 시각 사진을 골라 둔다.
   async function reset() {
     armed = true;

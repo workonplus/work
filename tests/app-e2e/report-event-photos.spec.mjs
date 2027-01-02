@@ -77,6 +77,9 @@ for (const width of [1280, 412]) {
     expect(await page.evaluate(() => { const el = document.querySelector('#meetingEventPhotos'); return el.parentElement.id + ':' + el.previousElementSibling.id; })).toBe('meetingPhotoBlock:meetingSelectedPhotos');
     // 폰 412에서도 창이 가로로 넘치지 않는다.
     expect(await page.evaluate(() => { const c = document.querySelector('#meetingModal .modal-card'); return c.scrollWidth <= c.clientWidth + 1; })).toBe(true);
+    // 마우스로 끌면 지나간 칸이 함께 바뀐다. 고른 칸에서 끌면 모두 빠진다.
+    const sweep = async () => { await tiles(page).first().scrollIntoViewIfNeeded(); const [a, b] = await Promise.all([0, 1].map(i => tiles(page).nth(i).boundingBox())); await page.mouse.move(a.x + 15, a.y + 15); await page.mouse.down(); await page.mouse.move(b.x + 25, b.y + 15, {steps: 5}); await page.mouse.up(); };
+    await sweep(); expect(await pressed(page)).toEqual([true, true]); await sweep(); expect(await pressed(page)).toEqual([false, false]);
     await tiles(page).nth(1).click();
     await expect(line(page).locator('[data-ev-note]')).toHaveText('· 1장 넣음');
     await line(page).scrollIntoViewIfNeeded();
