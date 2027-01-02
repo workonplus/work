@@ -26,6 +26,13 @@ export async function readPoints(rt, {all = false} = {}) {
   }
   return {on, rows, none};
 }
+/** 위치를 넣을 수 있는 서버인가: 새 지도 함수는 줄 끝에 '내가 넣음' 칸을 준다. 줄이 하나도 없으면 표를 한 번 물어본다(아직 없으면 거짓 — 단추가 안 보인다). */
+export async function readCanPut(rt, od) {
+  if (!od.on) return false;
+  if (od.rows.length) return od.rows[0].length >= 11;
+  if (!od.none) return false;
+  try { return Array.isArray(await rt.api('/rest/v1/app_photo_user_places?select=item_id&limit=1', {singleFlight: false})); } catch { return false; }
+}
 export async function readNames(rt) {
   const v = await rpc(rt, 'app_photo_place_names_read', {});
   if (!v || !Array.isArray(v.names)) throw new Error('photo_places');

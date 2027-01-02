@@ -1,0 +1,60 @@
+/* [위치 없는 사진] 화면(이슈 5619번, photo-noloc.js)과 위치 고르기 창(photo-place-pick.js). 고른 모양: docs/design/approved/photo-location.md */
+#appView #photosView .photos-nl-top{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-gap-bar) var(--ds-gap-pane); margin-bottom:var(--ds-gap-bar); }
+#appView #photosView .photos-nl-top .photos-pp-here{ flex:1 0 100%; min-width:0; }
+#appView #photosView .photos-nl-top b{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-nl-busy{ margin-left:auto; }
+#appView #photosView .photos-nl-tabs{ flex:none; }
+#appView #photosView .photos-nl-phone{ flex:1 1 auto; margin:0; }
+#appView #photosView .photos-nl-run{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-width:0; min-height:var(--ds-bar-touch); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-nl-run b{ flex:0 1 auto; min-width:0; overflow:hidden; font-weight:var(--ds-weight-medium); text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-nl-run span{ flex:1 1 0; min-width:0; overflow:hidden; color:var(--kptu-muted); text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView :is(.photos-nl-run,.photos-nl-bar) button.primary{ position:relative; flex:none; width:auto; margin:0; white-space:nowrap; }
+#appView #photosView .photos-nl-more{ aspect-ratio:1; width:100%; height:auto; min-width:0; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:var(--kptu-primary-soft); box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:400; }
+#appView #photosView .photos-nl-foot{ display:block; height:1px; }
+#appView #photosView .photos-nl-bar:not([hidden]){ top:auto; height:auto; min-height:var(--kptu-touch-target); margin:0; padding:0 var(--ds-gap-bar); overflow:visible; border-bottom:0; }
+
+/* 지도를 고르기 창이 빌려 쓰는 동안: 내 장소는 작은 동그라미(장수 없음), 고른 점은 핀. 창은 #photosView 밖(body)에 있다. */
+.photos-pk .photos-pl-canvas{ position:absolute; inset:0; }
+.photos-pk .photos-pl-dot{ position:relative; width:26px; height:26px; cursor:pointer; }
+.photos-pk .photos-pl-dot-im{ position:absolute; inset:0; overflow:hidden; border:2px solid var(--kptu-surface); border-radius:50%; background:var(--kptu-surface-subtle); box-shadow:var(--ds-new-shadow); }
+.photos-pk .photos-pl-dot-n{ display:none; }
+.photos-pk .photos-pl-drop{ position:relative; width:22px; height:var(--ds-compact-height-sm); pointer-events:none; }
+.photos-pk .photos-pl-drop::before{ content:""; position:absolute; left:0; top:0; box-sizing:border-box; width:22px; height:22px; border:7px solid var(--kptu-primary); border-radius:50% 50% 50% 0; background:var(--kptu-surface); transform:rotate(-45deg); box-shadow:0 0 0 1.5px var(--kptu-surface); }
+.photos-pk :is(.photos-pl-dot-im,.photos-pk-im) .diary-photo{ position:absolute; inset:0; display:block; }
+.photos-pk :is(.photos-pl-dot-im,.photos-pk-im) img{ display:block; width:100%; height:100%; object-fit:cover; }
+
+.modal.photos-pk{ z-index:1010; } /* 크게 보기(1000) 위에서도 연다 */
+.photos-pk .sfm-card{ display:flex; flex-direction:column; gap:var(--ds-gap-bar); max-width:none; height:calc(100dvh - 72px); overflow:hidden; padding:var(--ds-gap-pane) 0 0; }
+.photos-pk .modal-head{ align-items:center; flex:none; margin:0; padding:0 var(--ds-compact-pad-x); }
+.photos-pk .modal-head h2{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
+.photos-pk .sfm-body{ flex:1 1 0; min-height:0; }
+.photos-pk .sfm-status{ padding:0 var(--ds-compact-pad-x); }
+.photos-pk .sfm-foot{ flex:none; align-items:center; margin:0; padding:var(--ds-gap-bar) var(--ds-compact-pad-x) calc(var(--ds-gap-bar) + env(safe-area-inset-bottom,0px)); border-top:var(--ds-line-width) solid var(--ds-line); }
+.photos-pk-say{ flex:1 1 0; min-width:0; overflow:hidden; font-size:var(--ds-text-row); text-overflow:ellipsis; white-space:nowrap; }
+.photos-pk-scope{ flex:none; padding:0 var(--ds-compact-pad-x); overflow-x:auto; scrollbar-width:none; }
+.photos-pk-scope .ds-seg-btn{ white-space:nowrap; }
+.photos-pk-main{ display:flex; flex:1 1 0; flex-direction:column; gap:var(--ds-gap-bar); min-height:0; }
+.photos-pk-list{ flex:none; min-width:0; }
+.photos-pk-main.no-list .photos-pk-list{ display:none; }
+.photos-pk-row{ display:flex; align-items:center; gap:4px; padding:3px var(--ds-compact-pad-x); overflow-x:auto; scrollbar-width:none; }
+.photos-pk-cap{ flex:none; width:28px; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.photos-pk .photos-pk-row .photos-pk-spot{ position:relative; flex:none; display:flex; align-items:center; max-width:220px; height:var(--ds-compact-height-sm); min-height:0; margin:0; padding:0 var(--ds-gap-pane); border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:15px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:400; text-align:left; }
+.photos-pk .photos-pk-row .photos-pk-spot[aria-pressed="true"]{ border-color:var(--ds-select-line); background:var(--ds-select-bg); }
+.photos-pk-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.photos-pk-im,.photos-pk-n{ display:none; }
+.photos-pk-map{ position:relative; flex:1 1 0; min-height:160px; overflow:hidden; background:var(--kptu-surface-subtle); }
+.photos-pk-off{ margin:0; padding:var(--ds-compact-pad-x); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* 600px부터(폴드 펼침·PC): 왼쪽 목록(자기 스크롤) | 오른쪽 지도. */
+@media (min-width:600px){
+  .photos-pk .sfm-card{ width:min(100%,820px); height:min(calc(100dvh - 72px),600px); }
+  .photos-pk-main:not(.no-list){ flex-direction:row; gap:0; border-top:var(--ds-line-width) solid var(--ds-line); }
+  .photos-pk-list{ flex:0 0 270px; min-height:0; overflow-y:auto; overscroll-behavior:contain; border-right:var(--ds-line-width) solid var(--ds-line); }
+  .photos-pk-row{ display:block; padding:0; overflow:visible; }
+  .photos-pk-cap{ display:block; width:auto; padding:var(--ds-gap-bar) var(--ds-compact-pad-x) 2px; }
+  .photos-pk .photos-pk-row .photos-pk-spot{ gap:var(--ds-gap-bar); width:100%; max-width:none; height:auto; min-height:var(--kptu-touch-target); padding:4px var(--ds-compact-pad-x); border:0; border-radius:0; font-size:var(--ds-text-row); }
+  .photos-pk .photos-pk-row .photos-pk-spot:hover{ background:var(--kptu-surface-subtle); }
+  .photos-pk .photos-pk-row .photos-pk-spot[aria-pressed="true"]{ background:var(--ds-select-bg); }
+  .photos-pk-im{ position:relative; display:block; flex:none; width:36px; height:36px; overflow:hidden; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); }
+  .photos-pk-name{ flex:1 1 0; }
+  .photos-pk-n{ display:block; flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+}
