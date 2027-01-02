@@ -75,6 +75,7 @@ import {createOdSettings} from './od-settings.js';
 import {createSelectMode} from './select-mode.js';
 import {createScreenHeadReveal} from './screen-head-reveal.js'; // 요청 4203번: 아래로 밀면 머리 줄이 사라지고 위로 밀면 다시 보임(공용, RH 규칙)
 import {bindTouchDrag} from './touch-drag.js';
+import {bindGridDrag, HOLD_MS, HOLD_MOVE} from './photo-grid-drag.js'; // 꾹 누르기·끌어 고르기 손짓
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {ACT_ICON, actInner} from './action-bar.mjs';
 import {sbCloseHtml, sbAllHtml} from './select-bar-model.mjs';
@@ -129,7 +130,6 @@ installDragEdgeScroll();
 if (window.KPTUPhotos) return;
 const rt = window.KPTURuntime;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const HOLD_MS = 500, HOLD_MOVE = 10, DRAG_START = 12, EDGE = 56;
 
 function install() {
   if (document.getElementById('photosView')) return;
@@ -3060,10 +3060,9 @@ async function purgeAsk(anchor, ids) {
 }
 
 // 길게 누르기(0.5초, 손가락이 10px 넘게 움직이면 취소)로 선택 모드를 켠다. 켠 뒤 바로 오는 누르기는 먹는다.
-// 선택 모드에서 칸을 누른 채 좌우로 끌면 처음 칸부터 지금 칸까지 함께 고른다(위아래로 가면 화면 끝에서 저절로 넘어감).
-// 꾹 눌러 선택 모드를 켠 그 손가락을 떼지 않고 끌어도 꾹 누른 칸부터 이어 고른다(위아래로 끌어도 고르기, PHOTO-꾹누르고끌기).
+// 끌어 고르기·가장자리 굴리기의 손짓은 photo-grid-drag.js 한 곳(다른 사진 격자도 같은 부품). 여기는 무엇이 골라지는지만 정한다.
 // 두 번째 손가락이 닿으면(핀치) 꾹 누르기·끌어 고르기를 바로 취소하고, 손가락을 모두 뗄 때까지 다시 걸지 않는다(공용 지킴이 photo-grid-size.js).
-let hold = null, ateClick = false, drag = null, rowHold = null; // rowHold: 폴더 줄·앨범 카드 꾹 누르기(아래)
+let ateClick = false, rowHold = null; // rowHold: 폴더 줄·앨범 카드 꾹 누르기(아래)
 // PHOTO-크게보기정렬(S73-12): 칸의 주인은 사진 id(data-photos-id) 하나. 칸 번호(data-photos-open)는 빠른 길일 뿐이라, 그 자리 사진이 칸 id와 다르면(목록이 그린 뒤 바뀜) id로 다시 찾는다.
 function cellIndex(b) {
   const list = shownList(), n = Number(b?.dataset.photosOpen), id = b?.dataset.photosId;
@@ -3074,83 +3073,32 @@ const itemOf = b => shownList()[cellIndex(b)];
 body.addEventListener('pointerdown', e => {
   ateClick = false;
   if (multiTouchActive()) return cancelGestures();
-  const b = e.target.closest('[data-photos-open]'); if (!b || e.button > 0) return;
-  const item = itemOf(b); if (!item) return;
-  // [폴더] PC: 고른 사진을 잡으면 끌어 놓기(옮기기)이고 여러 칸 고르기 끌기가 아니다(dragstart가 맡음).
-  if (select.active && tab === 'folders' && treeWide() && b.draggable && select.has(item.id)) return;
-  if (select.active) {
-    drag = {anchor:item.id, x:e.clientX, y:e.clientY, base:new Set(select.items), add:!select.has(item.id), on:false, id:e.pointerId};
-    // S69-84 목록 엔진 통일 ①: 이미 선택 모드여도 손가락 꾹 누르기 = 그 칸을 더하기(토글 아님 — 공용 규칙 select-mode.js holdPick, 자료실·노트·파일과 같음).
-    // 원인(사실): 선택 모드에서는 꾹 누르기 타이머가 없어 떼면 보통 누르기(고름 ↔ 풂)가 되어, 고른 사진을 다시 꾹 누르면 풀렸다. 그대로 끌면 이어 고르기(더하기).
-    if (e.pointerType !== 'mouse') hold = startHold(b, e, () => {
-      if (!drag || drag.on || drag.anchor !== item.id) return;
-      ateClick = true; navigator.vibrate?.(15); select.hold(cellIds(item.id)); select.anchor = item.id; paintSelect();
-      drag.base = new Set(select.items); drag.add = true; drag.held = true;
-    });
-    return;
-  }
-  const pid = e.pointerId;
-  hold = startHold(b, e, was => {
-    ateClick = true; navigator.vibrate?.(15); startSelect(item);
-    // 꾹 누른 손가락을 떼지 않고 끌면 그 칸부터 이어 고른다(삼성 갤러리처럼). 이때는 위아래로 끌어도 넘기기가 아니라 고르기.
-    if (!multiTouchActive()) drag = {anchor:item.id, x:was.x, y:was.y, base:new Set(select.items), add:true, on:false, id:pid, held:true};
-  });
 });
-// STAB-사진삭제단추(이슈 4247): 꾹 누르기는 누른 시각·뗀 시각(event.timeStamp)으로 정한다. 타이머(HOLD_MS)는 떼기 전에 고르기를 시작하는 빠른 길일 뿐이다.
-// 원인(사실, 재현함): 화면이 긴 작업으로 바쁜 사이에 타이머 시각과 손 떼기가 함께 지나면, 브라우저는 입력(pointerup)을 타이머보다 먼저 처리해
-// 꾹 누르기가 취소됐다(0.7초 눌러도 고르기가 안 됨 → [삭제] 막대가 안 열림). 그래서 손을 뗄 때 HOLD_MS 넘게 눌렀으면 아직 안 돈 꾹 누르기를 그 자리에서 한 번 부른다.
-function startHold(b, e, fire) {
-  const me = {b, x:e.clientX, y:e.clientY, t:e.timeStamp, timer:0};
-  me.fire = () => { if (hold !== me) return; clearTimeout(me.timer); hold = null; fire(me); };
-  me.timer = setTimeout(me.fire, HOLD_MS);
-  return me;
-}
-const cancelHold = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
+const gridDrag = bindGridDrag(body, {
+  keyOf: t => { const b = t.closest('[data-photos-open]'); return b ? itemOf(b)?.id ?? null : null; },
+  span: (a, b) => burstSpan(shownList().map(i => i.id), a, b, burstMap),
+  active: () => select.active, items: () => select.items, apply: next => { select.items = next; paintSelect(); },
+  barred: multiTouchActive, eat: () => { ateClick = true; },
+  // [폴더] PC: 고른 사진을 잡으면 끌어 놓기(옮기기)이고 여러 칸 고르기 끌기가 아니다(dragstart가 맡음).
+  skip: (id, e) => select.active && tab === 'folders' && treeWide() && e.target.closest('[data-photos-open]').draggable && select.has(id),
+  // 이미 고르는 중이어도 꾹 누르기 = 그 칸을 더하기(토글 아님 — 공용 규칙 select-mode.js holdPick, 자료실·노트·파일과 같음).
+  hold: id => {
+    if (select.active) { select.hold(cellIds(id)); select.anchor = id; paintSelect(); }
+    else startSelect(shownList().find(x => x.id === id));
+    return true;
+  },
+});
 // 핀치: 꾹 누르기·폴더 줄 꾹 누르기를 끄고, 이미 끌어 고르던 중이면 끌기 전 선택으로 되돌린다.
 function cancelGestures() {
-  cancelHold();
+  gridDrag.cancel();
   if (rowHold) { clearTimeout(rowHold.timer); rowHold = null; }
-  if (drag) { const was = drag; drag = null; stopAuto(); if (was.on) { select.items = new Set(was.base); paintSelect(); } }
 }
 onMultiTouch(cancelGestures);
-let scrollTimer = null, lastY = 0;
-const stopAuto = () => { clearInterval(scrollTimer); scrollTimer = null; };
-function dragTo(x, y) {
-  const el = document.elementFromPoint(x, y)?.closest?.('[data-photos-open]');
-  const item = el && root.contains(el) ? itemOf(el) : null;
-  if (!item) return;
-  const span = burstSpan(shownList().map(i => i.id), drag.anchor, item.id, burstMap), next = new Set(drag.base);
-  for (const id of span) { if (drag.add) next.add(id); else next.delete(id); }
-  select.items = next; paintSelect();
-}
-body.addEventListener('pointermove', e => {
-  if (drag && e.pointerId !== drag.id) return; // 끌어 고르기는 처음 손가락만 따라간다
-  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE) cancelHold();
-  if (!drag) return;
-  if (!drag.on) {
-    const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
-    if (!drag.held && dy > DRAG_START && dy > dx && e.pointerType !== 'mouse') { drag = null; return; } // 세로 = 넘기기(꾹 누른 뒤 이어 끌기는 빼고)
-    if (Math.max(dx, dy) < DRAG_START) return;
-    drag.on = true;
-    try { body.setPointerCapture?.(e.pointerId); } catch { /* 이미 떨어진 손가락(또는 합성 포인터)은 붙잡을 수 없다 — 끌기는 그대로 */ }
-  }
-  e.preventDefault(); ateClick = true; lastY = e.clientY;
-  dragTo(e.clientX, e.clientY);
-  const h = window.innerHeight, dir = e.clientY < EDGE ? -1 : e.clientY > h - EDGE ? 1 : 0;
-  if (dir && !scrollTimer) { const x = e.clientX; scrollTimer = setInterval(() => { if (!drag) return stopAuto(); window.scrollBy(0, dir * 24); dragTo(x, lastY); }, 50); }
-  else if (!dir) stopAuto();
-});
-// 꾹 누른 뒤 이어 끌기: 격자는 touch-action:pan-y라 세로로 움직이면 브라우저가 넘기기를 시작하므로, 그 손가락의 touchmove만 막는다.
-body.addEventListener('touchmove', e => { if (drag?.held && e.touches.length === 1 && e.cancelable) e.preventDefault(); }, {passive:false});
-const endDrag = () => { drag = null; stopAuto(); cancelHold(); };
-body.addEventListener('pointerup', e => { if (hold && e.timeStamp - hold.t >= HOLD_MS) hold.fire(); endDrag(); });
-body.addEventListener('pointercancel', endDrag);
-body.addEventListener('pointerleave', cancelHold);
 body.addEventListener('contextmenu', e => {
   const b = e.target.closest('[data-photos-open]'); if (!b) return;
   e.preventDefault();
   // PC 우클릭 = 사진 메뉴(맨 위 [선택]). 폰 꾹 누르기는 위의 길게 누르기(여러 장 고르기)가 맡는다. 휴지통 사진은 메뉴 없음.
-  if (e.pointerType === 'touch' || hold || tab === 'trash' || !globalThis.matchMedia?.(WIDE_QUERY)?.matches) return;
+  if (e.pointerType === 'touch' || gridDrag.pressing() || tab === 'trash' || !globalThis.matchMedia?.(WIDE_QUERY)?.matches) return;
   window.KPTUContextMenu?.pinAt?.(b, e.clientX, e.clientY);
   photoMenu.open(b);
 });
@@ -4810,7 +4758,7 @@ body.addEventListener('dragstart', e => {
   if (!b || tab !== 'folders' || !treeWide() || !od.canDelete) { if (b) e.preventDefault(); return; }
   const it = itemOf(b); if (!it) return;
   const ids = select.active && select.has(it.id) ? pickedItems().map(x => x.id) : [it.id];
-  drag = null; cancelHold();
+  gridDrag.end();
   e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids)); e.dataTransfer.setData('text/plain', `사진 ${ids.length}장`); e.dataTransfer.effectAllowed = 'move';
   setDragGhostImage(e.dataTransfer, `사진 ${ids.length}장`, document, e);
   b.classList.add('nx-dragging');
