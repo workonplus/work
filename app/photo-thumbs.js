@@ -39,7 +39,7 @@ function copies(owner) { // 이 기기의 사본 칸. 사람마다 처음 쓸 �
 const SHELF_MS = 1500; // 사본 칸이 답하지 않으면(브라우저 고장) 기다리지 않고 서버로 간다
 const within = work => { let timer; return Promise.race([work, new Promise(done => { timer = setTimeout(done, SHELF_MS, null); })]).finally(() => clearTimeout(timer)); };
 const keepCopy = (rt, owner, fileId, ver, blob) => { if (owner && ver && owner === ownerOf(rt)) void copies(owner).put(owner, fileId, 'small', ver, blob); };
-// 로그아웃·다른 사람으로 바뀜: 사본은 loader-v2.js가 모두 지운다(od-thumb-cache.js clearPhotos). 다 못 지워도 키에 주인이 들어 있어 다른 사람에게는 보이지 않는다.
+// 로그아웃·다른 사람으로 바뀜: 사본은 loader-v2.js가 모두 지운다(od-thumb-cache.js clearAll). 다 못 지워도 키에 주인이 들어 있어 다른 사람에게는 보이지 않는다.
 
 let gather = null; // {rt, ws, asks: Map(사본 줄 이름 → [{id, done, ver, again}])}
 async function flush({rt, ws, asks}) {
