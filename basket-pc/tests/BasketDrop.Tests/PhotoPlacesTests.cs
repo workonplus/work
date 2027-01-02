@@ -113,7 +113,7 @@ public sealed class PhotoBench : IDisposable
 
     public PhotoBench() { Cloud = new CloudFolder(Dir.Sub("cloud")); }
 
-    public string PathOf(string name) => Path.Combine(Dir.Sub("cloud"), name);
+    public string PathOf(string name) => Path.Combine(Dir.Sub("cloud"), name.Replace('/', Path.DirectorySeparatorChar));
 
     public byte[] Put(string name, byte[] bytes)
     {
