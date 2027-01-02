@@ -8,10 +8,10 @@ import {orderByPrefs, colorOf, albumOrderOf} from './folder-look-model.mjs';
 import {folderIndent} from './folder-limits.mjs';
 export const EMPTY_STOP = 24;
 export const MAX_MONTHS = 240;
-// 사진 메뉴 ②(2026-10-29): [폴더]·[앨범] 칩을 [달력] 뒤에 더한다(지도는 ③단계에서).
-export const TABS = Object.freeze(['all', 'calendar', 'folders', 'albums', 'trash']);
+// 사진 메뉴 ②(2026-10-29): [폴더]·[앨범] 칩을 [달력] 뒤에 더한다. [지도](장소별 보기)는 [달력] 바로 뒤(요청 5616번 — 전에는 [달력] 안 '장소').
+export const TABS = Object.freeze(['all', 'calendar', 'map', 'folders', 'albums', 'trash']);
 // UI-보기탭드롭다운(11/10): 위 [사진 ▾] 고르기 상자의 보기 이름(고른 이름이 상자 글자).
-export const TAB_TEXT = Object.freeze({all: '사진', calendar: '달력', folders: '폴더', albums: '앨범', trash: '휴지통'});
+export const TAB_TEXT = Object.freeze({all: '사진', calendar: '달력', map: '지도', folders: '폴더', albums: '앨범', trash: '휴지통'});
 // 'alike' = 비슷한 사진 정리(PHOTO-더하기 P4b): [사진] 보기에서만, 서버 허용이 있는 작업공간에만 고르기 줄이 생긴다(photos.js paintAlikeOption). 화면은 photo-alike.js.
 export const FILTERS = Object.freeze(['all', 'star', 'video', 'shot', 'alike']);
 export const FILTER_TEXT = Object.freeze({all: '전체', star: '★', video: '동영상', shot: '스크린샷', alike: '비슷한 사진'});
@@ -148,11 +148,12 @@ export function sortCompare(sort) {
 // 서버 값 photo_view({filter, cols, sort, burst}) 읽기. 모양이 틀리면 그 칸만 버린다. burst(연속 사진 묶어 보기)는 기본 켜짐 — 꺼진 것(false)만 저장한다.
 export function parsePhotoView(v) {
   const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  return {filter: validFilter(o.filter), cols: Number.isInteger(o.cols) && o.cols >= 3 && o.cols <= 12 ? o.cols : null, sort: validSort(o.sort), burst: o.burst !== false, cal: o.cal === 'place' ? 'place' : 'day'};
+  return {filter: validFilter(o.filter), cols: Number.isInteger(o.cols) && o.cols >= 3 && o.cols <= 12 ? o.cols : null, sort: validSort(o.sort), burst: o.burst !== false};
 }
+// 예전 칸 cal([달력] '장소' 기억)은 읽지도 적지도 않는다 — 남아 있어도 [달력]은 달력으로 열린다.
 // 저장할 photo_view(기본 정렬·기본 켜짐 묶어 보기는 적지 않는다: DB 적용 전에도 다른 칸 저장이 거절되지 않게).
-export const photoViewValue = ({filter = 'all', cols = null, sort = DEFAULT_SORT, burst = true, cal = 'day'} = {}) =>
-  ({filter: validFilter(filter), ...(Number.isInteger(cols) ? {cols} : {}), ...(validSort(sort) !== DEFAULT_SORT ? {sort: validSort(sort)} : {}), ...(burst === false ? {burst: false} : {}), ...(cal === 'place' ? {cal} : {})});
+export const photoViewValue = ({filter = 'all', cols = null, sort = DEFAULT_SORT, burst = true} = {}) =>
+  ({filter: validFilter(filter), ...(Number.isInteger(cols) ? {cols} : {}), ...(validSort(sort) !== DEFAULT_SORT ? {sort: validSort(sort)} : {}), ...(burst === false ? {burst: false} : {})});
 
 // PHOTO-더하기 P1 스크린샷 정리(요청 #4180, 고른 안 docs/design/approved/photo-more.md D①): 거르기 '스크린샷'일 때 격자 위 한 줄
 // '30일 지난 스크린샷 n장 [휴지통으로]'의 계산 한 곳. 찍은 날(item.day, 서울 날짜)이 오늘 − 30일보다 앞인 화면 캡처만.
