@@ -30,6 +30,12 @@ test('사본이 있는 기기는 연결 확인과 목록을 함께 묻고, 없�
   const late = await run(false, true); assert.equal(late[0], 'ready'); assert.equal(late.at(-1), 'page');
   assert.equal((await run(true, false)).at(-1), 'no'); assert.deepEqual(await run(false, false), ['ready', 'no']);
 });
+test('지난번에 연결을 쓸 수 없었으면 다음에는 확인한 뒤에 묻는다. 다시 쓸 수 있게 되면 또 함께 묻는다', async () => {
+  let ok = false, reads = 0;
+  const first = createFirstPage({key: () => 'k', owner: () => 'o', on: new EventTarget(), keptBefore: async () => true, ready: () => new Promise(done => setTimeout(done, 5, ok)), read: async () => { reads++; return page('a'); }});
+  const go = async () => { first.drop(); await first.ask().catch(() => null); return reads; };
+  assert.equal(await go(), 1); assert.equal(await go(), 1, '풀린 것을 알면 더 묻지 않는다'); ok = true; assert.equal(await go(), 2); assert.equal(await go(), 3);
+});
 test('새 쪽이 다르면 그 쪽을 한 번 준다', async () => {
   const s = world({pages: [page('a'), page('b', 'a')]});
   await s.first.ask({ahead: true}); await s.first.take(true);

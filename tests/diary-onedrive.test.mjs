@@ -206,7 +206,7 @@ async function prefetchWorld({months = 36, perMonth = 60, missing = {}, knows = 
   const cacheOf = name => ({async match(k) { return rows.get(url(k))?.clone(); }, async put(k, r) { rows.set(url(k), r.clone()); }, async delete(k) { return rows.delete(url(k)); }, async keys() { return [...rows.keys()].filter(u => shelfOf(u) === name).map(u => ({url: u})); }});
   const saved = Object.fromEntries(['caches', 'fetch', 'requestIdleCallback', 'document', 'ODThumbCache'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   const set = (k, v) => Object.defineProperty(globalThis, k, {value: v, configurable: true, writable: true});
-  set('caches', {open: async name => cacheOf(name), has: async () => false, keys: async () => [...new Set([...rows.keys()].map(shelfOf))], delete: async name => { let n = 0; for (const u of [...rows.keys()]) if (shelfOf(u) === name) { rows.delete(u); n++; } return n > 0; }});
+  set('caches', {open: async name => cacheOf(name), has: async name => [...rows.keys()].some(u => shelfOf(u) === name), match: async (k, {cacheName}) => (shelfOf(url(k)) === cacheName ? rows.get(url(k))?.clone() : undefined), keys: async () => [...new Set([...rows.keys()].map(shelfOf))], delete: async name => { let n = 0; for (const u of [...rows.keys()]) if (shelfOf(u) === name) { rows.delete(u); n++; } return n > 0; }});
   set('requestIdleCallback', fn => setImmediate(fn));
   set('fetch', async u => { images.push(String(u)); return new Response(new Uint8Array(20), {headers: {'Content-Type': 'image/jpeg'}}); });
   const doc = Object.assign(new EventTarget(), {visibilityState: 'visible', querySelectorAll: () => []});
@@ -287,6 +287,14 @@ test('prefetch: other failures stop this round; a changed person or a closed pag
     w.m.odStartPrefetch(...NOW_YM, w.first, {rt: w.rt}); await new Promise(r => setTimeout(r, 40));
     assert.equal(w.count['photo-months'], undefined, '가려진 동안 묻지 않는다');
     w.doc.visibilityState = 'visible'; w.doc.dispatchEvent(new Event('visibilitychange')); await w.done(); assert.equal(w.count['photo-months'], 1);
+  });
+});
+
+test('prefetch: emptying the copies (sign-out, another tab) stops it and nothing is written back', async () => {
+  await withWorld({months: 6, missing: Object.fromEntries(Array.from({length: 6}, (_, b) => [ymAt(b), 60]))}, async w => {
+    let asked = 0; w.onList = async () => { if (++asked === 2) await globalThis.ODThumbCache.create().clear(); };
+    await w.run(); await new Promise(r => setTimeout(r, 20));
+    assert.equal(asked, 2, 'no more month lists'); assert.deepEqual([...w.rows.keys()], []);
   });
 });
 

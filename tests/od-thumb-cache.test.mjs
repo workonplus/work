@@ -23,6 +23,7 @@ function fakeCaches() {
     stores, reads,
     async has(name) { return stores.has(name); },
     async keys() { return [...stores.keys()]; },
+    async match(k, {cacheName}) { return stores.get(cacheName)?.match(k); },
     async open(name) { if (!stores.has(name)) stores.set(name, make()); return stores.get(name); },
     async delete(name) { return stores.delete(name); },
   };
@@ -139,6 +140,65 @@ test('the old single store: its pictures are found, then moved month by month wi
   assert.ok(await s.get('u:w', 'A', 'small', '2026-10')); assert.ok(await s.get('u:w', 'B', 'small', '2026-09')); assert.equal(await s.count('other:w'), 0);
 });
 
+// 옛 통에 든 것 n장.
+const fillOld = async (s, n) => { const old = await CS.open(api.NAME); for (let i = 0; i < n; i++) await old.put(s.keyOf('u:w', 'small', `2026-${String(1 + i % 12).padStart(2, '0')}`, 'P' + i), new Response(img(), {headers: {'X-OD-Bytes': '10', 'X-OD-At': '1'}})); };
+const shelvesNow = () => [...CS.stores.keys()].filter(n => n.startsWith(api.NAME));
+// 쉬는 자리(requestIdleCallback)마다 at번째에서 한 번 run을 부른다.
+const atRest = async (at, run, work) => {
+  let n = 0; globalThis.requestIdleCallback = fn => { setImmediate(async () => { if (n++ === at) await run(); fn(); }); };
+  try { await work(); } finally { delete globalThis.requestIdleCallback; }
+  assert.ok(n > at, 'the middle was reached');
+};
+
+test('emptying while the old store is being moved: nothing comes back', async () => {
+  for (const at of [0, 1, 3]) {
+    reset(); const s = api.create({origin: ORIGIN}); await fillOld(s, 200);
+    await atRest(at, () => s.clear(), () => s.monthCounts('u:w', 'small'));
+    assert.deepEqual(shelvesNow(), [], `at rest ${at}`); assert.equal(await s.count('u:w'), 0); assert.deepEqual(shelvesNow(), []);
+  }
+  // 쉬는 자리가 아니라 한 장을 옮기는 한가운데(읽기·통 열기·적기 앞뒤 어디서든)에서도.
+  for (let step = 1; step < 60; step += 1) {
+    reset(); const s = api.create({origin: ORIGIN}); await fillOld(s, 30);
+    let n = 0, cleared = null; const open = CS.open, has = CS.has, hit = () => { if (++n === step) cleared = s.clear(); };
+    CS.has = async name => { const got = await has(name); hit(); return got; };
+    CS.open = async name => { hit(); const c = await open(name); hit(); return {...c, match: async k => { const r = await c.match(k); hit(); return r; }, put: async (k, r) => { await c.put(k, r); hit(); }}; };
+    await s.prune('u:w'); await cleared; CS.open = open; CS.has = has;
+    assert.ok(cleared); assert.deepEqual(shelvesNow(), [], `step ${step}`);
+  }
+});
+
+test('another tab empties while this one moves: this one stops, and what was on its way is not written', async () => {
+  const mine = globalThis.ODThumbCache, BC = globalThis.BroadcastChannel;
+  const tab = async (name, channel) => { globalThis.BroadcastChannel = channel; await import('../app/od-thumb-cache.js?' + name); const got = globalThis.ODThumbCache; globalThis.ODThumbCache = mine; globalThis.BroadcastChannel = BC; return got; };
+  // 알림이 닿지 않아도(채널 없음) 옛 통이 없어진 것을 보고 멈춘다.
+  const deaf = await tab('deaf', undefined), other = deaf.create({origin: ORIGIN});
+  for (const at of [0, 2]) { reset(); const s = api.create({origin: ORIGIN}); await fillOld(s, 200); await atRest(at, () => other.clear(), () => s.prune('u:w')); assert.deepEqual(shelvesNow(), []); }
+  // 알림이 닿으면 받는 중이던 그림도 적지 않는다.
+  const near = (await tab('near', BC)).create({origin: ORIGIN}); reset();
+  const s = api.create({origin: ORIGIN}), was = s.since(); await near.clear();
+  for (let i = 0; i < 200 && s.since() === was; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(await s.put('u:w', 'A', 'small', '2026-10', img(), was), false); assert.deepEqual(shelvesNow(), []);
+});
+
+test('a picture whose download began before emptying is not kept; one asked for afterwards is', async () => {
+  reset(); const s = api.create({origin: ORIGIN}), was = s.since();
+  await s.put('u:w', 'A', 'small', '2026-10', img(), was);
+  const busy = s.put('u:w', 'B', 'small', '2026-11', img(), was); await s.clear(); await busy;
+  assert.equal(await s.put('u:w', 'C', 'small', '2026-12', img(), was), false);
+  assert.deepEqual(shelvesNow(), []);
+  assert.equal(await s.put('u:w', 'D', 'small', '2026-12', img(), s.since()), true);
+});
+
+test('leaving (sign-out, another person): every month, the old store and the other space go; background downloads stop', async () => {
+  reset(); const s = api.create({origin: ORIGIN}); await fillOld(s, 3); await s.put('u:w', 'A', 'small', '2026-10', img()); await s.put('u:w', 'B', 'small', '2025-01', img());
+  const photo = api.create({origin: ORIGIN, space: 'photo'}); await photo.put('u:w', 'x', 'small', 'v1', img()); CS.stores.set('someone-else', {rows: new Map()});
+  const stopped = [], jobs = {'od-thumb-1': {abort: () => stopped.push(1)}, other: {abort: () => stopped.push('other')}};
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {serviceWorker: {getRegistration: async () => ({backgroundFetch: {getIds: async () => Object.keys(jobs), get: async id => jobs[id]}})}}});
+  try { await api.clearAll(); await new Promise(r => setTimeout(r, 5)); } finally { Object.defineProperty(globalThis, 'navigator', had); }
+  assert.deepEqual([...CS.stores.keys()], ['someone-else']); assert.deepEqual(stopped, [1]);
+});
+
 test('a month list cleans that month only; a deleted photo goes from every month; clear empties the copies', async () => {
   reset();
   const s = api.create({origin: ORIGIN});
@@ -172,14 +232,14 @@ test('background request tag: which photo a finished download belongs to, kept a
 
 test('service worker: imports the one cache file, keeps only finished image bytes by photo id, never the address', async () => {
   const source = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
-  assert.match(source, /^importScripts\('\.\/od-thumb-cache\.js'\);$/m);
+  assert.match(source, /^importScripts\('\.\/od-thumb-cache\.js'\);$/m); assert.match(source, /^importScripts\('\.\/od-thumb-tidy\.js'\);$/m);
   // 다른 저장 방식 이름은 감사가 이 시험 파일을 막지 않도록 조각으로 만든다.
   for (const word of ['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'cach' + 'es.']) assert.ok(!source.includes(word), word);
   const cs = fakeCaches(), handlers = {};
   const self = {location: {origin: ORIGIN}, addEventListener: (type, fn) => { handlers[type] = fn; }, skipWaiting() {}, clients: {claim: async () => {}}};
   self.self = self;
   const ctx = vm.createContext({self, caches: cs, Response, Blob, URL, encodeURIComponent, decodeURIComponent, String, Number, Set, Object, Promise});
-  ctx.importScripts = () => vm.runInContext(readFileSync(new URL('../app/od-thumb-cache.js', import.meta.url), 'utf8'), ctx);
+  ctx.importScripts = file => vm.runInContext(readFileSync(new URL('../app/' + file, import.meta.url), 'utf8'), ctx);
   vm.runInContext(source, ctx);
   assert.equal(typeof handlers.fetch, 'function');
   const thumb = 'https://t.example.test/thumb/secret-preauth';

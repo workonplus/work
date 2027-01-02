@@ -27,7 +27,7 @@ const sameItems = (a, b) => JSON.stringify(a.items) === JSON.stringify(b.items);
 
 // key(): 지금 거르기·정렬. owner(): 지금 사람·작업공간. read(): 첫 쪽 읽기. ready(): 연결을 확인하고 쓸 수 있으면 true.
 export function createFirstPage({key, owner, read, ready, keptBefore = () => keepStore()?.any(), on = globalThis.window} = {}) {
-  let held = null, used = null;
+  let held = null, used = null, linked = true; // linked: 지난번 확인 때 연결을 쓸 수 있었는가(이 탭에서만)
   const drop = () => { held = null; };
   on?.addEventListener?.('kptu:api-saved', e => { if (held?.ahead && String(e.detail?.path || '').startsWith(OD_FN) && !READS.test(e.detail?.action || '')) drop(); });
   on?.addEventListener?.('kptu:session-changed', drop);
@@ -40,9 +40,9 @@ export function createFirstPage({key, owner, read, ready, keptBefore = () => kee
       const mine = held = {key: key(), owner: owner(), ahead, page: null};
       // 이 기기에 작은 그림 사본이 있으면(연결해 쓰던 기기 — 연결을 끊으면 사본도 지운다) 연결 확인과 목록 읽기를 함께 보낸다(요청 5623번:
       // 전에는 늘 확인 답을 기다린 뒤 물어 첫 사진이 왕복 한 번만큼 늦었다). 쓰는 것은 전처럼 쓸 수 있다는 답까지 온 뒤다. 사본이 없으면 전처럼 확인한 뒤에 묻는다.
-      const early = Promise.resolve(keptBefore()).then(yes => yes && mine.key === key() ? {page: read()} : null, () => null);
+      const early = Promise.resolve(keptBefore()).then(yes => yes && linked && mine.key === key() ? {page: read()} : null, () => null);
       early.then(got => got?.page.catch(() => {}));
-      mine.page = Promise.resolve(ready()).then(async ok => ok && mine.key === key() ? (await early)?.page || read() : null).then(page => page || Promise.reject(new Error('not ready')));
+      mine.page = Promise.resolve(ready()).then(async ok => (linked = !!ok) && mine.key === key() ? (await early)?.page || read() : null).then(page => page || Promise.reject(new Error('not ready')));
       mine.page.catch(() => { if (ahead && held === mine) held = null; }); // 미리 받기가 실패했으면 들어올 때 전처럼 묻는다
       return mine.page;
     },

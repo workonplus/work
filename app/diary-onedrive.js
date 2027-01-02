@@ -5,6 +5,7 @@
 // - OD-폰보관(2026-10-28 사용자 결정, '기기 저장 금지'의 예외, 둘째는 옷장·식물 작은 사본): '작은 그림(small)' 바이트 사본만 od-thumb-cache.js(Cache Storage)에 보관한다.
 //   주소·토큰·파일 이름은 보관하지 않는다. 그 밖의 것(별표·설정·일기)은 계속 서버에만 둔다.
 import './od-thumb-cache.js';
+import './od-thumb-tidy.js';
 import {reportLink} from './link-state.js';
 import {ownerScope, diaryPhotos, todayKey, photoElement} from './diary-data.js';
 import {seoulDateKey} from './meeting-time.js';
@@ -421,7 +422,7 @@ export async function odWarmPrefetch(rt = window.KPTURuntime, {today = todayKey(
 }
 async function warmThumbs(rt, picks, owner) {
   if (!picks.length) return 0;
-  const l = odThumbLoader(rt), store = keepStore(), keep = !!store?.available();
+  const l = odThumbLoader(rt), store = keepStore(), keep = !!store?.available(), was = store?.since();
   let want = picks;
   if (keep) {
     const have = new Set();
@@ -434,7 +435,7 @@ async function warmThumbs(rt, picks, owner) {
   for (let i = 0; i < want.length; i++) {
     if (got[i].status !== 'fulfilled' || warm.owner !== owner) continue;
     const blob = await grabThumb(got[i].value);
-    if (blob && await store.put(owner, want[i].id, KEEP_SIZE, want[i].day.slice(0, 7), blob)) kept++;
+    if (blob && await store.put(owner, want[i].id, KEEP_SIZE, want[i].day.slice(0, 7), blob, was)) kept++;
   }
   return kept;
 }
@@ -583,7 +584,7 @@ export function odKeepForOwner(rt = window.KPTURuntime) { const owner = ownerSco
 // recentBig(PHOTO-미리받기앱시작): 가장 최근 100장은 큰 그림도 받아 둔다(크게 보기가 바로 뜨게). 큰 그림은 폰 보관(OD-폰보관은 작은 그림만) 밖이라
 // 이 탭 메모리에만 둔다(heldLarge, 100장까지, 앱을 닫거나 로그인한 사람이 바뀌면 버린다). 그다음 옛날 사진은 작은 그림만, 더 옛날 큰 그림은 열 때 받는다.
 export const PREFETCH = Object.freeze({chunk: 100, maxMonths: 240, emptyStop: 24, bgPrefix: 'od-thumb-', freshMs: 30 * 60 * 1000, recentBig: 100, bigBatch: 20});
-const pf = {run: 0, active: false, ahead: [], wake: null, owner: '', listening: false, big: 0};
+const pf = {run: 0, since: 0, active: false, ahead: [], wake: null, owner: '', listening: false, big: 0};
 export const prefetchState = () => ({active: pf.active, ahead: pf.ahead.length, big: heldLarge.size});
 // 미리 받은 큰 그림(Blob, 메모리만). 크게 보기 칸(odPhotoElement 'large')이 대기열보다 먼저 쓴다.
 const heldLarge = new Map();
@@ -617,7 +618,7 @@ export function handoffRequests(ahead, now = Date.now()) {
     .map(x => api.tagUrl(x.url, {owner: x.owner, id: x.id, size: KEEP_SIZE, month: x.month}));
 }
 async function handoff() {
-  if (!pf.active || !pf.ahead.length || corsBlocked()) return false;
+  if (!pf.active || !pf.ahead.length || corsBlocked() || pf.since !== keepStore().since()) return false;
   const urls = handoffRequests(pf.ahead);
   pf.ahead = [];
   if (!urls.length) return false;
@@ -652,7 +653,7 @@ export function odStartPrefetch(year, month, first = null, {rt = window.KPTURunt
   odStopPrefetch();
   if (pf.owner !== owner) walked.clear();
   const my = pf.run;
-  pf.active = true; pf.owner = owner;
+  pf.active = true; pf.owner = owner; pf.since = store.since();
   listen();
   prefetchLoop(my, rt, owner, year, month, first).catch(() => {}).finally(() => { if (pf.run === my) { pf.active = false; pf.ahead = []; } });
   return true;
@@ -675,7 +676,8 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
   // 미리 받기는 보관 상한보다 작은 prefetchMax장까지만. 그만큼 들었는지만 알면 된다.
   const full = store.limits.prefetchMax, keptByMonth = await store.monthCounts(owner, KEEP_SIZE, {enough: full});
   let big = 0, kept = [...keptByMonth.values()].reduce((a, n) => a + n, 0);
-  const live = () => pf.run === my;
+  // 사본을 비웠으면(로그아웃·다른 탭에서 비우기도) 멈춘다.
+  const was = pf.since, live = () => pf.run === my && store.since() === was;
   // 받아 둔 이번 달 목록이 있으면 묻지 않고 그 달부터 받는다.
   if (first && await takeMonth(start, first) === 'stop') return;
   if (!await ready()) return;
@@ -755,7 +757,7 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
           if (!live()) return 'stop';
           if (r.wait) { await new Promise(resolve => setTimeout(resolve, r.wait)); continue; }
           if (r.stop) return 'stop';
-          if (r.blob && await store.put(owner, p.id, KEEP_SIZE, ym, r.blob)) kept++;
+          if (r.blob && await store.put(owner, p.id, KEEP_SIZE, ym, r.blob, was)) kept++;
         }
         continue;
       }
@@ -769,7 +771,7 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
         if (pageHidden()) { await untilVisible(); continue; } // 넘기지 못하고 가려진 채면 기다린다(넘겼으면 ahead가 비어 있다).
         const x = pf.ahead.shift();
         const blob = await grabThumb(x.url);
-        if (blob && await store.put(owner, x.id, KEEP_SIZE, ym, blob)) kept++;
+        if (blob && await store.put(owner, x.id, KEEP_SIZE, ym, blob, was)) kept++;
         if (!live()) return 'stop';
       }
     }
@@ -934,6 +936,7 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
   }
   function fromLoader(keep, force = false) {
     holding = true;
+    const was = keep && keepStore().since(); // 받는 사이 사본을 비웠으면 다시 적지 않는다
     l.get(item.id, size, force ? VISIBLE : order()).then(url => {
       holding = false;
       if (big) slotTiming(box, 'url');
@@ -941,7 +944,7 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
       // 보관할 수 있는 칸: 그림 바이트를 받아 보관하고 그 바이트로 보여 준다. 바이트를 못 받으면(CORS 등) 예전처럼 주소로 보여 준다.
       grabThumb(url).then(blob => {
         if (!blob) return showUrl(url);
-        keepStore().put(keep.owner, item.id, size, keep.month, blob);
+        keepStore().put(keep.owner, item.id, size, keep.month, blob, was);
         showBlob(blob, url);
       });
     }, error => {

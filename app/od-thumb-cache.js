@@ -1,7 +1,6 @@
 // OD-폰보관: 원드라이브 작은 그림 사본을 이 브라우저의 Cache Storage에 보관한다('기기 저장 금지'의 예외 둘 — 범위·상한·까닭은 docs/design-decisions.md "OD-폰보관").
 // - 이 파일만 Cache Storage를 쓴다(Browser storage audit). 그림 바이트만 두고 주소·토큰·파일 이름은 넣지 않는다. 언제 지워져도 다시 받는다.
 // - 키는 /__od-thumb/v1/주인/크기/달/사진 id(가짜 주소). 칸 둘: od = 원드라이브 작은 그림(달마다 통 하나), photo = 옷장·식물 작은 사본(달 자리에 판, 30일).
-// - 상한을 넘으면 오래 안 쓴 것부터 지운다(쓸 때 하루에 한 번 다시 넣어 순서를 뒤로 보낸다). 미리 받기는 prefetchMax장까지만.
 // 화면(import)과 서비스 워커(importScripts) 양쪽에서 읽으므로 export 없이 self.ODThumbCache에 얹는다.
 (function (root) {
   'use strict';
@@ -35,7 +34,10 @@
     return {owner, size, month, id};
   }
 
-  let wiped = 0; // photo 칸을 비운 횟수: 비우기 전에 넣기 시작한 그림이 비운 뒤에 다시 남지 않게
+  // 비운 횟수(다른 탭·서비스 워커에서 비운 것도). 비우기 전에 시작한 받기·옮기기가 비운 뒤에 다시 적지 않게 한다.
+  let gen = 0, line = null;
+  const since = () => gen;
+  try { line = new BroadcastChannel(NAME); line.onmessage = () => { gen++; }; line.unref?.(); } catch { /* 이 탭만 */ }
   // month 자리 = 묶음: od는 찍은 달, photo는 판.
   function create({origin, now = () => Date.now(), limits = {}, space = 'od'} = {}) {
     const {name: NAME, prefix: PREFIX, group: monthRe, limits: base0} = SPACES[space];
@@ -69,26 +71,31 @@
     async function get(owner, id, size, month) {
       if (!valid(owner, size, month, id)) return null;
       try {
-        const cache = await open(month); if (!cache) return null;
-        const key = keyOf(owner, size, month, id);
-        const hit = await cache.match(key) || (await hasOld() ? await (await caches.open(NAME)).match(key) : null);
+        if (!available()) return null;
+        const key = keyOf(owner, size, month, id), was = gen, look = cacheName => caches.match(key, {cacheName}).catch(() => null);
+        const hit = await look(shelf(month)) || (await hasOld() ? await look(NAME) : null);
         if (!hit) return null;
         const at = Number(hit.headers.get('X-OD-At')) || 0;
-        if (now() - at > L.maxAgeMs) { await cache.delete(key); return null; }
+        if (now() - at > L.maxAgeMs) { await (await open(month)).delete(key); return null; }
         const blob = await hit.blob();
-        // 하루에 한 번만 다시 넣어 '최근에 씀'으로 순서를 뒤로 보낸다(오래 안 쓴 것부터 지우기 위해).
-        if (now() - at > L.touchMs) cache.put(key, response(blob, now())).catch(() => {});
+        // 하루에 한 번만 다시 넣어 '최근에 씀'으로 순서를 뒤로 보낸다.
+        if (now() - at > L.touchMs) void write(month, key, response(blob, now()), was).catch(() => {});
         return blob;
       } catch { return null; }
     }
-    // 그림 바이트만 넣는다. image/* 이고 크기 상한 안일 때만. 넣었으면 true.
-    async function put(owner, id, size, month, blob) {
+    // 통을 여는 사이 비웠으면 적지 않는다.
+    async function write(month, key, res, was) {
+      if (was !== gen) return null;
+      const cache = await open(month); if (!cache) return null;
+      if (was !== gen) { await caches.delete(shelf(month)); return null; } // 비운 뒤에 다시 만든 빈 통
+      await cache.put(key, res); return cache;
+    }
+    // 그림 바이트만 넣는다. image/* 이고 크기 상한 안일 때만. 넣었으면 true. was: 그림을 받기 시작할 때의 since().
+    async function put(owner, id, size, month, blob, was = gen) {
       if (!valid(owner, size, month, id)) return false;
       if (!blob || typeof blob.size !== 'number' || !/^image\//.test(blob.type || '') || blob.size <= 0 || blob.size > L.maxItemBytes) return false;
-      const was = wiped;
       try {
-        const cache = await open(month); if (!cache || (space === 'photo' && was !== wiped)) return false;
-        await cache.put(keyOf(owner, size, month, id), response(blob, now()));
+        if (!await write(month, keyOf(owner, size, month, id), response(blob, now()), was)) return false;
         seen++; seenBytes += blob.size;
         if (--left <= 0) await tidy(owner);
         return true;
@@ -98,40 +105,20 @@
         return false;
       }
     }
-    // 넣다가 하는 정리(한 번에 하나). 키 읽기는 장수에 비례하므로, 처음 한 번(다른 사람 사본 치우기) 뒤로는 상한의 80%에 못 미친 것이 확실하면 읽지 않는다.
+    // 정리 계산은 od-thumb-tidy.js(첫 화면에 안 씀). 통을 열고 지우는 일은 여기서 준 것으로만 한다.
+    const io = {L, split, NAME, names: shelves, has: n => caches.has(n), open: n => caches.open(n), drop: n => caches.delete(n), keysOf, valid, write, undo: month => caches.delete(shelf(month)), since, now};
+    const tidier = async () => root.ODThumbTidy || (await import('./od-thumb-tidy.js'), root.ODThumbTidy);
+    // 넣다가 하는 정리(한 번에 하나). 처음 한 번 뒤로는 상한에 한참 못 미치면 키를 읽지 않는다.
     function tidy(owner, must = false) {
       left = L.pruneEvery;
-      return tidying ||= (async () => { if (must || checked !== owner || !await roomy()) { await prune(owner, {auto: true}); checked = owner; } })().finally(() => { tidying = null; });
+      return tidying ||= (async () => { if (must || checked !== owner || !await (await tidier()).roomy(io, seenBytes / seen)) { await prune(owner, {auto: true}); checked = owner; } })().catch(() => {}).finally(() => { tidying = null; });
     }
-    async function roomy() {
-      const e = split && seen ? await roomNow() : null;
-      return !!e && e.usage < 0.8 * Math.min(L.maxBytes, e.free) && e.usage / (seenBytes / seen) < 0.8 * L.maxEntries;
-    }
-    // 이 사이트가 쓰는 양과 기기에 남은 자리. 모르면 null.
-    async function roomNow() {
-      try { const {quota, usage} = await root.navigator.storage.estimate(); return quota > 0 && usage >= 0 ? {usage, free: Math.max(0, quota - usage)} : null; } catch { return null; }
-    }
-    // 보이는 칸의 찾기·그리기가 먼저.
-    const rest = () => new Promise(done => (typeof root.requestIdleCallback === 'function' ? root.requestIdleCallback(done, {timeout: 1000}) : done()));
     // 통들에 든 이 사람 것마다 fn(키, 통). 통 하나를 마칠 때 fn들을 기다린다.
     async function walk(names, owner, fn) {
-      for (const name of names) { const cache = await caches.open(name); await Promise.all((await keysOf(cache)).filter(k => k.owner === owner).map(k => fn(k, cache))); }
+      for (const name of names) if (await caches.has(name)) { const cache = await caches.open(name); await Promise.all((await keysOf(cache)).filter(k => k.owner === owner).map(k => fn(k, cache))); }
     }
-    // 옛 통에 든 것을 달 통으로 옮긴다(다시 받지 않는다). 중간에 닫히면 남은 것은 다음에.
     async function moveOld() {
-      if (!await hasOld()) return;
-      await (moving ||= (async () => {
-        const from = await caches.open(NAME), all = await keysOf(from);
-        while (all.length) {
-          await rest();
-          for (const k of all.splice(0, 20)) {
-            const hit = k.owner && valid(k.owner, k.size, k.month, k.id) ? await from.match(k.url) : null;
-            if (hit) { const to = await open(k.month); if (!await to.match(k.url)) await to.put(k.url, hit); }
-            await from.delete(k.url);
-          }
-        }
-        await caches.delete(NAME); old = Promise.resolve(false);
-      })().finally(() => { moving = null; }));
+      if (await hasOld()) await (moving ||= tidier().then(t => t.moveOld(io)).catch(() => {}).finally(() => { moving = null; old = null; }));
     }
     // 그 달에 보관된 사진 id 묶음(크기별).
     async function monthIds(owner, size, month) {
@@ -141,12 +128,12 @@
       } catch { /* 없는 것으로 */ }
       return out;
     }
-    // 달마다 보관된 장수(Map 달 → 장수). 달마다 monthIds를 부르면 그때마다 모든 키를 읽으므로 한 번에 센다.
+    // 달마다 보관된 장수(Map 달 → 장수).
     // enough: 이만큼 세면 그만 센다.
     async function monthCounts(owner, size, {enough = Infinity} = {}) {
       const out = new Map(); let n = 0;
       try {
-        await moveOld().catch(() => {});
+        await moveOld();
         for (const name of await shelves()) {
           await walk([name], owner, k => { if (k.size === size) { out.set(k.month, (out.get(k.month) || 0) + 1); n++; } });
           if (n >= enough) break;
@@ -177,50 +164,9 @@
         return n;
       } catch { return 0; }
     }
-    // 정리: 다른 주인(로그인한 사람이 바뀜)·알 수 없는 키를 지우고, 장수 상한을 넘으면 오래된 것부터 지운다.
-    // full이면 나이와 바이트 합계도 본다. 바이트는 통마다 머리글 셋으로 어림한다.
-    // auto(넣다가 하는 정리): 넘었으면 상한의 5%를 더 비워 다음 정리를 미룬다. od는 바이트도 본다.
-    async function prune(owner, {full = false, auto = false} = {}) {
-      try {
-        await moveOld().catch(() => {});
-        const list = [], drop = async (cache, keys) => (await Promise.all(keys.map(k => cache.delete(k.url)))).filter(Boolean).length;
-        const head = async (cache, k) => { const h = (await cache.match(k.url))?.headers; return {at: Number(h?.get('X-OD-At')) || 0, bytes: Number(h?.get('X-OD-Bytes')) || 0}; };
-        let n = 0, total = 0, bytes = 0;
-        for (const name of await shelves()) {
-          if (auto) await rest();
-          const cache = await caches.open(name);
-          let all; try { all = await keysOf(cache); } catch (error) { if (error?.name === 'AbortError') await caches.delete(name); continue; } // 키를 읽을 수 없을 만큼 큰 통
-          let mine = all.filter(k => k.owner === owner && valid(k.owner, k.size, k.month, k.id));
-          if (mine.length < all.length) { const ok = new Set(mine); n += await drop(cache, all.filter(k => !ok.has(k))); }
-          if (full && L.maxAgeMs < Infinity) {
-            const stale = new Set(); for (const k of mine) if (now() - (await head(cache, k)).at > L.maxAgeMs) stale.add(k);
-            n += await drop(cache, [...stale]); mine = mine.filter(k => !stale.has(k));
-          }
-          if (!mine.length) { if (name !== NAME) await caches.delete(name); continue; }
-          const look = await Promise.all([...new Set([0, mine.length >> 1, mine.length - 1])].map(i => head(cache, mine[i])));
-          total += mine.length; bytes += look.reduce((a, x) => a + x.bytes, 0) / look.length * mine.length;
-          list.push({name, cache, keys: mine, at: look[0].at});
-        }
-        let cap = L.maxEntries;
-        if (bytes && (full || (auto && split))) cap = Math.min(cap, Math.floor(await room(bytes) / (bytes / total)));
-        let over = total - cap;
-        if (over > 0 && auto) over += Math.floor(cap / 20);
-        left = Math.max(L.pruneEvery, -over, auto ? Math.floor(cap / 20) : 0);
-        // cache.keys()는 넣은 순서(다시 넣으면 뒤로) = 통 안에서 오래 안 쓴 것이 앞. 통끼리는 맨 앞 것의 시각을 견준다.
-        const step = Math.max(1, Math.floor(over / 50));
-        while (over > 0 && list.length) {
-          if (auto) await rest();
-          const s = list.reduce((a, x) => (x.at < a.at ? x : a)), gone = s.keys.splice(0, Math.min(step, over));
-          n += await drop(s.cache, gone); over -= gone.length;
-          if (!s.keys.length) { list.splice(list.indexOf(s), 1); if (s.name !== NAME) await caches.delete(s.name); } else if (list.length > 1) s.at = (await head(s.cache, s.keys[0])).at;
-        }
-        return n;
-      } catch { return 0; }
-    }
-    // 쓸 수 있는 바이트: 상한과 '지금 쓰는 것 + 기기에 남은 자리'의 절반 가운데 작은 쪽. 남은 자리를 모르면 상한.
-    async function room(bytes) {
-      const e = split ? await roomNow() : null;
-      return e ? Math.min(L.maxBytes, (bytes + e.free) / 2) : L.maxBytes;
+    // 정리(다른 주인 것·상한 넘은 것). 지운 수.
+    async function prune(owner, options) {
+      try { await moveOld(); const got = await (await tidier()).prune(io, owner, options); left = got.left; return got.n; } catch { return 0; }
     }
     const any = async () => { try { return (await shelves()).length > 0; } catch { return false; } };
     async function count(owner) {
@@ -230,15 +176,25 @@
         return n;
       } catch { return 0; }
     }
-    // [비우기]: 그림 사본만 통째로 지운다(서버 기록과는 무관).
+    // [비우기]: 그림 사본만 통째로 지운다(서버 기록과는 무관). 옛 통부터 지워야 옮기던 쪽이 알아채고 멈춘다.
     async function clear() {
-      if (space === 'photo') wiped++;
-      try { return (await Promise.all((await shelves()).map(name => caches.delete(name)))).some(Boolean); } catch { return false; }
+      gen++; old = null; line?.postMessage(0);
+      try {
+        if (split) void stopFetch();
+        // 화면을 곧 떠날 수 있어 기다리지 않고 잇달아 보낸다. 그사이 생긴 통은 한 번 더 본다.
+        const wipe = async () => (await Promise.all((await shelves()).map(name => caches.delete(name)))).some(Boolean);
+        const [first, rest] = await Promise.all([available() && caches.delete(NAME), split && wipe()]);
+        return (split && await wipe()) || first || rest;
+      } catch { return false; }
     }
-    return Object.freeze({get, put, monthIds, monthCounts, remove, reconcileMonth, prune, any, count, clear, available, keyOf, limits: L});
+    // 앱이 가려질 때 넘긴 뒤쪽 받기(Background Fetch)도 거둔다: 비운 뒤에 끝나 다시 적히지 않게.
+    async function stopFetch() {
+      try { const bg = (await root.navigator.serviceWorker.getRegistration()).backgroundFetch; for (const id of await bg.getIds()) if (id.startsWith('od-thumb-')) (await bg.get(id))?.abort(); } catch { /* 없음 */ }
+    }
+    return Object.freeze({get, put, monthIds, monthCounts, remove, reconcileMonth, prune, any, count, clear, since, available, keyOf, limits: L});
   }
 
-  // 로그아웃·다른 사람으로 바뀜: 옷장·식물 작은 사본을 모두 지운다. 부르는 곳은 늘 불러오는 loader-v2.js 한 곳(사진 화면을 연 적이 없어도). 원드라이브 칸은 그대로.
-  const clearPhotos = () => create({space: 'photo'}).clear();
-  root.ODThumbCache = Object.freeze({clearPhotos, NAME, PREFIX, LIMITS, SPACES, SIZES, create, tagUrl, untag});
+  // 로그아웃·다른 사람으로 바뀜: 두 칸의 사본을 모두 지운다. 부르는 곳은 늘 불러오는 loader-v2.js 한 곳(어느 화면을 열었든).
+  const clearAll = () => Promise.all(Object.keys(SPACES).map(space => create({space}).clear()));
+  root.ODThumbCache = Object.freeze({clearAll, NAME, PREFIX, LIMITS, SPACES, SIZES, create, tagUrl, untag});
 })(typeof self !== 'undefined' ? self : globalThis);
