@@ -20,17 +20,18 @@ function photos(big = 70) {
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},30%,74%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},24%,48%)"/></svg>`; };
 const shot = async (page, name) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
 
-async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = []} = {}) {
-  const db = new Map(Object.entries(mine)), sent = [], seen = {reads: [], gets: []};
+async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = [], extra = null, map = true} = {}) {
+  const db = new Map(Object.entries(mine)), sent = [], seen = {reads: [], gets: [], failRead: () => false};
   const rowNow = x => { const m = db.get(x[0]); return old ? x.slice(0, 10) : x[4] === null && m ? [...x.slice(0, 4), m[0], m[1], ...x.slice(6, 10), true] : x; };
-  const {state} = await phonePhotosFixture(page, {app, can: {places: true}, before: async () => {
+  const {state} = await phonePhotosFixture(page, {app, can: {places: true}, extra, before: async () => {
     await routeFakeMaps(page);
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES.filter(f => f !== 'full_app'), 'full_app']}));
     await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_photo_place'), r => {
       const fn = new URL(r.request().url()).pathname.split('/').pop(), body = r.request().postDataJSON() || {};
       if (fn === 'app_photo_place_names_read') return r.fulfill({json: {names: Object.entries(NAMES).map(([c, n]) => [c, n, null]), left: 200}});
-      seen.reads.push(body); const rows = points.map(rowNow).filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 5000);
-      return r.fulfill({json: {on: true, none: body.p_after ? null : points.map(rowNow).filter(x => x[4] === null).length, next: from + 5000 < rows.length ? part.at(-1)[0] : null, rows: part}});
+      seen.reads.push(body); if (seen.failRead(body)) return r.fulfill({status: 500, json: {message: 'x'}});
+      const rows = points.map(rowNow).filter(x => (body.p_all || x[4] !== null) && (!body.p_after || x[0] > body.p_after)).sort((a, b) => (a[0] < b[0] ? -1 : 1)), part = rows.slice(0, body.p_limit);
+      return r.fulfill({json: {on: true, none: body.p_after ? null : points.map(rowNow).filter(x => x[4] === null).length, next: part.length === body.p_limit ? part.at(-1)[0] : null, rows: part}});
     });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_user_places_put', async r => {
       const rows = r.request().postDataJSON().p_rows; sent.push(rows); if (slow) await new Promise(ok => setTimeout(ok, slow));
@@ -44,7 +45,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
     });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_user_places', r => {
       const q = new URL(r.request().url()).searchParams; seen.gets.push(q.toString()); if (old) return r.fulfill({status: 404, json: {message: 'x'}});
-      const id = q.get('item_id')?.slice(3), list = id ? (db.has(id) ? [db.get(id)] : []) : [...new Map([...db.values()].map(v => [v.join(), v])).values()];
+      const list = [...new Map([...db.values()].map(v => [v.join(), v])).values()];
       return r.fulfill({json: list.map(([lat, lon]) => ({lat, lon, updated_at: '2026-12-01T00:00:00Z'}))});
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/photo-places', async r => {
@@ -56,7 +57,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
   }});
   await openPhotos(page, width);
   const root = page.locator('#photosRoot'), sel = page.locator('[data-sf-tools="photos"] [data-photos-view]');
-  await expect(sel).toBeVisible(); await sel.selectOption('map'); await expect(root.locator('[data-photos-places]')).toBeVisible();
+  await expect(sel).toBeVisible(); if (map) { await sel.selectOption('map'); await expect(root.locator('[data-photos-places]')).toBeVisible(); }
   const c = {page, root, sel, state, db, sent, seen, points, go: root.locator('[data-pl-noloc]'), total: root.locator('[data-nl-total]'), cells: root.locator('[data-photos-noloc] [data-photos-open]'), win: page.locator('#photosPlacePick'), say: page.locator('#photosPlacePick .photos-pk-say'), ok: page.locator('#photosPlacePick [data-sfm-ok]'), note: page.locator('#kptuNotice'), bar: root.locator('[data-photos-noloc-act]')};
   c.open = async () => { await c.go.click(); await expect(c.root.locator('[data-photos-noloc]')).toBeVisible(); };
   c.often = name => c.win.locator('[data-pk-spot="often"]', {hasText: name});
@@ -142,6 +143,49 @@ test.describe('폰 412', () => {
     await c.note.getByRole('button', {name: '되돌리기'}).click(); await expect(spot).toContainText('가짜동'); await expect.poll(() => c.db.size).toBe(1);
     await page.goBack(); await expect(view).toHaveCount(0); await expect(c.total).toHaveText('135장'); await page.goBack(); await expect(c.go).toHaveText('위치 없는 사진 135장'); expect(c.state.errors).toEqual([]);
   });
+
+  test('정보 칸: 지도를 안 열고 [사진]에서 열어도, [위치 없는 사진]을 지나온 뒤에도 같은 답(넣을 것 · 원래 위치 · 폰 사본 위치 · 밖에서 고친 위치). 한 장만 묻는다', async ({page}) => {
+    const od = (id, name, day, at, size) => row(id, name, Date.parse(`${day}T03:00:00Z`), at, size), own = [od('O1', 'a.jpg', '2026-10-30', undefined, 111), od('O2', 'b.jpg', '2026-10-28', A, 222), od('O3', 'IMG_9.jpg', '2026-10-26', undefined, 999)];
+    const c = await start(page, 412, {points: [...photos(), ...own], phone: [['9', 'IMG_9.jpg', Date.parse('2026-10-26T03:00:00Z'), '2026-10-26', ...B, 999, 40, 30, false]], map: false});
+    const view = page.locator('[data-diary-viewer]').first(), spot = view.locator('[data-photos-spot]');
+    const look = async id => { await c.root.locator(`[data-photos-id="${id}"]`).first().click(); await expect(view).toBeVisible(); await view.getByRole('button', {name: '메뉴', exact: true}).click(); await page.locator('#photoBarMenu').getByRole('button', {name: '정보', exact: true}).click(); };
+    const all = async () => { for (const [id, text] of [['O1', '없음넣기'], ['O2', '가상시 가상구 가짜동'], ['O3', '가상시 가상구 샘동']]) { await look(id); await expect(spot, id).toHaveText(text); await page.goBack(); await expect(view).toHaveCount(0); } };
+    await all(); expect(c.seen.reads.length, '한 장씩 세 번').toBe(3); expect(c.seen.reads.every(r => r.p_all && r.p_limit <= 20 && r.p_after)).toBe(true);
+    await c.sel.selectOption('map'); await c.open(); await page.goBack(); await c.sel.selectOption('all'); await all();
+    // 여기서 바로 넣고 되돌려도 지도 장수와 맞는다.
+    await look('O1'); await spot.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await c.ok.click(); await expect(spot).toHaveText('가상시 가상구 샘동내가 넣음바꾸기지우기'); await expect.poll(() => c.db.size).toBe(1); expect(c.state.errors).toEqual([]);
+  });
+
+  test('정보 칸에서 바로 넣기(지도를 연 적 없음): 넣은 사진만 지도에 더해지고 장수가 맞다. 밖에서 원본 위치를 고치면 정보 칸도 원본을 말한다', async ({page}) => {
+    const own = row('O1', 'a.jpg', Date.parse('2026-10-30T03:00:00Z'), undefined, 111), c = await start(page, 412, {points: [...photos(), own], mine: {}, map: false});
+    const view = page.locator('[data-diary-viewer]').first(), spot = view.locator('[data-photos-spot]'), info = async () => { await c.root.locator('[data-photos-id="O1"]').first().click(); await view.getByRole('button', {name: '메뉴', exact: true}).click(); await page.locator('#photoBarMenu').getByRole('button', {name: '정보', exact: true}).click(); };
+    await info(); await spot.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await c.ok.click(); await expect(spot).toContainText('샘동내가 넣음'); await page.goBack(); await expect(view).toHaveCount(0);
+    await c.sel.selectOption('map'); await expect(c.go).toHaveText('위치 없는 사진 136장'); await expect.poll(() => c.db.size).toBe(1);
+    own[4] = A[0]; own[5] = A[1]; await page.evaluate(() => window.KPTUPhotos.refresh()); await c.sel.selectOption('all'); await info(); await expect(spot).toHaveText('가상시 가상구 가짜동'); expect(c.state.errors).toEqual([]);
+  });
+
+  test('못 읽으면 [다시]와 함께 ‹ 지도가 있다', async ({page}) => {
+    const c = await start(page, 412); c.seen.failRead = b => b.p_all; await c.go.click(); await expect(c.root.locator('[data-nl-retry]')).toBeVisible(); await shot(page, 'loc-fail-412'); const back = c.root.locator('[data-photos-place-back]'); await expect(back).toBeVisible();
+    c.seen.failRead = () => false; await c.root.locator('[data-nl-retry]').click(); await expect(c.total).toHaveText('136장'); await back.click(); await expect(c.root.locator('[data-photos-places]')).toBeVisible();
+    await page.goBack(); await expect(c.sel).toHaveValue('all'); expect(c.state.errors.filter(x => !/photo_places|500/.test(x))).toEqual([]);
+  });
+
+  test('고르는 동안 묶음 줄 [위치 넣기]는 쉬고 아래 막대 하나가 고른 것만 넣는다', async ({page}) => {
+    const c = await start(page, 412); await c.open(); const put = c.root.locator('[data-nl-put]').first(); await expect(put).toBeEnabled(); await hold(page, c.cells.first()); await expect(put).toBeDisabled(); await shot(page, 'loc-sel-run-412');
+    await c.bar.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await expect(c.say).toHaveText('1장에 가상시 가상구 샘동'); await page.goBack(); await page.goBack(); await expect(c.bar).toBeHidden(); await expect(put).toBeEnabled(); expect(c.state.errors).toEqual([]);
+  });
+
+  test('창 단추 줄이 카드 끝에 붙고(빈 띠 없음), 묶음을 연 채 폭을 바꿔도 접힌 묶음은 꽉 찬 두 줄, 344에서 넓이 고르기 글이 잘리지 않는다', async ({page}) => {
+    const c = await start(page, 412, {points: photos(1234)}); await c.open(); const grid = c.root.locator('[data-nl-part]').first(), look = () => grid.evaluate(g => [new Set([...g.children].map(x => Math.round(x.getBoundingClientRect().top))).size, g.children.length % getComputedStyle(g).gridTemplateColumns.split(' ').length]);
+    for (const w of [412, 884, 690, 344]) { await page.setViewportSize({width: w, height: 860}); await expect.poll(look, `폭 ${w}`).toEqual([2, 0]); }
+    await c.root.locator('[data-nl-put]').first().click(); await expect(c.win.locator('[data-fake-mark]').first()).toBeVisible();
+    for (const w of [344, 412, 690]) {
+      await page.setViewportSize({width: w, height: 860});
+      const g = await c.win.evaluate(m => { const box = q => m.querySelector(q).getBoundingClientRect(), b = [...m.querySelectorAll('[data-pk-scope]')]; return {gap: box('.sfm-card').bottom - box('.sfm-foot').bottom, over: b.map(x => x.scrollWidth - x.clientWidth), right: b.at(-1).getBoundingClientRect().right, row: new Set(b.map(x => Math.round(x.getBoundingClientRect().top))).size}; });
+      expect(g.gap, `폭 ${w} 단추 줄 아래`).toBeLessThanOrEqual(1); expect(g.right, `폭 ${w} 셋째 칸`).toBeLessThanOrEqual(w - 8); expect(g.row).toBe(1); for (const o of g.over) expect(o).toBeLessThanOrEqual(0); await shot(page, `loc-scope-${w}`);
+    }
+    expect(c.state.errors).toEqual([]);
+  });
 });
 
 test.describe('PC 1280', () => {
@@ -164,6 +208,13 @@ test.describe('PC 1280', () => {
     const a = await c.cells.nth(1).boundingBox(), b = await c.cells.nth(4).boundingBox(); await page.mouse.move(a.x + 40, a.y + 40); await page.mouse.down(); await page.mouse.move(a.x + 80, a.y + 45, {steps: 3}); await page.mouse.move(b.x + 40, b.y + 40, {steps: 6}); await page.mouse.up(); await expect(c.bar).toContainText('5개 선택됨');
     const was = await c.cells.count(), cols = await grid.evaluate(g => getComputedStyle(g).gridTemplateColumns.split(' ').length); await grid.locator('[data-nl-more]').click(); await expect.poll(() => c.cells.count()).toBe(was + cols * 15); expect(await full()).toBe(0); await expect(c.bar).toContainText('5개 선택됨');
     await page.locator('[data-sf-tools="photos"] [data-photos-head-more]').click(); await page.locator('#photosHeadMenu [data-photo-size="-1"]').click(); await expect.poll(() => grid.evaluate(g => getComputedStyle(g).gridTemplateColumns.split(' ').length)).toBeGreaterThan(cols); expect(await full()).toBe(0); expect(c.state.errors).toEqual([]);
+  });
+
+  test('여러 묶음을 적는 중에 새로고침하려 하면 브라우저가 묻고 앱은 저절로 새로 열지 않는다. 다 적으면 묻지 않는다', async ({page}) => {
+    const c = await start(page, 1280, {points: photos(2500), slow: 400}); await c.open(); await c.root.locator('[data-nl-put]').first().click(); await c.often('샘동').click();
+    const ask = () => page.evaluate(() => [new Event('beforeunload', {cancelable: true}), new CustomEvent('kptu:before-reload', {cancelable: true, detail: {}})].map(e => !window.dispatchEvent(e)));
+    expect(await ask()).toEqual([false, false]); await c.ok.click(); await expect(c.root.locator('[data-nl-busy]')).toContainText('저장 중'); expect(await ask()).toEqual([true, true]);
+    await expect(c.note).toContainText('2,500장을'); expect(c.db.size).toBe(2500); expect(await ask()).toEqual([false, false]); expect(c.state.errors).toEqual([]);
   });
 
   test('장소 격자: 내가 넣은 것을 골라 [위치 지우기], 원래 위치가 있는 것은 그대로', async ({page}) => {

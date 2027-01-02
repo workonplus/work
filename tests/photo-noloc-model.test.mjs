@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../app/photo-noloc-model.mjs';
 import * as P from '../app/photo-places-model.mjs';
+import {beforeId, readPoint} from '../app/photo-places-data.js';
 import {putPlaces, readRecent} from '../app/photo-user-places.js';
 
 const KST = 9 * 3600000;
@@ -89,4 +90,14 @@ test('최근: 한꺼번에 넣은 것은 한 번만, 그 시각 앞으로 건너
   const urls = [], page = (lat, t) => Array.from({length: 50}, () => ({lat, lon: 1, updated_at: t})), pages = [page(1, 'c'), page(1, 'b'), [{lat: 2, lon: 1, updated_at: 'a'}]];
   assert.deepEqual(await readRecent({api: async u => { urls.push(u); return pages.shift(); }}), [{lat: 1, lon: 1}, {lat: 2, lon: 1}]); assert.equal(urls.length, 3); assert.match(urls[1], /updated_at=lt\.c/); assert.doesNotMatch(urls.join(), /lat=eq|lat=neq/);
   assert.deepEqual(await readRecent({api: async () => { throw new Error('404'); }}), []);
+});
+
+test('한 장만 읽기: 바로 앞 자리 글자는 바이트 차례로도 사전 차례로도 그 번호 바로 앞이다(같은 길이 이웃 번호는 걸리지 않음)', () => {
+  const near = ['X!12340', 'X!12344', 'X!12345', 'X!12346', 'X!sab9', 'X!saba', 'X!sabb', 'X!sabc', 'X!SABA', 'X!SABB'], dict = new Intl.Collator('en').compare, byte = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const cmp of [byte, dict]) for (const id of near) { const at = beforeId(id); assert.ok(cmp(at, id) < 0, `${at} < ${id}`); assert.ok(near.filter(x => x.toLowerCase() !== id.toLowerCase() && cmp(at, x) < 0 && cmp(x, id) < 0).length <= 2, id); }
+});
+test('한 장만 읽기: 서버 줄 가운데 그 번호만 쓰고, 없으면 null', async () => {
+  const sent = [], rt = rows => ({api: async (u, o) => { sent.push([u, o.body]); return {on: true, rows}; }});
+  assert.deepEqual(await readPoint(rt([['X!1', 'a'], ['X!2', 'b']]), 'X!2'), ['X!2', 'b']); assert.equal(await readPoint(rt([['X!3', 'c']]), 'X!2'), null);
+  assert.deepEqual(sent[0], ['/rest/v1/rpc/app_photo_place_points', {p_all: true, p_after: 'X!1zz', p_limit: 20}]); await assert.rejects(readPoint({api: async () => null}, 'X!2'));
 });

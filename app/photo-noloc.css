@@ -25,14 +25,19 @@
 
 .modal.photos-pk{ z-index:1010; } /* 크게 보기(1000) 위에서도 연다 */
 .photos-pk .sfm-card{ display:flex; flex-direction:column; gap:var(--ds-gap-bar); max-width:none; height:calc(100dvh - 72px); overflow:hidden; padding:var(--ds-gap-pane) 0 0; }
+/* 폰·폴드의 공용 아래 판은 카드 아래 24px를 비운다(workspace-ui.css). 이 창은 단추 줄이 카드 끝에 붙으므로 비우지 않는다. */
+.modal.photos-pk > .modal-card.sfm-card{ padding-bottom:0 !important; }
 .photos-pk .modal-head{ align-items:center; flex:none; margin:0; padding:0 var(--ds-compact-pad-x); }
 .photos-pk .modal-head h2{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
 .photos-pk .sfm-body{ flex:1 1 0; min-height:0; }
 .photos-pk .sfm-status{ padding:0 var(--ds-compact-pad-x); }
 .photos-pk .sfm-foot{ flex:none; align-items:center; margin:0; padding:var(--ds-gap-bar) var(--ds-compact-pad-x) calc(var(--ds-gap-bar) + env(safe-area-inset-bottom,0px)); border-top:var(--ds-line-width) solid var(--ds-line); }
 .photos-pk-say{ flex:1 1 0; min-width:0; overflow:hidden; font-size:var(--ds-text-row); text-overflow:ellipsis; white-space:nowrap; }
-.photos-pk-scope{ flex:none; padding:0 var(--ds-compact-pad-x); overflow-x:auto; scrollbar-width:none; }
-.photos-pk-scope .ds-seg-btn{ white-space:nowrap; }
+/* 세 칸이 한 줄에 안 들어가면(좁은 폴드 접힘·많은 장수) 장수가 칸 안 둘째 줄로 내려간다 — 글이 잘리지 않게. */
+.photos-pk-scope{ flex:none; padding:0 var(--ds-compact-pad-x); }
+.photos-pk .photos-pk-scope .ds-seg{ max-width:100%; }
+.photos-pk .photos-pk-scope .ds-seg-btn{ flex:0 1 auto; flex-wrap:wrap; align-content:center; gap:0 4px; min-width:0; }
+.photos-pk-scope .ds-seg-btn span{ white-space:nowrap; }
 .photos-pk-main{ display:flex; flex:1 1 0; flex-direction:column; gap:var(--ds-gap-bar); min-height:0; }
 .photos-pk-list{ flex:none; min-width:0; }
 .photos-pk-main.no-list .photos-pk-list{ display:none; }

@@ -53,9 +53,3 @@ export async function readRecent(rt, max = 4) {
   } catch { /* 최근 줄 없이 */ }
   return recentSpots(rows, max);
 }
-/** 사진 한 장에 내가 넣은 위치 {lat, lon} | null. 표가 아직 없거나 못 읽으면 던진다. */
-export async function readOne(rt, id) {
-  const got = await rt.api(`${TABLE}?select=lat,lon&item_id=eq.${encodeURIComponent(id)}&lat=not.is.null&limit=1`, {singleFlight: false});
-  const r = Array.isArray(got) ? got[0] : null;
-  return typeof r?.lat === 'number' && typeof r?.lon === 'number' ? {lat: r.lat, lon: r.lon} : null;
-}

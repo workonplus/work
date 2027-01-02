@@ -36,7 +36,7 @@ export function openPlacePick(o) {
   function fill(body) {
     if (o.scopes.length > 1) {
       scopeBox = make('div', 'photos-pk-scope'); const seg = make('span', 'ds-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', '넣을 사진');
-      for (const s of o.scopes) { const b = make('button', 'ds-seg-btn', `${s.text} ${many(s.items.length)}`); b.type = 'button'; b.dataset.pkScope = s.id; b.addEventListener('click', () => { scope = s; paint(); }); seg.append(b); }
+      for (const s of o.scopes) { const b = make('button', 'ds-seg-btn'); b.append(make('span', '', s.text), ' ', make('span', '', many(s.items.length))); b.type = 'button'; b.dataset.pkScope = s.id; b.addEventListener('click', () => { scope = s; paint(); }); seg.append(b); }
       scopeBox.append(seg); body.append(scopeBox);
     }
     const main = make('div', 'photos-pk-main'), list = make('div', 'photos-pk-list');

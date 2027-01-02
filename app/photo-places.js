@@ -5,8 +5,8 @@
 // - 장소가 아직 0곳인데 폰 사진 안내(허용·읽는 중·지금 읽기)가 남았으면 '보일 장소가 없다'고 하고 그 안내를 잇는다. 지도를 받는 중이면 기다림 모양 그대로 둔다('못 연다'고 하지 않는다).
 // - 지도를 못 쓰면(아직 켜지 않음·사용량 끝) 지도 대신 한 줄 + 목록. 지도가 없는 목록에도 이름 출처('Google Maps')를 적는다(구글 정책).
 // - 이 파일이 장소 칸(host 안 하나)의 유일한 그리는 곳이다. 장소 하나의 사진 격자([모두 보기])는 사진 화면의 지금 격자를 쓴다(cx.showAll).
-import {joinSources, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, cellOf, NO_NAME} from './photo-places-model.mjs';
-import {readMapConfig, readPoints, readNames, askNames, renamePlace, readPhonePlaces, readCanPut} from './photo-places-data.js';
+import {joinSources, rowItem, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, cellOf, NO_NAME} from './photo-places-model.mjs';
+import {readMapConfig, readPoints, readPoint, readNames, askNames, renamePlace, readPhonePlaces, readCanPut} from './photo-places-data.js';
 import {putPlaces} from './photo-user-places.js';
 import {putText} from './photo-noloc-model.mjs';
 import {PLACE_M, distanceM} from './time-photos-model.mjs';
@@ -271,8 +271,8 @@ export function createPhotoPlaces(cx) {
   let chain = Promise.resolve(), busy = null, lent = false, turnNo = 0; // turnNo: 서버에서 다시 읽은 자료로 바꿀 때마다(그 전에 미리 반영한 것은 다시 얹는다)
   const stamp = () => `${run}|${turnNo}`;
   const mineOf = id => { const it = held.get(id); return it?.mine ? {lat: it.lat, lon: it.lon} : null; };
-  // rows = [[번호, 위도|null, 경도|null]…]
-  function apply(rows) {
+  // rows = [[번호, 위도|null, 경도|null]…], have = 번호 → 사진(아직 안 받은 사진에 넣을 때 그 칸을 더한다: 정보 칸에서 바로 넣기)
+  function apply(rows, have = null) {
     if (!data || !rows.length) return;
     const by = new Map(rows.map(r => [r[0], r]));
     data.od = data.od.map(it => {
@@ -280,48 +280,66 @@ export function createPhotoPlaces(cx) {
       by.delete(it.id); const {lat, lon, mine, ...bare} = it;
       return r[1] === null ? bare : {...bare, lat: r[1], lon: r[2], mine: true};
     });
-    if (by.size) sig = ''; // 아직 안 받은 사진: 다음에 지도를 열 때 새로 읽는다
+    for (const r of by.values()) {
+      const it = have?.get(r[0]); if (!it || r[1] === null) { sig = ''; continue; } // 모르는 사진: 다음에 지도를 열 때 새로 읽는다
+      const {lat, lon, mine, ...bare} = it; data.od = [...data.od, {...bare, lat: r[1], lon: r[2], mine: true}]; data.odNone = Math.max(0, data.odNone - 1);
+    }
     join();
   }
   const repaint = () => { if (cx.shown() && data) paint(); cx.changed(); };
-  async function save(rows, before, was) {
+  async function save(rows, before, was, have) {
     let fresh = null;
     const back = ids => ids.map(id => { const w = before.get(id); return [id, w?.lat ?? null, w?.lon ?? null]; });
     const got = await putPlaces(rt, rows, {was: id => before.get(id), step: n => { busy.done = n; cx.changed({progress: true}); },
       reread: async () => { const r = await readPoints(rt, {all: true}); fresh = r.rows; return new Map(r.rows.map(x => [x[0], {lat: x[4], lon: x[5], mine: x[10] === true}])); }});
     const want = new Map(rows.map(r => [r[0], r])), ok = got.doneIds.map(id => want.get(id));
-    if (fresh && data) { data.od = rowsItems(fresh, 'onedrive'); data.full = true; data.odNone = 0; turnNo++; join(); apply(ok); }
+    if (fresh && data) { data.od = rowsItems(fresh, 'onedrive'); data.full = true; data.odNone = 0; turnNo++; join(); apply(ok, have); }
     else if (got.leftIds.length || got.unsureIds.length || got.badIds.length) apply(back([...got.leftIds, ...got.unsureIds, ...got.badIds]));
-    else if (was !== stamp()) apply(ok);
+    else if (was !== stamp()) apply(ok, have);
     if (got.unsureIds.length) sig = '';
     return got;
   }
-  function turn(rows, before) {
-    apply(rows); repaint(); const was = stamp();
-    const go = chain.then(async () => { busy = {done: 0, n: rows.length}; cx.changed({progress: true}); try { return await save(rows, before, was); } finally { busy = null; repaint(); } });
+  let jobs = 0; // 아직 서버에 다 적지 못한 일(차례를 기다리는 것도)
+  function turn(rows, before, have) {
+    apply(rows, have); repaint(); const was = stamp(); jobs++;
+    const go = chain.then(async () => { busy = {done: 0, n: rows.length}; cx.changed({progress: true}); try { return await save(rows, before, was, have); } finally { jobs--; busy = null; repaint(); } });
     chain = go.catch(() => {}); return go;
   }
+  // 다 적기 전에 떠나면 남은 사진은 저장되지 않는다: 앱은 저절로 새로 열지 않고, 새로고침·창 닫기에는 브라우저가 한 번 묻는다(habit-note.js와 같은 방식).
+  window.addEventListener('kptu:before-reload', e => { if (jobs) e.preventDefault(); });
+  window.addEventListener('beforeunload', e => { if (jobs) { e.preventDefault(); e.returnValue = ''; } });
   /** items에 at({lat, lon})을 넣거나(null이면 지우기) 알림 한 줄과 [되돌리기]를 띄운다. name은 알림에 쓸 이름. */
   async function put(items, at, name = '') {
     const list = new Map(items.filter(x => x.kind === 'od' && !x.video).map(x => [x.id, x])), ids = [...list.keys()]; if (!ids.length) return;
     const before = new Map(ids.map(id => [id, mineOf(id) || (list.get(id).mine ? list.get(id) : null)]));
-    const got = await turn(ids.map(id => [id, at?.lat ?? null, at?.lon ?? null]), before), some = got.doneIds.length;
+    const got = await turn(ids.map(id => [id, at?.lat ?? null, at?.lon ?? null]), before, list), some = got.doneIds.length;
     const sum = {done: some, bad: got.badIds.length, left: got.leftIds.length, unsure: got.unsureIds.length}, text = putText(sum, name || '선택한 곳', !at);
     cx.notify(text, {error: some < ids.length, ms: NOTICE_MS, ...(some ? {label: at ? `${countText(some)} 위치 넣기` : `${countText(some)} 위치 지우기`, undo: async () => { // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
-      const r = await turn(got.undo, new Map(got.undo.map(([id]) => [id, at]))), n = r.doneIds.length;
+      const r = await turn(got.undo, new Map(got.undo.map(([id]) => [id, at])), list), n = r.doneIds.length;
       return n === got.undo.length ? true : {status: 'failed', message: `${countText(n)}만 되돌렸어요 · ${countText(got.undo.length - n)}은 되돌리지 못했어요`};
     }} : {})});
   }
 
+  // ---- 사진 한 장의 위치([정보] '찍은 곳'): 지도를 안 열었어도 지도와 같은 답. 서버 함수(넣은 위치와 원본 가르기)와 joinSources(폰 사본)가 정하고 여기서는 정하지 않는다. ----
+  let phoneMap = null;
+  const phoneItem = async id => (await (phoneMap ||= Promise.resolve(data?.ph ? data.phone : Promise.resolve(cx.hide()).then(h => readPhonePlaces(phone, h)).then(v => rowsItems(v?.rows, 'phone'))).then(l => new Map(l.map(x => [x.id, x]))))).get(id) || null;
+  /** 답: {item(위치가 있으면 lat·lon·mine), can(넣을 수 있는 서버인가)} | null(색인에 없음). copies = 그 사진의 숨은 사본들. */
+  async function one(item, copies = []) {
+    if (item.kind === 'phone') { const p = await phoneItem(item.id); return typeof p?.lat === 'number' ? {item: p, can: false} : null; }
+    const row = await readPoint(rt, item.id), od = row && rowItem(row, 'onedrive'); if (!od) return null;
+    const twin = typeof od.lat !== 'number' || od.mine ? copies.find(c => c.kind === 'phone') : null, p = twin && await phoneItem(twin.id), j = joinSources({od: [od], phone: p ? [p] : []});
+    return {item: [...j.items, ...j.noloc].find(x => x.id === od.id) || od, can: row.length >= 11};
+  }
+
   return {
-    put, nameOfSpot, knownName,
+    put, nameOfSpot, knownName, one,
     /** 자료가 있게(지도를 안 열었어도). full = 위치 없는 사진까지. 못 읽으면 거짓. */
     async ready({full = false} = {}) { if (loading) await loading; if (!data || sig !== keyOf() || (full && !data.full)) await load({quiet: !!data, full}); return !!data && (!full || data.full); },
     get canPut() { return !!data?.put; }, get full() { return !!data?.full; }, get failed() { return failed; }, get busy() { return busy; },
     get noloc() { return nolocItems(); }, get phoneNone() { return data?.joined.phoneNone || 0; }, total: () => (data ? noneCount() : 0),
     /** 원래 위치가 없는 원드라이브 사진 전부(내가 넣은 것도) — 카메라 묶음을 나누는 재료. */
     bare: () => (data ? data.od.filter(x => x.mine || typeof x.lat !== 'number') : []),
-    spot: id => held.get(id) || null,
+    spot: id => (sig && held.get(id)) || null, // 새로 읽어야 할 자료(sig 없음)로는 답하지 않는다
     often: n => places.slice(0, n), find: cells => places.find(p => p.key === cells[0]) || places.find(p => cells.includes(p.key)) || null, dateOf: p => spanText(p.from, p.to, today()),
     /** 위치 고르기 창이 지도를 잠깐 빌린다(into = 놓을 칸). 못 쓰면 null. end()면 지도 화면의 보던 자리 그대로. */
     async lendMap(into, hooks) {
@@ -331,13 +349,13 @@ export function createPhotoPlaces(cx) {
       return {...p, end: () => { lent = false; p.end(); if (cx.shown() && data) paintMap(); }};
     },
     render() { if (!data || sig !== keyOf()) { if (!loading || sig !== keyOf()) void load(); } else group(); paint(); },
-    refresh() { sig = ''; },
+    refresh() { sig = ''; phoneMap = null; },
     items: () => data?.joined.items || [],
     setItems(list) { if (data) data.joined = {...data.joined, items: list}; },
     regroup() { if (data) group(); },
     drop({fromBack = false} = {}) { const l = sheetLayer; sheetLayer = null; at = null; if (!fromBack) l?.close(); },
     get place() { return at; },
-    reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; map?.stop(); map = null; mapBad = ''; },
+    reset() { run++; loading = null; data = null; failed = false; places = []; names = new Map(); naming = false; config = null; at = null; sheetLayer = null; listOpen = false; shownRows = STEP; asked.clear(); sig = ''; held = new Map(); phoneMap = null; map?.stop(); map = null; mapBad = ''; },
     view: () => map?.view() || null,
   };
 }

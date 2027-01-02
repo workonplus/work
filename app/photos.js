@@ -1507,7 +1507,7 @@ async function renderCalendar() {
 // ---- [지도](장소별 보기, 이슈 5455번 · 보기 상자로 옮김 5616번). 그리는 곳은 photo-places.js, 잇는 곳은 photos-places-link.js 하나. ----
 const placeView = createPlacesLink({allowed:() => featuresNow(rt), body, tab:() => tab, setTab:v => { nameDone(null); tab = v; }, render:() => render(),
   gone:item => hidden.has(item.id), drop:ids => ids.forEach(id => hidden.add(id)), keep:ids => ids.forEach(id => hidden.delete(id)), stopSelect:() => { select.stop(); paintSelect(); },
-  root, select, picked:() => pickedItems(), cols:() => colsFor(isWide(), colsSaved), photo:item => photoEl(item, 'small', {label:'', retry:false}), infoChanged:() => photoStripSpotChanged(), paintSelect:() => paintSelect(), notify,
+  copies:item => copiesOf(item, copyMap), root, select, picked:() => pickedItems(), cols:() => colsFor(isWide(), colsSaved), photo:item => photoEl(item, 'small', {label:'', retry:false}), infoChanged:() => photoStripSpotChanged(), paintSelect:() => paintSelect(), notify,
   newGrid, cell, painted:() => { paintSize(); paintSelect(); }, near:nearOptions, addCopies:more => { copyMap = new Map([...copyMap, ...more]); },
   create:(m, own) => m.createPhotoPlaces({...own, rt, phone, host:body, use:useSrc, hide:hideArg, notify, isStarred, photo:(item, opts) => photoEl(item, 'small', {label:'', retry:false, ...opts}), gone:item => hidden.has(item.id),
     dark:() => /dark/.test(getComputedStyle(document.documentElement).colorScheme), open:(list, i) => { placeView.useCopies(); openViewer(i, {list:() => placeView.alive(list)}); }})});
@@ -1768,7 +1768,7 @@ bindFolderPinch(body, {enabled:at => tab === 'folders' && !select.active && (fxT
 bindEdgeBack(body.closest('.view-panel') || body, {enabled:() => tab === 'folders' && !treeWide() && !fxTreeShown() && !select.active, onBack:() => fxUp()});
 const paintBodyPinch = () => { if (bodyPinch()) body.dataset.photosPinch = ''; else delete body.dataset.photosPinch; };
 function sizeChanged() { root.querySelectorAll('[data-diary-grid]').forEach(sizer.paintGrid); reparkBlocks(); placeView.resized(); paintSize(); }
-globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => paintSize());
+globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => { placeView.resized(); paintSize(); });
 const listFor = t => (t === 'trash' ? trash || [] : t === 'folders' ? (gdAt !== null ? gdFItems : pAt !== null ? pItems : fItems) : t === 'albums' ? aItems : t === PEOPLE_TAB ? uItems : inPlaces(t) ? placeView.items : t === MAP_TAB ? placeView.mapItems : items);
 const shownList = () => listFor(tab);
 function setListFor(t, list) {

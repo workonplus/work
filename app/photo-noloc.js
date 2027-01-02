@@ -17,7 +17,7 @@ const many = n => Number(n).toLocaleString('ko-KR');
 
 /**
  * cx: {body(그릴 칸), places(장소 화면 — 자료의 주인), cell(item, i), newGrid(), cols() → 한 줄 칸 수, painted()(칸 수·고르기 표시), select(고르기 상태), near(margin) → IntersectionObserver 설정,
- *  pick(scopes, trigger)(위치 창 열기)}
+ *  pick(scopes, trigger)(위치 창 열기), head(제목) → '‹ 지도' 한 줄, bare(글)(그 줄 + 기다림·못 읽음)}
  */
 export function createNoloc(cx) {
   const {body, places} = cx;
@@ -40,9 +40,7 @@ export function createNoloc(cx) {
   const dayText = d => spanText(d, d, seoulDateKey(new Date())) || '날짜 없음';
 
   function paintTop() {
-    const line = make('p', 'photos-fx-here photos-pp-here');
-    line.append(button('secondary', {'data-photos-place-back': '', 'aria-label': '지도로 돌아가기'}, '‹ 지도'), make('b', '', '위치 없는 사진'));
-    const n = make('span', 'photos-nl-total', countText(places.total())); n.dataset.nlTotal = ''; line.append(n);
+    const line = cx.head('위치 없는 사진'), n = make('span', 'photos-nl-total', countText(places.total())); n.dataset.nlTotal = ''; line.append(n);
     // 줄 오른쪽 끝: 지금은 저장하는 동안의 수만. '원본에 적는 중 n장'은 적는 프로그램이 나오는 3단계에서 이 자리에 온다(그 전에는 적는다고 말하지 않는다).
     const go = make('span', 'photos-nl-busy'); go.dataset.nlBusy = ''; go.setAttribute('role', 'status'); line.append(go);
     const out = [line];
@@ -96,8 +94,8 @@ export function createNoloc(cx) {
   }
 
   function render() {
-    if (places.failed) { io?.disconnect(); body.innerHTML = failHtml({text: '위치 없는 사진을 읽지 못했어요.', retry: 'data-nl-retry'}); return; }
-    if (!places.full) { io?.disconnect(); body.innerHTML = waitHtml({rows: 4, h: 72}); return; }
+    if (places.failed) { io?.disconnect(); cx.bare(failHtml({text: '위치 없는 사진을 읽지 못했어요.', retry: 'data-nl-retry'})); return; }
+    if (!places.full) { io?.disconnect(); cx.bare(waitHtml({rows: 4, h: 72})); return; }
     calc(); paintTop();
     const pool = new Map([...list.querySelectorAll('[data-photos-id]')].map(b => [b.dataset.photosId, b])), until = Math.max(STEP, Math.min(cells, want));
     list.replaceChildren(); built = cells = 0; want = until; grow(pool);
@@ -118,6 +116,7 @@ export function createNoloc(cx) {
       repark(); cx.painted();
     },
     paintPicks(on) {
+      for (const b of list.querySelectorAll('[data-nl-put]')) b.disabled = on; // 고르는 동안 넣기는 아래 막대 하나(고른 것만) — 묶음 줄 단추가 묶음 전체를 열어 헷갈리지 않게
       for (const b of list.querySelectorAll('[data-nl-pick]')) { b.hidden = !on; b.setAttribute('aria-pressed', String(on && dayIds(b.dataset.nlPick).every(id => cx.select.has(id)))); }
     },
     click(b) {
