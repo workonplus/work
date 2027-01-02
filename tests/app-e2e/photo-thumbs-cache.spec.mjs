@@ -113,12 +113,56 @@ test('화면 밖 첨부 사진은 받지 않는다', async ({ page }) => {
   await expect(page.locator('.diary-photo[data-state=shown]')).toHaveCount(1); expect(count().note).toBe(1);
 });
 
-test('사진 화면을 연 적 없는 새 페이지에서 로그아웃해도 작은 사본이 모두 지워지고, 토큰만 새로 받으면 남는다. 원드라이브 칸은 그대로', async ({ page }) => {
+test('사진 화면을 연 적 없는 새 페이지에서 로그아웃해도 작은 사본이 모두 지워지고, 토큰만 새로 받으면 남는다. 원드라이브 칸도 모두', async ({ page }) => {
   await openHome(page, { menuLayout: null, query: '?view=calendar' });
   const left = () => page.evaluate(async () => { await import('/app/od-thumb-cache.js'); return [await ODThumbCache.create({ space: 'photo' }).count('u:w'), await ODThumbCache.create().count('u:w')]; });
   await page.evaluate(async () => { await import('/app/od-thumb-cache.js'); const pic = () => new Blob([new Uint8Array(9)], { type: 'image/webp' }), photo = ODThumbCache.create({ space: 'photo' }); for (let i = 0; i < 6; i++) await photo.put('u:w', `fake${i}`, 'small', 'v1', pic()); await ODThumbCache.create().put('u:w', 'od1', 'small', '2026-12', pic()); });
   await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
   expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => /\/app\/diary-data\.js/.test(r.name)))).toBe(false);
   await page.evaluate(() => { const s = window.KPTURuntime.session.read(); window.KPTURuntime.session.write({ ...s, refresh_token: 'renewed' }); }); await page.waitForTimeout(300); expect(await left()).toEqual([6, 1]);
-  await page.evaluate(() => { void window.KPTUTeamAuth.logout(); }); await page.waitForURL('**/app/login/**'); expect(await left()).toEqual([0, 1]);
+  await page.evaluate(() => { void window.KPTUTeamAuth.logout(); }); await page.waitForURL('**/app/login/**'); expect(await left()).toEqual([0, 0]);
+});
+
+// 원드라이브 작은 그림(요청 5623번): 일기·사진을 연 적 없어도 나가는 모든 길에서 달 통과 옛 통이 지워지고, 옛 통을 옮기는 중이어도 되살아나지 않는다.
+const odShelves = page => page.evaluate(async () => (await globalThis['cac' + 'hes'].keys()).filter(n => n.startsWith('od-thumb')));
+const fillOd = (page, { old = 400, months = 24 } = {}) => page.evaluate(async ([old, months]) => {
+  await import('/app/od-thumb-cache.js');
+  const s = ODThumbCache.create(), pic = () => new Blob([new Uint8Array(900)], { type: 'image/jpeg' }), ym = i => `${2026 - Math.floor(i / 12)}-${String(1 + i % 12).padStart(2, '0')}`;
+  for (let i = 0; i < months; i++) await s.put('u:w', 'M' + i, 'small', ym(i), pic());
+  const box = await globalThis['cac' + 'hes'].open(ODThumbCache.NAME);
+  await Promise.all(Array.from({ length: old }, (_, i) => box.put(s.keyOf('u:w', 'small', ym(i % months), 'P' + i), new Response(pic(), { headers: { 'X-OD-Bytes': '900', 'X-OD-At': '1000' } }))));
+}, [old, months]);
+// 옮기기를 시작시키고, 몇 장 옮겨졌을 때 돌아온다.
+const moving = page => page.evaluate(async () => {
+  const s = ODThumbCache.create(), box = await globalThis['cac' + 'hes'].open(ODThumbCache.NAME), all = (await box.keys()).length;
+  window.__moved = s.monthCounts('u:w', 'small');
+  while ((await box.keys()).length === all) await new Promise(done => requestAnimationFrame(done));
+});
+const LEAVE = {
+  '로그아웃': () => { void window.KPTUTeamAuth.logout(); },
+  '세션 끝': () => { window.KPTURuntime.session.write(null); },
+};
+for (const [name, leave] of Object.entries(LEAVE)) for (const busy of [false, true]) test(`${name}: 원드라이브 작은 그림이 모두 지워진다${busy ? '(옛 통을 옮기는 중)' : ''}`, async ({ page }) => {
+  await openHome(page, { menuLayout: null, query: '?view=calendar' });
+  await fillOd(page); expect((await odShelves(page)).length).toBe(25);
+  if (busy) await moving(page);
+  await page.evaluate(leave); await page.waitForURL('**/app/login/**');
+  await expect.poll(() => odShelves(page)).toEqual([]);
+});
+test('나갈 때 다 지우지 못하고 남았어도 로그인 화면이 지운다', async ({ page }) => {
+  await openHome(page, { menuLayout: null, query: '?view=calendar' });
+  await page.evaluate(() => { void window.KPTUTeamAuth.logout(); }); await page.waitForURL('**/app/login/**');
+  await fillOd(page, { old: 5, months: 3 }); await page.reload();
+  await expect.poll(() => odShelves(page)).toEqual([]);
+});
+test('옛 통을 옮기는 중에 [비우기]: 옮기기가 끝난 뒤에도 0장', async ({ page }) => {
+  await openHome(page, { menuLayout: null, query: '?view=calendar' });
+  await fillOd(page); await moving(page);
+  await page.evaluate(async () => { await (await import('/app/diary-onedrive.js')).odKeepClear(); await window.__moved; });
+  expect(await odShelves(page)).toEqual([]);
+});
+test('다른 탭이 옛 통을 옮기는 중에 [비우기]: 그 탭도 멈추고 0장', async ({ page, context }) => {
+  await page.goto(origin); await fillOd(page); const other = await context.newPage(); await other.goto(origin); await other.evaluate(() => import('/app/od-thumb-cache.js'));
+  await moving(page); await other.evaluate(() => ODThumbCache.create().clear()); await page.evaluate(() => window.__moved);
+  expect(await odShelves(page)).toEqual([]);
 });
