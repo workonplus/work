@@ -6,9 +6,9 @@ export const uid = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 export const A = uid(1), B = uid(2), G = uid(50);
 const COLORS = {[A]: '#c96f5f', [B]: '#3f5877', [G]: '#6f8f63'};
 // marks = 서버가 없는 사진을 표시하는 새 DB(20270215000000). 기본은 옛 DB — 화면이 둘 다에서 돌아야 한다.
-export function peopleServer({asksA = 5, asksB = 2, photosA = 4, marks = false} = {}) {
+export function peopleServer({asksA = 5, asksB = 2, photosA = 4, marks = false, snooze = false} = {}) {
   const day = n => { const back = Math.floor(n / 28), m = 9 - back; return `${2026 + Math.floor(m / 12)}-${String(((m % 12) + 12) % 12 + 1).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`; }; // 얼굴이 많으면 지난해로
-  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set(), marks, syncs: [], covers: []};
+  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set(), marks, snooze, syncs: [], covers: []};
   const add = (state, who, extra = {}) => { const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'phone', item_key: `ms:${100 + n}`, box: n % 2 ? [350, 200, 550, 470] : [600, 300, 720, 460], taken_day: day(n * 5), quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra}); };
   for (let i = 0; i < photosA; i++) add('auto', A, {person_id: A});
   for (let i = 0; i < 2; i++) add('me', B, {person_id: B});
@@ -18,9 +18,9 @@ export function peopleServer({asksA = 5, asksB = 2, photosA = 4, marks = false} 
   s.list = () => {
     const faces = s.faces.filter(f => !f.gone_at);
     const face = f => f && {id: f.id, s: f.source, k: f.item_key, b: f.box}, keys = l => new Set(l.map(f => f.item_key)).size, not = f => s.nots.some(x => x.face_id === f.id && x.person_id === f.cand_person_id);
-    const groups = [...new Set(faces.filter(f => f.state === 'cluster' && s.clusters.some(c => c.id === f.cluster_id && !c.hidden_at)).map(f => f.cluster_id))].map(id => [id, faces.filter(f => f.cluster_id === id)]).filter(([, l]) => keys(l) >= 3);
+    const groups = [...new Set(faces.filter(f => f.state === 'cluster' && s.clusters.some(c => c.id === f.cluster_id && !c.hidden_at && !c.snooze)).map(f => f.cluster_id))].map(id => [id, faces.filter(f => f.cluster_id === id)]).filter(([, l]) => keys(l) >= 3);
     return {people: s.people.map(p => { const own = faces.filter(f => f.person_id === p.id); return {id: p.id, name: p.name, photos: keys(own), asks: faces.filter(f => f.cand_person_id === p.id && !not(f)).length, cover: face(own.find(f => f.id === p.cover_face_id) || own[0]) || null}; }).sort((a, b) => b.photos - a.photos),
-      groups: groups.map(([id, l]) => ({id, photos: keys(l), faces: l.slice(0, 4).map(face)})), more: 0, ...(s.marks ? {marks: true} : {})};
+      groups: groups.map(([id, l]) => ({id, photos: keys(l), faces: l.slice(0, 4).map(face)})), more: 0, ...(s.marks ? {marks: true} : {}), ...(s.snooze ? {snooze: true} : {})};
   };
   return s;
 }
@@ -58,6 +58,8 @@ export async function routePeople(page, s, {features = ['photo_people'], scan = 
   await page.route(u => u.origin === 'https://od-face.example.test', r => r.fulfill({status: 200, contentType: 'image/svg+xml', headers: {'access-control-allow-origin': '*'}, body: picture(s.faces.filter(f => f.item_key === decodeURIComponent(new URL(r.request().url()).pathname).split('/').pop().replace('.svg', '')))}));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_list', async r => { s.calls.push('list'); if (s.hold) await new Promise(ok => setTimeout(ok, s.hold)); return s.fail === 'list' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: s.list()}); });
+  // 안 모으기 미루기(DB 20270216000000): 켜고 끄기만. 기간·장수는 DB 시험이 지킨다.
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_snooze', r => { const b = r.request().postDataJSON(); s.calls.push(`snooze ${b.p_on}`); if (s.fail === 'write') return r.fulfill({status: 500, json: {message: 'x'}}); s.clusters.find(c => c.id === b.p_group).snooze = b.p_on; return r.fulfill({status: 204, body: ''}); });
   // 없는 사진 표시(DB 20270215000000과 같은 답): 폰이 알려 준 것만 표시·되살리고, 잇기는 s.link(옛 번호, 새 번호)로 시험이 정한다.
   await page.route(u => u.origin === SB && /\/rpc\/app_photo_people_(phone|sync)$/.test(u.pathname), r => {
     if (!s.marks) return r.fulfill({status: 404, json: {code: 'PGRST202', message: 'x'}});

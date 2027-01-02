@@ -33,7 +33,7 @@
 | [맞아요] | 화면 | `me` + `person_id`, 그 얼굴의 '그 사람 아님' 짝은 지움 |
 | [아니에요]·[이 사람 아님] | 화면 | `app_photo_face_nots`에 짝 한 줄 → 얼굴은 `pending`, 세 칸 비움 |
 | 이름 붙이기 | 화면 | 사람 줄 만들기 → 묶음의 얼굴을 `auto` + `person_id`로 → 묶음 줄 지우기 |
-| [안 모으기] | 화면 | `app_photo_clusters.hidden_at` = 지금 |
+| [안 모으기] | 화면 | 서버 함수 `app_photo_people_snooze` — `snooze_until`까지 목록에서 빠짐, 지우지 않음([photo-people-snooze.md](photo-people-snooze.md)). 옛 DB에서는 `hidden_at` = 지금 |
 | 숨긴 지 10분 지난 묶음 정리 | 폰 | 얼굴은 `ignored` + 숫자값 비움, 묶음 줄 지움 |
 | 합치기·되돌리기 | 화면 | 서버 함수 `app_photo_people_merge`·`app_photo_people_unmerge` |
 | 사람 삭제 | 화면 | 사람 줄 지우기(그 사람 얼굴도 함께 지워짐) |

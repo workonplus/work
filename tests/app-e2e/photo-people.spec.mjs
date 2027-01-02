@@ -132,6 +132,11 @@ test.describe('이름', () => {
     const s = peopleServer(); await start(page, 412, s); await naming(page); await box(page).locator('[data-pp-hide]').tap(); await expect(box(page)).toHaveCount(0); await expect(root(page).locator('[data-pp-group]')).toHaveCount(0);
     await expect.poll(() => !!s.clusters[0].hidden_at).toBe(true); await undo(page); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); await expect.poll(() => s.clusters[0].hidden_at).toBe(null);
   });
+  test('안 모으기(새 서버): 지우는 칸을 쓰지 않고 미루며, 되돌리기, 저장을 못 하면 제자리', async ({page}) => {
+    const s = peopleServer({snooze: true}); await start(page, 412, s); await naming(page); await box(page).locator('[data-pp-hide]').tap(); await expect(page.getByText('이 사람은 당분간 안 보여요')).toBeVisible(); await expect(root(page).locator('[data-pp-group]')).toHaveCount(0);
+    await expect.poll(() => s.clusters[0].snooze).toBe(true); expect(s.clusters[0].hidden_at).toBe(null); await undo(page); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); await expect.poll(() => s.clusters[0].snooze).toBe(false);
+    s.fail = 'write'; await root(page).locator(`[data-pp-group="${G}"]`).tap(); await box(page).locator('[data-pp-hide]').tap(); await expect(page.getByText('저장하지 못했어요. 다시 눌러 주세요.')).toBeVisible(); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1);
+  });
   test('옮기다 실패하면 알리고 묶음이 제자리, 얼굴은 하나도 사라지지 않는다', async ({page}) => {
     const s = peopleServer(); await start(page, 412, s); const n = s.faces.length; await naming(page); s.fail = 'move'; await name(page).fill('다온'); await save(page).tap();
     await expect(page.getByText('저장하지 못했어요. 다시 눌러 주세요.')).toBeVisible(); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); expect(s.faces).toHaveLength(n); expect(s.faces.filter(f => f.cluster_id === G)).toHaveLength(3); await expect.poll(() => s.people.length).toBe(2);

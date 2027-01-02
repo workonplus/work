@@ -218,7 +218,7 @@ export function createPhotoPeople(ctx) {
       },
       onSubmit: async () => { const name = cleanName(input.value), why = nameTrouble(name, list.people, {told}); if (why) { told = name; input.focus(); return why; } join(g, null, name); return true; }});
     const hide = button('secondary photos-name-hide', {'data-pp-hide': ''}); hide.textContent = '안 모으기';
-    hide.addEventListener('click', () => { w.close(); change(l => ({...l, groups: l.groups.filter(x => x.id !== g.id)}), '이 사람은 안 모아요', () => hideGroup(rt, g.id, true), () => hideGroup(rt, g.id, false), '안 모으기'); });
+    hide.addEventListener('click', () => { w.close(); change(l => ({...l, groups: l.groups.filter(x => x.id !== g.id)}), list.snooze ? '이 사람은 당분간 안 보여요' : '이 사람은 안 모아요', () => hideGroup(rt, g.id, true), () => hideGroup(rt, g.id, false), '안 모으기'); });
     w.modal.querySelector('.sfm-foot').prepend(hide);
     // 얼굴을 더 보여 준다(목록에는 넷뿐). 못 읽으면 넷만.
     facesOf({group: g.id}, 14).then(v => { const seen = new Set(g.faces.map(f => f.id)); strip.append(...v.faces.filter(f => !seen.has(f.id)).slice(0, 10).map(f => faceEl(f, 'photos-face', true))); }).catch(() => {});
