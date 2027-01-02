@@ -275,7 +275,7 @@ class PhotoClipTest {
         assertTrue(runCatching { PhotoClipRules.off("$line\n$line", fakeDict) }.isFailure)
         // 앱이 목록을 실제로 읽어 넘긴다.
         val clip = File("src/github/java/kr/or/kptu/work/PhotoClip.kt").readText()
-        assertTrue(clip.contains("PhotoClipRules.OFF_ASSET") && clip.contains("seen, off)"))
+        assertTrue(clip.contains("PhotoClipRules.OFF_ASSET") && clip.contains("mine, off, seen)"))
         // 닮은 사진 숫자 묶음은 훑기 판이 아니라 모델 판을 쓴다(다시 훑기가 숫자 묶음을 다시 올리지 않게).
         for (f in listOf("PhotoWords.kt", "PhotoLooks.kt")) {
             val src = File("src/main/java/kr/or/kptu/work/$f").readText()

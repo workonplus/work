@@ -39,7 +39,7 @@ class PhotoClip private constructor(
 
     /** 작은 그림(긴 변 480 안) 한 장 → 찾는 말. seen = 사진 숫자 묶음을 받을 곳(PHO5, 닮은 사진 찾기에 다시 씀). */
     fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> =
-        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, seen, off)
+        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, off, seen)
 
     /** PHO5: 작은 그림 한 장 → 사진 숫자 묶음만(찾는 말은 이미 만든 사진). 글자 인식은 하지 않는다. */
     fun look(bitmap: Bitmap): FloatArray = encode(input(bitmap))

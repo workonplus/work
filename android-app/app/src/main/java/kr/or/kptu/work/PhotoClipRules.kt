@@ -337,7 +337,7 @@ object PhotoClipRules {
         return out.values.toList()
     }
 
-    /** 사진 하나 훑기(모델 실행만 바깥에서 넣음 — 시험은 가짜 모델로 돈다). encode = 모델 입력 → 사진 숫자 묶음, text = 글자 인식(필요할 때만 부름), seen = 사진 숫자 묶음을 받을 곳(닮은 사진 찾기, PHO5). */
+    /** 사진 하나 훑기(모델 실행만 바깥에서 넣음 — 시험은 가짜 모델로 돈다). encode = 모델 입력 → 사진 숫자 묶음, text = 글자 인식(필요할 때만 부름), off = 붙이지 않을 낱말, seen = 사진 숫자 묶음을 받을 곳(닮은 사진 찾기, PHO5). */
     fun scan(
         input: FloatArray,
         encode: (FloatArray) -> FloatArray,
@@ -347,8 +347,8 @@ object PhotoClipRules {
         lock: Lock,
         m: Manifest,
         mine: List<String> = emptyList(),
-        seen: ((FloatArray) -> Unit)? = null,
         off: Set<Int> = emptySet(),
+        seen: ((FloatArray) -> Unit)? = null,
     ): List<PhotoWordsRules.Word> {
         val image = encode(input)
         // PHO5 ⑤: 같은 사진 숫자 묶음을 '닮은 사진' 찾기에도 쓴다(다시 계산하지 않게 넘겨줌). 폰 밖으로는 PhotoLooks가 길이 1 float16으로만 보낸다.
