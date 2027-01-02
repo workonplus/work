@@ -36,6 +36,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _cornerMenu = new("화면 구석 칸");
     private readonly ToolStripMenuItem _desktopTileItem = new("바탕화면 칸");
     private readonly ToolStripMenuItem _doorItem = new("복둥닷컴에서 이 PC 보기");
+    private readonly ToolStripMenuItem _photoMenu = new("사진 위치 적기");
+    private readonly ToolStripMenuItem _photoStateItem = new("꺼짐") { Enabled = false };
+    private readonly ToolStripMenuItem _photoStopItem = new("멈추기");
     private readonly ToolStripMenuItem _restartForUpdateItem = new("새 버전으로 다시 시작") { Visible = false };
     private readonly SettingsStore _settings = new(AppPaths.Settings);
     private readonly AutoStartManager _autoStart;
@@ -46,6 +49,9 @@ internal sealed class TrayApp : ApplicationContext
     private readonly HttpWebUserVerifier _webUsers = new();
     private readonly CachedWebUserVerifier _webUsersCached;
     private PcDoor? _door;
+    // PHOTO-위치넣기(docs/design/photo-location.md 3절): off until the menu turns it on. Nothing outside this PC's menu can start it.
+    private readonly HttpPhotoPlacesApi _photoApi = new();
+    private readonly PhotoPlacesRunner _photos;
     private CancellationTokenSource? _signInCts;
     private StatusForm? _status;
     private PasteForm? _paste;
@@ -73,10 +79,15 @@ internal sealed class TrayApp : ApplicationContext
         _processor.Finished += f => Ui(() => OnFinished(f));
         _processor.Changed += () => Ui(RefreshTray);
 
+        _photos = new PhotoPlacesRunner(_photoApi, _auth, new OneDrivePc(), new PcFiles(AppPaths.Root), AppPaths.PhotoPlaces, _log);
+        _photos.Changed += () => Ui(RefreshPhotoMenu);
+
         if (_store.RecoverInterrupted() > 0) _log.Write(LogCode.QueueRecovered);
 
         _tray = new NotifyIcon { Icon = AppIcon.ForTray(), Visible = true, Text = TrayStatus.Name };
         _tray.ContextMenuStrip = BuildMenu();
+        _photoShown = _photos.State; // what it stopped for last time is not announced again
+        RefreshPhotoMenu();
         _tray.DoubleClick += (_, _) => HelperForm.ShowOrFocus();
         _helperWait = ThreadPool.RegisterWaitForSingleObject(_helperSignal, (_, _) => Ui(HelperForm.ShowOrFocus), null, Timeout.Infinite, false);
 
@@ -105,6 +116,7 @@ internal sealed class TrayApp : ApplicationContext
         }
         _log.Write(LogCode.Started);
         _ = Task.Run(PumpAsync);
+        _ = Task.Run(() => _photos.RunAsync(_stop.Token));
         _wake.Release();
         RefreshJunkLabel();
         RefreshTray();
@@ -144,6 +156,22 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(_desktopTileItem);
         _doorItem.Click += (_, _) => ToggleDoor();
         menu.Items.Add(_doorItem);
+        _photoMenu.DropDownItems.Add(_photoStateItem);
+        foreach (var (step, text) in new[] { (10, "10장 적고 멈추기"), (200, "200장 적고 멈추기"), (0, "나머지 모두 적기") })
+        {
+            var item = new ToolStripMenuItem(text) { Tag = step };
+            item.Click += (_, _) => StartPhotos(step);
+            _photoMenu.DropDownItems.Add(item);
+        }
+        _photoStopItem.Click += (_, _) => _photos.Stop();
+        _photoMenu.DropDownItems.Add(_photoStopItem);
+        _photoMenu.DropDownItems.Add("결과 보기", null, (_, _) =>
+        {
+            var (state, held) = (_photos.State, _photos.Held);
+            MessageBox.Show(_photos.Look(m => PhotoWords.Result(state, m, held)), "사진 위치 적기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
+        _photoMenu.DropDownOpening += (_, _) => RefreshPhotoMenu();
+        menu.Items.Add(_photoMenu);
         _autoStartItem.Click += (_, _) => ToggleAutoStart();
         menu.Items.Add(_autoStartItem);
         _restartForUpdateItem.Click += (_, _) => RestartForUpdate();
@@ -187,6 +215,33 @@ internal sealed class TrayApp : ApplicationContext
         ToastForm.Show(on
             ? "바탕화면 칸을 켰어요. 눌러서 끌면 위치를 옮길 수 있어요."
             : "바탕화면 칸을 껐어요. 트레이 메뉴에서 다시 켤 수 있어요.");
+    }
+
+    // ---- 사진 위치 적기 ----
+
+    private void StartPhotos(int step)
+    {
+        var what = step == 0 ? "남은 사진 모두" : $"사진 {step}장";
+        if (MessageBox.Show($"원드라이브에 있는 {what}의 원본에 위치를 적을까요?\n적기 전에 원본을 따로 보관하고, 사진 그림은 바꾸지 않아요.",
+                "사진 위치 적기", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (!_photos.Start(step)) ToastForm.Show("사진 위치 적기를 켜지 못했어요.", true);
+        RefreshPhotoMenu();
+    }
+
+    private PhotoState _photoShown = PhotoState.Off;
+
+    private void RefreshPhotoMenu()
+    {
+        var state = _photos.State;
+        _photoStateItem.Text = _photos.Look(m => PhotoWords.State(state, m));
+        _photoMenu.Checked = _photos.On;
+        _photoStopItem.Enabled = _photos.On;
+        foreach (var item in _photoMenu.DropDownItems.OfType<ToolStripMenuItem>())
+            if (item.Tag is int step) item.Enabled = _photos.CanStart(step);
+        // A notice only when it stops by itself: the turn is over or something needs a look.
+        if (state != _photoShown && state >= PhotoState.Finished)
+            ToastForm.Show($"사진 위치 적기: {_photoStateItem.Text}", state != PhotoState.Finished);
+        _photoShown = state;
     }
 
     // ---- 복둥닷컴에서 이 PC 보기 ----
@@ -324,6 +379,7 @@ internal sealed class TrayApp : ApplicationContext
         _desktopTile.Dispose();
         _paste?.Dispose();
         CloseDoor();
+        _photos.WaitUntilQuiet(TimeSpan.FromSeconds(10));
         _tray.Visible = false;
         _log.Write(LogCode.Stopped);
         _updates.ApplyAndRestart();
@@ -351,6 +407,7 @@ internal sealed class TrayApp : ApplicationContext
         switch (outcome)
         {
             case SignInOutcome.Ok:
+                _photos.Wake();
                 ToastForm.Show("로그인됐어요. 기다리던 항목을 보냅니다.");
                 Kick();
                 RefreshJunkLabel();
@@ -429,6 +486,7 @@ internal sealed class TrayApp : ApplicationContext
         _desktopTile.Dispose();
         _paste?.Dispose();
         CloseDoor();
+        _photos.WaitUntilQuiet(TimeSpan.FromSeconds(10));
         _tray.Visible = false;
         _log.Write(LogCode.Stopped);
         ExitThread();
@@ -655,6 +713,7 @@ internal sealed class TrayApp : ApplicationContext
             _authClient.Dispose();
             _door?.Dispose();
             _webUsers.Dispose();
+            _photoApi.Dispose();
         }
         base.Dispose(disposing);
     }

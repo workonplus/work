@@ -125,6 +125,29 @@ public class SourceRulesTests
     }
 
     [Fact]
+    public void Photo_places_start_only_from_the_tray_menu_and_only_one_file_can_change_an_existing_photo()
+    {
+        // PHOTO-위치넣기(docs/design/photo-location.md 3절): no web page, file or server answer can start it or hand it a path.
+        string Read(string project, string file) => File.ReadAllText(Path.Combine(Root(), "src", project, file));
+        foreach (var file in new[] { "PcDoor.cs", "PcEdit.cs", "PcTransfer.cs", "QueueProcessor.cs", "LaunchArgs.cs" })
+            Assert.DoesNotContain("Photo", Read("BasketDrop.Core", file));
+        Assert.Equal(new[] { "PhotoPlacesRunner.cs", "TrayApp.cs" },
+            Sources().Where(f => Regex.IsMatch(File.ReadAllText(f), @"PhotoPlacesRunner\(")).Select(Path.GetFileName).OrderBy(n => n));
+        var tray = Read("BasketDrop", "TrayApp.cs");
+        Assert.Single(Regex.Matches(tray, @"_photos\.Start\("));
+        Assert.Contains("item.Click += (_, _) => StartPhotos(step);", tray);
+        Assert.Equal(2, Regex.Matches(tray, @"_photos\.WaitUntilQuiet\(").Count); // quit and restart for an update
+        // The one place that opens an existing file for writing, and the API that only sends numbers and codes.
+        Assert.Equal(new[] { "PhotoPlaceWriter.cs" },
+            Sources().Where(f => File.ReadAllText(f).Contains("FileMode.Open, FileAccess.ReadWrite")).Select(Path.GetFileName));
+        var writer = Read("BasketDrop.Core", "PhotoPlaceWriter.cs");
+        foreach (var banned in new[] { "HttpClient", "ILog", "_log", "File.Move", "File.Delete", "File.Copy" }) Assert.DoesNotContain(banned, writer);
+        foreach (var file in new[] { "PhotoPlacesRunner.cs", "PhotoVault.cs", "JpegExif.cs", "PhotoPlacesApi.cs" })
+            Assert.DoesNotMatch(@"Log\.Write\([^)]*(Path|Name|Lat|Lon|Item)\b", Read("BasketDrop.Core", file));
+        Assert.Contains("new { p_device = device, p_rows = new[] { new[] { row.Item, row.Rev, why == null ? \"done\" : \"fail\", why } } }", Read("BasketDrop.Core", "PhotoPlacesApi.cs"));
+    }
+
+    [Fact]
     public void The_first_run_cleanup_only_touches_the_old_send_to_shortcut_and_history_file()
     {
         var legacy = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "LegacyEntries.cs"));
