@@ -20,7 +20,7 @@ do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20270221000000')
      or not (to_regclass('public.app_photo_descs') is null and not exists (select 1 from pg_proc where proname in ('app_photo_desc_save', 'app_photo_desc_drive') and pronamespace in ('public'::regnamespace, 'private'::regnamespace)))
-     or not (exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset) and exists (select 1 from pg_proc where oid = to_regprocedure('private.app_workspace_has_feature(uuid,text)') and prosecdef and has_function_privilege('authenticated', oid, 'execute')))
+     or not (exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset) and exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_feature_workspaces(text)') and prosecdef and proretset and has_function_privilege('authenticated', oid, 'execute')) and exists (select 1 from pg_proc where oid = to_regprocedure('private.app_workspace_has_feature(uuid,text)') and prosecdef and has_function_privilege('authenticated', oid, 'execute')))
      or not ((select count(*) from pg_attribute where attrelid = to_regclass('public.app_onedrive_photos') and not attisdropped and attname in ('item_id', 'name', 'size_bytes', 'taken_day', 'trashed_at')) = 5 and not has_table_privilege('authenticated', 'public.app_onedrive_photos', 'select') and to_regclass('public.app_onedrive_photos_day_idx') is not null)
      or not (exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.app_photo_find(text[],date,date,integer)') and md5(p.prosrc) = '77f3364d7b3c245b464b5c049344e95c' and not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and p.proacl::text !~ '(^|[{,])=')) then
     raise exception 'PHOTO_DESCS_PREREQUISITE_CHANGED; stop';
@@ -49,9 +49,9 @@ grant insert (workspace_id, source, item_key, body, photo_sigs, taken_day) on ta
 create policy photo_descs_owner_select on public.app_photo_descs for select to authenticated
   using (workspace_id = any (array(select private.app_my_owner_workspaces())));
 create policy photo_descs_owner_insert on public.app_photo_descs for insert to authenticated
-  with check (workspace_id = any (array(select private.app_my_owner_workspaces())) and private.app_workspace_has_feature(workspace_id, 'full_app'));
+  with check (workspace_id = any (array(select private.app_my_owner_workspaces())) and workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 create policy photo_descs_owner_delete on public.app_photo_descs for delete to authenticated
-  using (workspace_id = any (array(select private.app_my_owner_workspaces())) and private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())) and workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 
 -- 지문 셈은 화면(app/photo-desc-store.js photoSig)과 같다.
 create function private.app_photo_desc_drive(p_sigs text[], p_days date[]) returns table (item_key text, sig text, taken_day date)

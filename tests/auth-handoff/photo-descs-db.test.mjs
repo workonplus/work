@@ -33,6 +33,9 @@ const prerequisites=`
    $$ select exists(select 1 from public.app_operator_features f where f.workspace_id=p_workspace and f.feature=p_feature) $$;
   create or replace function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as
    $$ select m.workspace_id from public.app_workspace_members m where m.user_id=(select auth.uid()) and m.role='owner' $$;
+  create or replace function private.app_my_feature_workspaces(p_feature text) returns setof uuid language sql stable security definer set search_path='' as
+   $$ select f.workspace_id from public.app_operator_features f join public.app_workspace_members m on m.workspace_id=f.workspace_id and m.role='owner' where m.user_id=(select auth.uid()) and f.feature=p_feature $$;
+  grant execute on function private.app_my_feature_workspaces(text) to authenticated;
   grant execute on function private.app_workspace_has_feature(uuid,text),private.app_my_owner_workspaces() to authenticated;
   alter table public.app_workspace_members enable row level security;
   grant select on public.app_workspace_members to authenticated;
