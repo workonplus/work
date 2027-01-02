@@ -12,6 +12,8 @@ import {openFormModal} from './small-form-modal.js';
 import {compileFind} from './find-match-model.mjs';
 import {slotImg, slotLoading, slotFailed} from './img-slot.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
+import {bindToggleGrid} from './photo-grid-drag.js';
+import {createFaceLane} from './face-lane.js';
 
 const TWICE_MS = 400; // 같은 자리를 빠르게 두 번 누른 둘째 누름은 새로 나온 단추가 받지 않는다
 const AGAIN_MS = 700; // 못 받은 얼굴을 저절로 한 번 더 받기까지
@@ -31,20 +33,22 @@ export function createPhotoPeople(ctx) {
   const no = new Set();       // 확인 화면에서 '아니에요'로 누른 얼굴
   let sending = Promise.resolve();
 
+  const lane = createFaceLane();
   // 얼굴 칸: 폰의 작은 그림에서 상자 자리만 보이게. 못 받으면 저절로 한 번 더 받고, 그래도 안 되면 공용 칸의 ↻(tap = 단추 안이 아닌 칸이라 눌러서 다시 받는다).
   function faceEl(face, className = 'photos-face', tap = false) {
     const box = make('span', className); box.setAttribute('aria-hidden', 'true');
     if (!face) { box.dataset.none = ''; return box; }
-    const img = make('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; box.append(img);
+    const img = make('img'); img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; box.append(img);
     let tries = 0;
-    const show = src => slotImg(box, img, src, {passive: !tap, retry: tap ? load : null, onShown: () => {
-      const c = faceCrop(face.box, img.naturalWidth, img.naturalHeight); if (!c) return;
+    const show = (src, done = () => {}) => slotImg(box, img, src, {passive: !tap, retry: tap ? load : null, onShown: () => {
+      done(); const c = faceCrop(face.box, img.naturalWidth, img.naturalHeight); if (!c) return;
       for (const k of ['width', 'height', 'left', 'top']) img.style[k] = `${c[k]}%`;
-    }, onFailed: () => { if (tries++) return; slotLoading(box); setTimeout(() => { if (box.isConnected) load(); }, AGAIN_MS); }});
+    }, onFailed: () => { done(); if (tries++) return; slotLoading(box); setTimeout(() => { if (box.isConnected) load(); }, AGAIN_MS); }});
     const load = () => {
-      if (onPhoneKey(face.key)) { show(phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box))); return; }
+      // 폰: 보이는 칸부터 몇 장씩만(face-lane.js). 주소는 차례가 됐을 때 만든다(그사이 앱 열쇠가 바뀔 수 있다).
+      if (onPhoneKey(face.key)) { slotLoading(box); lane(box, done => show(phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box)), done)); return; }
       // 원드라이브: 주소는 여러 장을 한 번에 묻는 사진 대기열(od-thumb-loader)로. 못 받으면 ↻.
-      slotLoading(box); odPhotoUrl(face.key, OD_SIZE, {rt}).then(show, e => slotFailed(box, tap ? load : null, e?.code || 'error', {passive: !tap}));
+      slotLoading(box); odPhotoUrl(face.key, OD_SIZE, {rt}).then(src => show(src), e => slotFailed(box, tap ? load : null, e?.code || 'error', {passive: !tap}));
     };
     if (onPhoneKey(face.key)) load(); else whenNear(box, load);
     return box;
@@ -98,6 +102,14 @@ export function createPhotoPeople(ctx) {
   // ---- 지운 사진의 얼굴 빼기 ----
   // 얼굴 줄은 사진을 지운 뒤에도 서버에 남는다. 그대로 두면 받을 수 없는 그림이라 얼굴 칸이 빈다 → 지금 있는 사진의 얼굴만 보인다. 서버 줄은 지우지 않는다(다른 폰에는 있을 수 있음).
   const alive = async faces => new Set((await photosOf(faces.map(f => f.key))).map(keyOf));
+  // 묻는 얼굴도 같다: 지운 사진의 얼굴은 그림을 받을 수 없어 ↻만 남았다 → 빼고 세고, 몇 장인지 한 줄로 알린다.
+  const lostAsks = new Map(); // 사람 번호 → 이 폰에 없어 뺀 얼굴 수
+  const lessLost = v => { let n = 0; const people = v.people.map(p => { const k = Math.min(p.asks, lostAsks.get(p.id) || 0); n += k; return k ? {...p, asks: p.asks - k} : p; }); return n ? {...v, people, asks: Math.max(0, v.asks - n)} : v; };
+  async function askable(groups) {
+    const all = groups.flatMap(g => g.faces); if (!all.length) return groups;
+    let on; try { on = await alive(all); } catch { return groups; } if (!on.size) return groups; // 폰에 못 물었으면 받은 그대로
+    return groups.map(g => ({...g, lost: g.faces.filter(f => !on.has(f.key)).length, faces: g.faces.filter(f => on.has(f.key))}));
+  }
   const kept = async faces => { const on = await alive(faces); return faces.filter(f => on.has(f.key)); };
   async function living(v) {
     const all = [...v.people.map(p => p.cover), ...v.groups.flatMap(g => g.faces)].filter(Boolean); if (!all.length) return v;
@@ -112,7 +124,7 @@ export function createPhotoPeople(ctx) {
   async function loadList() {
     const mine = run; let again; failed = false;
     // 받는 사이 내가 바꿨으면 그 답은 옛것이라 버리고, 저장이 끝난 뒤 다시 받는다.
-    try { do { await sending; again = edits; const [v, at_] = await Promise.all([readPeople(rt).then(living), phone.scan?.() ?? null]); if (mine !== run) return; scanned = at_; if (again === edits) { list = v; listAt = Date.now(); } } while (again !== edits); }
+    try { do { await sending; again = edits; const [v, at_] = await Promise.all([readPeople(rt).then(living), phone.scan?.() ?? null]); if (mine !== run) return; scanned = at_; if (again === edits) { list = lessLost(v); listAt = Date.now(); } } while (again !== edits); }
     catch { if (mine === run) failed = !list; }
     finally { if (mine === run) { loading = null; if (ctx.shown() && at.k === 'home') paintHome(); } }
   }
@@ -382,29 +394,44 @@ export function createPhotoPeople(ctx) {
   // ---- 맞는지 확인(한꺼번에 보고 아닌 것만 빼기) ----
   async function loadAsks() {
     const mine = asks = {loading: true, groups: []};
-    try { await sending; if (!list) list = await living(await readPeople(rt)); const got = await readAsks(rt); mine.groups = groupAsks(got, list.people); sending = sending.then(() => tidyAsks(rt, got)).catch(() => {}); } catch { mine.failed = true; }
+    try { await sending; if (!list) list = lessLost(await living(await readPeople(rt))); const got = await readAsks(rt), all = await askable(groupAsks(got, list.people));
+      if (asks === mine) { takeLost(all); mine.lost = all.reduce((n, g) => n + (g.lost || 0), 0); } mine.groups = all.filter(g => g.faces.length); sending = sending.then(() => tidyAsks(rt, got)).catch(() => {}); } catch { mine.failed = true; }
     mine.loading = false; if (asks === mine && ctx.shown()) paintAsks();
+  }
+  // 뺀 수가 바뀐 만큼만 목록의 '확인할 사진' 수를 고친다(이미 뺀 것을 또 빼지 않게).
+  function takeLost(groups) {
+    for (const g of groups) {
+      const now = g.lost || 0, more = now - (lostAsks.get(g.person.id) || 0); lostAsks.set(g.person.id, now);
+      const p = list.people.find(x => x.id === g.person.id); if (!more || !p) continue;
+      p.asks = Math.max(0, p.asks - more); list.asks = Math.max(0, list.asks - more);
+    }
   }
   function askSection(g) {
     const sec = make('section', 'photos-ask'), top = make('div', 'photos-ask-top'), words = make('div'), faces = make('div', 'photos-ask-faces'), save = button('primary photos-ask-save', {'data-pp-judge': g.person.id});
     sec.setAttribute('aria-label', `${g.person.name} 맞는지 확인`);
     words.append(make('b', '', `${g.person.name} 맞나요?`), make('small', '', `${g.faces.length}장 · 아닌 얼굴만 눌러 빼기`)); top.append(faceEl(g.person.cover), words);
     const word = () => { save.textContent = judgeWord(g.faces.length, g.faces.filter(f => no.has(f.id)).length); };
+    const marks = new Map();
     for (const f of g.faces) {
       const b = button('photos-ask-face', {'data-pp-face': f.id}), tag = make('span');
       const mark = () => { const out = no.has(f.id); b.setAttribute('aria-pressed', String(out)); b.setAttribute('aria-label', `${dayWord(f.day)} 얼굴 빼기`); tag.textContent = out ? '아니에요' : dayWord(f.day); };
       b.append(faceEl(f, 'photos-face is-square'), tag); mark();
-      b.addEventListener('click', () => { if (no.has(f.id)) no.delete(f.id); else no.add(f.id); mark(); word(); }); faces.append(b);
+      b.addEventListener('click', () => { if (no.has(f.id)) no.delete(f.id); else no.add(f.id); mark(); word(); }); marks.set(f.id, mark); faces.append(b);
     }
+    // 꾹 눌러 끌기(PC는 마우스 끌기·Shift+누르기) = 지나간 칸을 한꺼번에. 손짓은 사진 격자와 같은 부품.
+    bindToggleGrid(faces, {keyOf: t => t.closest('[data-pp-face]')?.dataset.ppFace ?? null, order: () => g.faces.map(f => f.id), items: () => no, apply: next => {
+      for (const [id, mark] of marks) { const on = next.has(id); if (on === no.has(id)) continue; if (on) no.add(id); else no.delete(id); mark(); } word();
+    }});
     word(); save.addEventListener('click', () => judge(g)); sec.append(top, faces, save); return sec;
   }
   function paintAsks() {
     const out = [backRow('맞는지 확인', '')];
-    if (!asks.loading && !asks.failed) out.push(...asks.groups.map(askSection));
+    if (!asks.loading && !asks.failed) out.push(...asks.groups.map(g => (g.el ||= askSection(g)))); // 한 사람을 저장해도 남은 사람의 칸은 그대로 둔다(그림을 다시 받지 않게)
     host.replaceChildren(...out);
     if (asks.loading) host.insertAdjacentHTML('beforeend', waitHtml({rows: 3, h: 72}));
     else if (asks.failed) host.insertAdjacentHTML('beforeend', failHtml({text: '확인할 사진을 읽지 못했어요.', retry: 'data-pp-asks-retry'}));
     else if (!asks.groups.length) host.insertAdjacentHTML('beforeend', emptyHtml('확인할 사진이 없어요.'));
+    if (asks.lost) host.append(make('p', 'photos-muted', `이 폰에 없는 사진 ${asks.lost}장은 빼고 보여요.`));
   }
   // 화면에 바로 반영하고 서버는 뒤에서. 저장은 차례대로 하나씩(되돌리기가 앞 저장을 앞지르지 않게). 실패하면 그 묶음을 제자리에 돌려놓는다.
   function count(g, yes, all) { edits++; list.asks = Math.max(0, list.asks + all); const p = list.people.find(x => x.id === g.person.id); if (p) { p.asks = Math.max(0, p.asks + all); p.photos = Math.max(0, p.photos + yes); } listAt = 0; }
@@ -444,6 +471,6 @@ export function createPhotoPeople(ctx) {
     inside: () => at.k !== 'home', photos: () => at.k === 'person',
     // 다른 보기로 가거나 화면을 떠남: 겹을 닫고 목록 자리로(다시 그리지 않음).
     drop({fromBack = false} = {}) { io?.disconnect(); const l = layer; layer = null; at = {k: 'home'}; page = null; asks = null; no.clear(); ctx.setItems([]); if (l && !fromBack) l.close(); },
-    reset() { run++; faceMap.clear(); od.clear(); scanned = null; pageOld = false; list = null; listAt = 0; loading = null; failed = false; homeY = 0; this.drop({fromBack: true}); },
+    reset() { run++; lostAsks.clear(); faceMap.clear(); od.clear(); scanned = null; pageOld = false; list = null; listAt = 0; loading = null; failed = false; homeY = 0; this.drop({fromBack: true}); },
   };
 }

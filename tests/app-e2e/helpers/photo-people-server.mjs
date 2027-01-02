@@ -6,7 +6,7 @@ export const uid = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 export const A = uid(1), B = uid(2), G = uid(50);
 const COLORS = {[A]: '#c96f5f', [B]: '#3f5877', [G]: '#6f8f63'};
 export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
-  const day = n => `2026-${String(10 - Math.floor(n / 28)).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`;
+  const day = n => { const back = Math.floor(n / 28), m = 9 - back; return `${2026 + Math.floor(m / 12)}-${String(((m % 12) + 12) % 12 + 1).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`; }; // 얼굴이 많으면 지난해로
   const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set()};
   const add = (state, who, extra = {}) => { const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'phone', item_key: `ms:${100 + n}`, box: n % 2 ? [350, 200, 550, 470] : [600, 300, 720, 460], taken_day: day(n * 5), quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra}); };
   for (let i = 0; i < photosA; i++) add('auto', A, {person_id: A});

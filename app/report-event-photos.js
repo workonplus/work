@@ -8,6 +8,7 @@
 // - '그 시각 사진 미리 고르기'(time-photos.js, BIZ-보고할일정 ⑤)는 그대로 — 이 줄은 그 아래 따로 있다. 모양은 그 줄의 공용 칸(.tp-item)을 그대로 쓴다.
 import {eventPhotoUrl, isEventPhoto, cleanFiles} from './event-files.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
+import {bindToggleGrid} from './photo-grid-drag.js'; // 꾹 눌러 끌기·Shift+누르기
 import {announceDock} from './upload-progress.js';
 import {loadDocumentCategories, documentCategories} from './document-categories.js';
 import {eventPhotoHead, eventPhotoNote, linkBody, linkOutcome, linkFailNotice} from './report-event-photos-model.mjs';
@@ -70,6 +71,9 @@ export function mountEventPhotoPick(host, {busy = () => false, rt = () => window
     b.setAttribute('aria-pressed', String(picked.has(id)));
     paintHead();
   });
+  bindToggleGrid(strip, {keyOf: t => t.closest('[data-ev-item]')?.dataset.evItem ?? null, order: () => photos.map(f => f.drive_file_id), items: () => picked, enabled: () => !busy(), apply: next => {
+    picked = new Set(next); for (const b of strip.children) b.setAttribute('aria-pressed', String(picked.has(b.dataset.evItem))); paintHead();
+  }});
   async function reset(next) {
     const mine = ++run;
     event = next?.id ? {id: String(next.id), calendarId: String(next.calendarId || 'primary')} : null;

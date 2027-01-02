@@ -33,8 +33,11 @@ test('PC: [이미지] › [원드라이브] 고르기 창 → 사진 두 장 = �
   await expect(dlg.locator('[data-ppick-key]')).toHaveCount(2);
   expect(odCalls).toContain('library');
   await expect(dlg.locator('[data-ppick-ok]')).toBeDisabled();
+  // 마우스로 끌면 지나간 사진이 함께 바뀌고(첫 칸이 고른 칸이면 모두 풀림), Shift+누르기는 앞에 누른 칸부터.
+  const sweep = async () => { const [a, b] = await Promise.all([0, 1].map(i => dlg.locator('[data-ppick-key]').nth(i).boundingBox())); await page.mouse.move(a.x + 20, a.y + 20); await page.mouse.down(); await page.mouse.move(b.x + 30, b.y + 20, { steps: 5 }); await page.mouse.up(); };
+  await sweep(); await expect(dlg.locator('[data-ppick-ok]')).toHaveText('넣기 2'); await sweep(); await expect(dlg.locator('[data-ppick-ok]')).toHaveText('넣기');
   await dlg.locator('[data-ppick-key]').nth(0).click();
-  await dlg.locator('[data-ppick-key]').nth(1).click();
+  await dlg.locator('[data-ppick-key]').nth(1).click({ modifiers: ['Shift'] });
   await expect(dlg.locator('[data-ppick-ok]')).toHaveText('넣기 2');
   await dlg.locator('[data-ppick-ok]').click();
   await expect(dlg).toHaveCount(0);

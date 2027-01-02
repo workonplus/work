@@ -7,8 +7,8 @@
 // 기기 저장 없음(그림 주소는 사진 메뉴처럼 이 탭 메모리만). 폰 사진은 그 폰 앱 안에만 있어 여기서 가리키지 않는다(보드 [이미지] › [폰]은 지금처럼 올려서 사진 카드).
 const PAGE = 60, MAX = 50;
 const NAMES = Object.freeze({onedrive:'원드라이브', gdrive:'구글 드라이브'});
-const deps = () => Promise.all([import('./diary-onedrive.js'), import('./gdrive-photos.js'), import('./photo-sources-model.mjs'), import('./photo-view.js'), import('./wait-state.js')])
-  .then(([od, gd, model, view, wait]) => ({od, gd, model, view, wait}));
+const deps = () => Promise.all([import('./diary-onedrive.js'), import('./gdrive-photos.js'), import('./photo-sources-model.mjs'), import('./photo-view.js'), import('./wait-state.js'), import('./photo-grid-drag.js')])
+  .then(([od, gd, model, view, wait, drag]) => ({od, gd, model, view, wait, drag}));
 
 // 사진 칸 그림: 바로 빈 칸을 돌려주고 그림 부품을 불러온 뒤 그 안에 사진 칸을 넣는다(판 그리기를 기다리게 하지 않음).
 export function photoCell(src, key, size = 'small', {rt = window.KPTURuntime} = {}) {
@@ -31,7 +31,7 @@ let open = null;
 // onPick([{photo_src, photo_key, w, h}]) — 고른 순서대로. 닫으면(취소·Esc·뒤로) 아무것도 하지 않는다.
 export async function openPhotoPick({src, trigger = null, rt = window.KPTURuntime, onPick = () => {}} = {}) {
   if (open || !NAMES[src]) return false;
-  const {od, gd, model, wait} = await deps(); // 기다림·없음·실패 표시는 공용 wait-state.js
+  const {od, gd, model, wait, drag} = await deps(); // 기다림·없음·실패 표시는 공용 wait-state.js
   const dlg = document.createElement('dialog');
   dlg.className = 'nb-ppick'; dlg.setAttribute('aria-label', `${NAMES[src]} 사진 선택`);
   dlg.innerHTML = `<div class="nb-ppick-head"><span class="nb-ppick-title">${NAMES[src]} 사진</span><button type="button" class="icon-btn" data-ppick-close aria-label="닫기" title="닫기">✕</button></div>`
@@ -78,6 +78,13 @@ export async function openPhotoPick({src, trigger = null, rt = window.KPTURuntim
     else { if (picked.size >= MAX) { note.innerHTML = wait.emptyHtml(`한 번에 ${MAX}장까지`); return; } picked.set(key, {photo_src:src, photo_key:key, el:b}); b.setAttribute('aria-selected', 'true'); }
     paintOk();
   });
+  // 꾹 눌러 끌기·Shift+누르기로 여러 장 한꺼번에(사진 격자와 같은 부품).
+  drag.bindToggleGrid(grid, {keyOf:t => t.closest('[data-ppick-key]')?.dataset.ppickKey ?? null, order:() => [...grid.children].map(b => b.dataset.ppickKey), items:() => new Set(picked.keys()), apply:next => {
+    for (const key of [...picked.keys()]) if (!next.has(key)) picked.delete(key);
+    for (const b of grid.children) { const key = b.dataset.ppickKey; if (next.has(key) && !picked.has(key) && picked.size < MAX) picked.set(key, {photo_src:src, photo_key:key, el:b}); b.setAttribute('aria-selected', String(picked.has(key))); }
+    if (next.size > MAX) note.innerHTML = wait.emptyHtml(`한 번에 ${MAX}장까지`);
+    paintOk();
+  }});
   more.addEventListener('click', () => void page());
   dlg.querySelector('[data-ppick-close]').addEventListener('click', close);
   dlg.querySelector('[data-ppick-cancel]').addEventListener('click', close);
