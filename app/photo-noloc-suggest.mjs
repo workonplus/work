@@ -70,7 +70,7 @@ export function guessShift(run, ev) {
 }
 export const shiftText = h => (h ? `${h > 0 ? '+' : '−'}${Math.abs(h)}시간` : '0시간');
 
-/** 사진들 → 제안 묶음 [{key, sg: {at, why, day}|null, items}]. 나온 차례 그대로, 3시간 넘게 차이 나는 것은 따로 묶는다. shift = 시간. */
+/** 사진들 → 제안 묶음 [{key, sg: {at, why, day}|null, items}]. 권하지 않는 사진이 맨 앞(제안 줄이 없어 뒤에 두면 앞 제안에 드는 것처럼 보인다), 제안은 나온 차례 그대로. 3시간 넘게 차이 나는 것은 따로 묶는다. shift = 시간. */
 export function splitBySuggest(items, ev, shift = 0) {
   const by = new Map();
   for (const it of items) {
@@ -80,7 +80,7 @@ export function splitBySuggest(items, ev, shift = 0) {
     if (n.gap < g.sg.gap) { g.sg.gap = n.gap; g.sg.at = n.at; } // 넣을 점 = 시각이 가장 가까운 사진이 찍힌 자리
     g.sg.why = Math.max(g.sg.why, whyOf(n.gap)); // 말은 가장 먼 것 기준(부풀리지 않게)
   }
-  return [...by.values()];
+  return [...by.values()].sort((a, b) => (a.sg ? 1 : 0) - (b.sg ? 1 : 0));
 }
 /** 날짜 칸들(photo-noloc-model.mjs sectionsOf)의 묶음을 제안마다 나눈다. shiftOf(run) → 시간 | null(권하지 않음). 묶음의 첫 칸에 lead(묶음 줄을 그릴 자리)와 남은 사진 전부(whole). */
 export function withSuggest(sections, ev, shiftOf) {

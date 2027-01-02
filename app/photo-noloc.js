@@ -94,7 +94,7 @@ export function createNoloc(cx) {
       }
       if (p.sg) {
         const line = make('div', 'photos-nl-sg'), name = make('b'); line.dataset.nlSg = p.key; line.innerHTML = PIN; putName(name, p.sg.at);
-        const say = make('span'); say.append(make('span', 'photos-nl-why', WHY[p.sg.why]), make('span', 'photos-nl-n', ` · ${countText(p.items.length)}`)); // 좁으면 근거가 줄고 장수는 늘 다 보인다
+        const say = make('span'), [, near, rest] = /^(.*?)(에? 찍음)$/.exec(WHY[p.sg.why]); say.append(make('span', '', near), make('span', 'photos-nl-rest', rest), make('span', '', ` · ${countText(p.items.length)}`)); // 좁으면 '에 찍음'만 빠지고 '3시간 안 · 장수'는 늘 다 보인다
         line.append(name, say, button('secondary', {'data-nl-give': p.key, 'aria-label': `${countText(p.items.length)} 이 위치로`}, '이 위치로')); el.append(line);
       }
       const grid = cx.newGrid(); grid.dataset.nlPart = p.key; cells += fillGrid(grid, p, pool); el.append(grid);

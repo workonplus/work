@@ -288,11 +288,29 @@ for (const width of [1280, 690, 412, 344]) {
   });
 }
 
+test.describe('제안 · 좁은 폭 344', () => {
+  test.use(phoneUse(344));
+  test('묶음 줄의 시각과 근거의 뜻·장수가 잘리지 않는다', async ({page}) => {
+    const c = await start(page, 344, {points: hints()}); await c.open(); const run = c.root.locator('[data-nl-day="2026-10-20"] [data-nl-run]'), cut = l => l.evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== 'visible').map(e => e.textContent)); await expect(run).toContainText('23:05~01:18');
+    expect(await cut(c.root.locator('[data-nl-run] > span'))).toEqual([]); expect(await cut(c.root.locator('[data-nl-sg] span'))).toEqual([]); await side(page, run.locator('[data-nl-clock]')); await side(page, run.locator('[data-nl-put]')); await shot(page, 'sg-narrow-344');
+    await c.root.locator('[data-nl-mode="sg"]').click(); const why = c.root.locator('[data-nl-day="2026-12-01"] [data-nl-sg] > span'); await expect(why.first()).toBeVisible(); expect(await why.evaluateAll(l => l.map(e => e.innerText))).toEqual(['같은 날 · 1장', '3시간 안 · 2장']); expect(await cut(c.root.locator('[data-nl-sg] span'))).toEqual([]); expect(c.state.errors).toEqual([]);
+  });
+});
+
 test.describe('제안 · 빠르기와 고르기', () => {
   test.use({viewport: {width: 1280, height: 860}, timezoneId: 'Asia/Seoul'});
   test('고르는 동안 제안 단추는 쉰다. 묶음의 일부에 넣어도 남은 줄은 그대로', async ({page}) => {
     const c = await start(page, 1280, {points: hints()}); await c.open(); await c.cells.first().click({button: 'right'}); await page.locator('#photosPhotoMenu').getByRole('button', {name: '선택', exact: true}).click(); for (const q of ['[data-nl-give]', '[data-nl-bulk]', '[data-nl-put]']) await expect(c.root.locator(q).first()).toBeDisabled();
     await c.root.locator('[data-photos-sel-off]').filter({visible: true}).first().click(); const give = c.root.locator('[data-nl-give]'); await expect(give.first()).toBeEnabled(); await give.first().click(); await expect(c.root.locator('[data-nl-day="2026-11-14"] [data-nl-run]')).toHaveCount(1); await expect(c.root.locator('[data-nl-day="2026-11-14"] [data-nl-sg]')).toHaveCount(1); expect(c.state.errors).toEqual([]);
+  });
+  test('권하지 않는 사진은 그날 맨 앞에 있어 제안 줄 아래에 붙지 않는다', async ({page}) => {
+    const c = await start(page, 1280, {points: hints()}); await c.open(); await c.root.locator('[data-nl-mode="all"]').click(); const day = c.root.locator('[data-nl-day="2026-12-01"]'); await expect(day.locator('[data-photos-id="S5"]')).toBeVisible(); await shot(page, 'sg-all-1280');
+    // 사진마다 바로 위에 있는 줄: 스크린샷 위에는 제안 줄이 없고, 제안 줄 아래에는 적힌 장수만큼만 있다.
+    expect(await day.evaluate(d => { const out = []; let line = ''; for (const el of d.children) { if (el.dataset.nlSg) line = el.querySelector(':scope > span').textContent; else if (el.dataset.nlPart) out.push([line, [...el.querySelectorAll('[data-photos-id]')].map(x => x.dataset.photosId).join()]); } return out; })).toEqual([['', 'S5'], ['같은 날 찍음 · 1장', 'S3'], ['3시간 안에 찍음 · 2장', 'S2,S1']]); expect(c.state.errors).toEqual([]);
+  });
+  test('[한꺼번에 넣기]로 넣은 곳도 위치 창 \'최근\'에 나온다', async ({page}) => {
+    const c = await start(page, 1280, {points: hints()}), recent = c.win.locator('[data-pk-spot="recent"]'); await c.open(); const put = c.root.locator('[data-nl-day="2026-10-20"] [data-nl-put]'); await put.click(); await expect(c.often('숲속동')).toBeVisible(); await expect(recent).toHaveCount(0); await page.goBack(); await expect(c.win).toHaveCount(0);
+    await c.root.locator('[data-nl-bulk]').click(); await page.locator('#photosPlaceBulk [data-sfm-ok]').click(); await expect(c.note).toContainText('302장에 위치를 넣었어요'); await put.click(); await expect(recent).toHaveText([/숲속동/, /언덕동/]); expect(c.state.errors).toEqual([]);
   });
   test('1만 5천 장에 위치 있는 사진 7천 장: 제안을 더해도 여는 시간과 그리는 칸 수가 그대로', async ({page}) => {
     const start0 = t0('2026-07-30', '12:00'), loose = Array.from({length: 9700}, (_, i) => row(`D${i}`, `2026${i}.jpg`, start0 - i * 2 * 3600000, undefined, 90000 + i)), refs = Array.from({length: 7000}, (_, i) => row(`E${i}`, `e${i}.jpg`, start0 - i * 2.7 * 3600000, [10 + (i % 90) / 20, 127 + (i % 70) / 20], 200000 + i));

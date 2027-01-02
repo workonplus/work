@@ -51,7 +51,7 @@ export function createPlacesLink(cx) {
   function renderNoloc() {
     if (noloc && now.full) { noloc.render(); return; }
     bare(waitHtml({rows: 4, h: 72}));
-    void (nolocLoad ||= Promise.all([import('./photo-noloc.js'), now.ready({full: true})]).then(([m]) => { noloc ||= m.createNoloc({...cx, places: now, pick: openPick, head, bare, give: (list, at, name) => { mineSpots.unshift(at); put(list, at, name); }, giveSets: sets => { cx.stopSelect(); void now.putSets(sets); }}); }, () => null).then(() => { nolocLoad = null; }))
+    void (nolocLoad ||= Promise.all([import('./photo-noloc.js'), now.ready({full: true})]).then(([m]) => { noloc ||= m.createNoloc({...cx, places: now, pick: openPick, head, bare, give: (list, at, name) => { mineSpots.unshift(at); put(list, at, name); }, giveSets: sets => { mineSpots.unshift(...sets.map(s => s.at)); cx.stopSelect(); void now.putSets(sets); }}); }, () => null).then(() => { nolocLoad = null; }))
       .then(() => { if (cx.tab() !== NOLOC_TAB) return; if (noloc) noloc.render(); else bare(failHtml({retry: 'data-photos-noloc-retry'})); });
   }
   // 고르기 막대 한 줄(아래, 하단바 위): ✕ · n개 · 전체 선택 · [위치 넣기].

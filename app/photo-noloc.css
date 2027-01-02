@@ -10,16 +10,20 @@
 #appView #photosView .photos-nl-run span{ flex:1 1 0; min-width:0; overflow:hidden; color:var(--kptu-muted); text-overflow:ellipsis; white-space:nowrap; }
 #appView #photosView :is(.photos-nl-run,.photos-nl-bar) button.primary{ position:relative; flex:none; width:auto; margin:0; white-space:nowrap; }
 #appView #photosView .photos-nl-bulk{ flex:none; width:auto; margin:0 0 0 auto; }
-/* 제안 한 줄: 곳 이름 · 근거 · 장수 [이 위치로]. 모자라면 근거가 먼저 줄고 단추는 늘 다 보인다. */
+/* 제안 한 줄: 곳 이름 · 근거 · 장수 [이 위치로]. 모자라면 곳 이름이 줄고 근거·장수·단추는 늘 다 보인다. */
 #appView #photosView .photos-nl-sg{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-width:0; min-height:var(--ds-bar-touch); font-size:var(--ds-text-meta); }
 #appView #photosView .photos-nl-pin{ flex:none; width:12px; height:12px; color:var(--kptu-muted); }
 #appView #photosView .photos-nl-sg b{ flex:0 1 auto; min-width:0; overflow:hidden; font-weight:400; text-overflow:ellipsis; white-space:nowrap; }
-#appView #photosView .photos-nl-sg > span{ display:flex; flex:1 1 0; min-width:0; color:var(--kptu-muted); }
-#appView #photosView .photos-nl-why{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#appView #photosView .photos-nl-n{ flex:none; white-space:pre; }
+#appView #photosView .photos-nl-sg > span{ flex:1 0 auto; color:var(--kptu-muted); white-space:nowrap; }
 #appView #photosView .photos-nl-sg button{ position:relative; flex:none; width:auto; margin:0; white-space:nowrap; }
 #appView #photosView .photos-nl-run .photos-nl-clock{ position:relative; flex:none; width:auto; min-height:var(--ds-compact-height-sm); margin:0; padding:0 4px; border:0; background:none; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:400; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
 #appView #photosView .photos-nl-run .photos-nl-clock.is-odd{ color:var(--kptu-warning,var(--kptu-ink)); }
+/* 좁은 폰·접은 폴드: 근거는 '3시간 안'까지만, 시계 단추는 묶음 줄 아래로 내려 찍은 시각이 잘리지 않게. */
+@media (max-width:400px){
+  #appView #photosView .photos-nl-rest{ display:none; }
+  #appView #photosView .photos-nl-run:has(.photos-nl-clock){ flex-wrap:wrap; row-gap:0; }
+  #appView #photosView .photos-nl-run .photos-nl-clock{ order:1; flex:1 0 100%; padding:0; text-align:left; }
+}
 #appView #photosView .photos-nl-more{ aspect-ratio:1; width:100%; height:auto; min-width:0; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:var(--kptu-primary-soft); box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:400; }
 #appView #photosView .photos-nl-foot{ display:block; height:1px; }
 #appView #photosView .photos-nl-bar:not([hidden]){ top:auto; height:auto; min-height:var(--kptu-touch-target); margin:0; padding:0 var(--ds-gap-bar); overflow:visible; border-bottom:0; }

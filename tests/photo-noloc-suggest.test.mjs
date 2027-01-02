@@ -66,3 +66,8 @@ test('날짜 칸에 얹기: 묶음 줄은 첫 칸에만 남은 장수 전부로,
   const sg = S.keepParts(got, p => p.sg); assert.deepEqual(sg.map(s => s.day), [D]); assert.equal(sg[0].parts.filter(p => p.lead).length, 1); const ro = S.keepParts(got, p => p.run); assert.deepEqual(ro.map(s => s.n), [120]);
   const off = S.withSuggest(M.sectionsOf(all, runs), ev, () => null).find(s => s.day === D).parts.filter(p => p.run); assert.deepEqual(off.map(p => [p.sg, p.items.length, p.lead]), [[null, 120, true]]);
 });
+
+test('권하지 않는 사진은 제안보다 앞에 온다(뒤에 붙으면 앞 제안에 드는 것처럼 보인다). 제안끼리는 나온 차례 그대로', () => {
+  const ev = S.evidenceOf([real('r', at(D, '12:00'), P1)]), items = [it('c', at(D, '20:00')), it('b', at(D, '13:00')), it('s', at(D, '12:30'), {name: 'Screenshot_1.png'}), it('k', at(D, '12:20'), {name: 'KakaoTalk_2.jpg'}), it('x', at(D, '12:10'), {approx: true})];
+  assert.deepEqual(S.splitBySuggest(items, ev).map(g => [g.sg && g.sg.why, g.items.map(x => x.id).join()]), [[null, 's,k,x'], [2, 'c'], [0, 'b']]);
+});
