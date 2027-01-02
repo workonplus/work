@@ -10,6 +10,8 @@ await partStyles('photo-place-pick');
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const many = n => Number(n).toLocaleString('ko-KR');
 export const PICK_ID = 'photosPlacePick';
+// 창의 뒤로가기 칸이 먼저 빠진 뒤에 넣는다: 넣기는 고르기 겹도 닫으므로, 두 겹이 한꺼번에 닫히면 뒤로가기가 한 칸 더 가 격자까지 닫혔다.
+export function closeThen(modal, close, go) { const h = window.KPTUMobileModalHistory; if (h?.closeThen) h.closeThen(modal, go); else { close(); go(); } return true; }
 
 /**
  * o: {title, scopes:[{id, text, items}](하나면 고르기 줄 없음), recent:[{lat, lon}], often:[{lat, lon, n, rep, when}], known(at) → 이름|null, ask(at) → Promise<이름|''>,
@@ -59,12 +61,9 @@ export function openPlacePick(o) {
   }
   const {modal, close} = openFormModal({id: PICK_ID, className: 'photos-pk', title: o.title, okLabel: '넣기', cancel: false, trigger: o.trigger, fill,
     onClose: () => { closed = true; map?.end(); map = null; },
-    // 창의 뒤로가기 칸이 먼저 빠진 뒤에 넣는다: 넣기는 고르기 겹도 닫으므로, 두 겹이 한꺼번에 닫히면 뒤로가기가 한 칸 더 가 격자까지 닫혔다.
     onSubmit: async () => {
       if (!at) return '위치를 선택해 주세요';
-      const go = () => o.pick(scope.items, at, text), h = window.KPTUMobileModalHistory;
-      if (h?.closeThen) h.closeThen(modal, go); else { close(); go(); }
-      return true;
+      return closeThen(modal, close, () => o.pick(scope.items, at, text));
     }});
   modal.querySelector('.sfm-foot').prepend(say); paint();
   void o.map(mapBox, {tap: p => choose(p), place: p => choose(p)}).then(got => {

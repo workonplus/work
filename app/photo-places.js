@@ -309,13 +309,17 @@ export function createPhotoPlaces(cx) {
   window.addEventListener('kptu:before-reload', e => { if (jobs) e.preventDefault(); });
   window.addEventListener('beforeunload', e => { if (jobs) { e.preventDefault(); e.returnValue = ''; } });
   /** items에 at({lat, lon})을 넣거나(null이면 지우기) 알림 한 줄과 [되돌리기]를 띄운다. name은 알림에 쓸 이름. */
-  async function put(items, at, name = '') {
-    const list = new Map(items.filter(x => x.kind === 'od' && !x.video).map(x => [x.id, x])), ids = [...list.keys()]; if (!ids.length) return;
+  const put = (items, at, name = '') => putSets([{items, at}], name || '선택한 곳');
+  /** 여러 곳에 한꺼번에([한꺼번에 넣기]): sets = [{items, at}]. 저장도 알림도 [되돌리기]도 한 번이다. name = null이면 곳 이름 없이 장수만. */
+  async function putSets(sets, name = null) {
+    const list = new Map(), to = new Map(), at = sets[0]?.at || null; // at 없음 = 지우기
+    for (const s of sets) for (const x of s.items) if (x.kind === 'od' && !x.video) { list.set(x.id, x); to.set(x.id, s.at); }
+    const ids = [...list.keys()]; if (!ids.length) return;
     const before = new Map(ids.map(id => [id, mineOf(id) || (list.get(id).mine ? list.get(id) : null)]));
-    const got = await turn(ids.map(id => [id, at?.lat ?? null, at?.lon ?? null]), before, list), some = got.doneIds.length;
-    const sum = {done: some, bad: got.badIds.length, left: got.leftIds.length, unsure: got.unsureIds.length}, text = putText(sum, name || '선택한 곳', !at);
+    const got = await turn(ids.map(id => [id, to.get(id)?.lat ?? null, to.get(id)?.lon ?? null]), before, list), some = got.doneIds.length;
+    const sum = {done: some, bad: got.badIds.length, left: got.leftIds.length, unsure: got.unsureIds.length}, text = putText(sum, name, !at);
     cx.notify(text, {error: some < ids.length, ms: NOTICE_MS, ...(some ? {label: at ? `${countText(some)} 위치 넣기` : `${countText(some)} 위치 지우기`, undo: async () => { // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
-      const r = await turn(got.undo, new Map(got.undo.map(([id]) => [id, at])), list), n = r.doneIds.length;
+      const r = await turn(got.undo, new Map(got.undo.map(([id]) => [id, to.get(id)])), list), n = r.doneIds.length;
       return n === got.undo.length ? true : {status: 'failed', message: `${countText(n)}만 되돌렸어요 · ${countText(got.undo.length - n)}은 되돌리지 못했어요`};
     }} : {})});
   }
@@ -332,7 +336,7 @@ export function createPhotoPlaces(cx) {
   }
 
   return {
-    put, nameOfSpot, knownName, one,
+    put, putSets, nameOfSpot, knownName, one,
     /** 자료가 있게(지도를 안 열었어도). full = 위치 없는 사진까지. 못 읽으면 거짓. */
     async ready({full = false} = {}) { if (loading) await loading; if (!data || sig !== keyOf() || (full && !data.full)) await load({quiet: !!data, full}); return !!data && (!full || data.full); },
     get canPut() { return !!data?.put; }, get full() { return !!data?.full; }, get failed() { return failed; }, get busy() { return busy; },
