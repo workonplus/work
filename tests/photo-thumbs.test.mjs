@@ -58,7 +58,7 @@ test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르�
 function shelf(t) {
   const stores = new Map(), url = k => typeof k === 'string' ? k : k.url, saved = Object.getOwnPropertyDescriptor(globalThis, 'caches');
   const make = () => { const rows = new Map(); return {rows, match: async k => rows.get(url(k))?.clone(), put: async (k, v) => { rows.delete(url(k)); rows.set(url(k), v.clone()); }, delete: async k => rows.delete(url(k)), keys: async () => [...rows.keys()].map(u => ({url: u}))}; };
-  const fake = {open: async n => { if (!stores.has(n)) stores.set(n, make()); return stores.get(n); }, delete: async n => stores.delete(n)};
+  const fake = {open: async n => { if (!stores.has(n)) stores.set(n, make()); return stores.get(n); }, delete: async n => stores.delete(n), has: async n => stores.has(n), keys: async () => [...stores.keys()], match: async (k, {cacheName}) => (stores.has(cacheName) ? (await fake.open(cacheName)).match(k) : undefined)};
   Object.defineProperty(globalThis, 'caches', {configurable: true, writable: true, value: fake});
   t.after(() => { delete globalThis.caches; if (saved) Object.defineProperty(globalThis, 'caches', saved); });
   return Object.assign(() => [...stores.get('photo-thumb-v1')?.rows.keys() || []].map(u => new URL(u).pathname), {fake});
@@ -88,8 +88,8 @@ test('다른 사람은 앞 사람의 사본을 받지 못하고, 키에는 주�
   await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.deepEqual(keys(), ['/__photo-thumb/v1/u1%3Aws1/small/v1/a']);
   assert.equal(await T.findThumb('a', b, {ver: 'v1'}), null); assert.equal(b.calls.length, 1); await tick(); assert.deepEqual(keys(), [], '다음 사람이 쓸 때 앞 사람 것은 치운다');
   await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.equal(keys().length, 1);
-  await globalThis.ODThumbCache.clearPhotos(); assert.deepEqual(keys(), []);
-  const slow = globalThis.ODThumbCache.create({space: 'photo'}), late = slow.put('u1:ws1', 'z', 'small', 'v1', new Blob(['x'], {type: 'image/webp'})); await globalThis.ODThumbCache.clearPhotos(); await late; assert.deepEqual(keys(), [], '비우기 전에 넣기 시작한 그림도 남지 않는다');
+  await globalThis.ODThumbCache.clearAll(); assert.deepEqual(keys(), []);
+  const slow = globalThis.ODThumbCache.create({space: 'photo'}), late = slow.put('u1:ws1', 'z', 'small', 'v1', new Blob(['x'], {type: 'image/webp'})); await globalThis.ODThumbCache.clearAll(); await late; assert.deepEqual(keys(), [], '비우기 전에 넣기 시작한 그림도 남지 않는다');
 });
 test('받는 사이 계정이 바뀌면 그 그림을 두지 않는다', async t => {
   const keys = shelf(t), rt = person('u1', 'ws1', new Set(['a--v1']), {onAsk: who => { who.user = {id: 'u2'}; who.workspace = {id: 'ws2'}; }});

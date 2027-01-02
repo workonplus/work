@@ -32,21 +32,26 @@ export function wordTarget(item) {
   return {source, key, day: /^\d{4}-\d{2}-\d{2}$/.test(item?.day || '') ? item.day : null};
 }
 
-// 서버 줄 → 보이는 칩(숨긴 자동 말은 빠짐). 자동 말 먼저(점선 칩), 그 뒤 내 말(색 칩), 각자 넣은 순서.
+// 지금 쓰지 않는 줄: 사람이 지운 자동 말(hidden_at) 또는 서버 규칙(app_photo_word_shown — 옛 인식기·낮은 점수·빼는 낱말)이 쓰지 않는 자동 말(shown=false).
+// 지운 말은 어디서도 다시 권하지 않지만, 규칙이 쓰지 않는 말은 없는 말과 같다(다시 넣으면 그 줄이 내 말이 된다).
+const unused = r => r?.origin === 'auto' && r.shown === false && !r.hidden_at;
+const gone = r => !!r?.hidden_at || unused(r);
+
+// 서버 줄 → 보이는 칩(숨긴 자동 말·쓰지 않는 자동 말은 빠짐). 자동 말 먼저(점선 칩), 그 뒤 내 말(색 칩), 각자 넣은 순서.
 export function chipsOf(rows) {
-  const live = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.word === 'string' && !r.hidden_at);
+  const live = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.word === 'string' && !gone(r));
   const at = r => String(r.created_at || '');
   return [...live.filter(r => r.origin === 'auto').sort((a, b) => at(a).localeCompare(at(b))),
     ...live.filter(r => r.origin !== 'auto').sort((a, b) => at(a).localeCompare(at(b)))];
 }
 
-// 말 더하기: 이미 보이는 같은 말이면 아무것도 안 함, 숨긴 자동 줄이면 그 줄을 내 말로 되살림, 없으면 새 줄.
+// 말 더하기: 이미 보이는 같은 말이면 아무것도 안 함, 숨긴(또는 쓰지 않는) 자동 줄이면 그 줄을 내 말로 되살림, 없으면 새 줄.
 export function planAdd(rows, word) {
   const w = tidyWord(word);
   if (!w) return {op: 'none', why: 'empty'};
   const list = Array.isArray(rows) ? rows : [];
-  const hit = list.find(r => same(r.word, w));
-  if (hit && !hit.hidden_at) return {op: 'none', why: 'have'};
+  const hits = list.filter(r => same(r.word, w)), hit = hits[0];
+  if (hits.some(r => !gone(r))) return {op: 'none', why: 'have'};
   if (hit) return {op: 'revive', id: hit.id, word: hit.word};
   if (list.filter(r => r.origin !== 'auto').length >= ME_MAX) return {op: 'none', why: 'full'};
   return {op: 'insert', word: w};
@@ -83,9 +88,9 @@ export function withCopyWords(own, copyRows) {
   const key = r => String(r?.word ?? '').toLowerCase();
   const mine = (Array.isArray(own) ? own : []).filter(r => r && typeof r.word === 'string');
   const rest = (Array.isArray(copyRows) ? copyRows : []).filter(r => r && typeof r.word === 'string');
-  const block = new Set([...mine.map(key), ...rest.filter(r => r.hidden_at).map(key)]);
+  const block = new Set([...mine.filter(r => !unused(r)).map(key), ...rest.filter(r => r.hidden_at).map(key)]);
   const out = [...mine];
-  for (const r of rest) { if (r.hidden_at || block.has(key(r))) continue; block.add(key(r)); out.push(r); }
+  for (const r of rest) { if (gone(r) || block.has(key(r))) continue; block.add(key(r)); out.push(r); }
   return out;
 }
 
@@ -120,7 +125,7 @@ export function nearbyOf(item, list, {minutes = NEAR_MIN, distance = NEAR_METERS
 }
 export function suggestWords(ownRows, nearRows, skips = [], {max = SUGGEST_MAX} = {}) {
   const key = w => String(w ?? '').toLowerCase();
-  const block = new Set([...(Array.isArray(ownRows) ? ownRows : []).map(r => key(r?.word)), ...(Array.isArray(skips) ? skips : []).map(key)]);
+  const block = new Set([...(Array.isArray(ownRows) ? ownRows : []).filter(r => !unused(r)).map(r => key(r?.word)), ...(Array.isArray(skips) ? skips : []).map(key)]);
   const hits = new Map();
   for (const r of Array.isArray(nearRows) ? nearRows : []) {
     if (!r || typeof r.word !== 'string' || r.origin === 'auto' || r.hidden_at || !tidyWord(r.word)) continue;
