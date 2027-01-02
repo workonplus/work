@@ -33,7 +33,7 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   edit: '수정',
   detail: '정보',
   delete: '삭제',
-  // S71-62 PHOTO-설명(사용자 결정 2026-11-26: 설명 하나로 — 태그 칸 없음): 크게 보기 [수정 ▾] '설명', 고르기 [메뉴] '설명 붙이기'(있던 설명 뒤에 더하기).
+  // 설명(기준표 E1·E3): 모든 사진. 붙이기 = 있던 설명 뒤에.
   desc: '설명',
   descAdd: '설명 붙이기',
   // PHOTO-더하기 P7(요청 4180번 ①-7): 고른 사진·보고 있는 사진을 사업 보고·조직 기록에(photo-to-record.js). 창이 뜨는 항목이라 끝 '…'(MN4).
@@ -125,7 +125,6 @@ export const PHOTO_OFF_TEXT = Object.freeze({
   delete: Object.freeze({phone: '이 폰은 여기서 삭제하지 못해요. 갤러리 앱에서 삭제해 주세요.', gdrive: '구글 드라이브 권한이 없어 삭제하지 못해요. 사진 › 출처에서 다시 연결해 주세요.', od: '삭제하려면 원드라이브를 다시 연결해 주세요.'}),
   move: Object.freeze({phone: word`폰 사진을 옮기려면 ${APP_NAME} 앱을 새 판으로 올려 주세요.`, gdrive: '구글 드라이브 권한이 없어 옮기지 못해요. 사진 › 출처에서 다시 연결해 주세요.', od: '옮기려면 원드라이브를 다시 연결해 주세요.'}),
   rename: Object.freeze({gdrive: '구글 드라이브 권한이 없어 이름을 바꾸지 못해요. 사진 › 출처에서 다시 연결해 주세요.'}),
-  // S71-62: 설명은 구글 드라이브 사진 파일의 '설명' 칸에 저장한다(폰·원드라이브 사진은 저장할 곳이 없어 항목 자체가 없음).
   desc: Object.freeze({gdrive: '구글 드라이브 권한이 없어 설명을 저장하지 못해요. 사진 › 출처에서 다시 연결해 주세요.'}),
 });
 export function photoOffWhy(act, kind) {

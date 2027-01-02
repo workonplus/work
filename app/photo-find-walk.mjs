@@ -89,12 +89,12 @@ export const FIND_CHUNK = 200;
 const PARALLEL = 4;
 export function createFound({queries, find, dayKeys, fetch, usable = () => true, order = 'desc', chunk = FIND_CHUNK, cache = new Map(), onWalk = () => {}}) {
   const walk = createFindWalk(queries, {find, dayKeys});
-  let at = 0, stepping = null, all = [], allFor = null, ready = 0, readyDone = false, keySet = new Set(), noneSet = new Set();
+  let at = 0, stepping = null, all = [], allFor = null, ready = 0, readyDone = false, keySet = new Set(), noneSet = new Set(), descSet = new Set(), wordSet = new Set();
   const refresh = () => {
     const list = walk.list(), r = walk.ready(), done = walk.done();
     if (allFor === list && readyDone === done && ready === r) return;
     all = list.filter(usable); allFor = list; ready = r; readyDone = done;
-    keySet = new Set(list.map(idOf)); noneSet = new Set(list.filter(x => !x.day).map(idOf));
+    keySet = new Set(list.map(idOf)); descSet = new Set(list.filter(x => x.why === 'desc').map(idOf)); wordSet = new Set([...keySet].filter(k => !descSet.has(k))); noneSet = new Set(list.filter(x => !x.day).map(idOf));
     if (order === 'asc' && done) all = [...all.filter(x => x.day).reverse(), ...all.filter(x => !x.day)];
   };
   // 차례가 정해진, 받을 수 있는 열쇠.
@@ -105,7 +105,8 @@ export function createFound({queries, find, dayKeys, fetch, usable = () => true,
     items:[], failed:null, loading:null, done:false, cache,
     front:undefined, // 여기까지(그날 포함) 빠짐없이 받음. undefined = 아직, null = 끝까지, '' = 날짜 있는 것은 다
     dated:order !== 'all', order,
-    keys:() => { refresh(); return keySet; }, noneKeys:() => { refresh(); return noneSet; },
+    // descKeys = 설명으로만 걸린 사진, wordKeys = 나머지.
+    keys:() => { refresh(); return keySet; }, descKeys:() => { refresh(); return descSet; }, wordKeys:() => { refresh(); return wordSet; }, noneKeys:() => { refresh(); return noneSet; },
     walked:() => walk.done(),
     // 아직 칸을 받지 않은 열쇠 수.
     rest:() => { refresh(); return Math.max(0, all.length - at); },

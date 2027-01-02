@@ -197,11 +197,12 @@ export function matchIndex(entries: IndexEntry[], q: string) {
 }
 
 // ---- 사진 설명·드라이브 글자 찾기(S71-62) — 순수 함수 ----
-// 설명 글: 문자열, NFC, 제어문자 없음(줄바꿈·탭은 빈칸 하나로), 앞뒤 빈칸 없음, DESC_MAX자 이하. 빈 글 = 지우기(""). 아니면 null.
+// 설명 글: 문자열, NFC, 줄바꿈은 그대로(빈 줄은 하나까지), 다른 제어문자 없음(탭은 빈칸), 앞뒤 빈칸 없음, DESC_MAX자 이하. 빈 글 = 지우기(""). 아니면 null.
+// 다듬는 법은 화면(app/photo-desc-model.mjs tidyDesc)과 같다.
 export function cleanDesc(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const s = v.normalize("NFC").replace(/[\t\r\n]+/g, " ").replace(/ {2,}/g, " ").trim();
-  if (/[\u0000-\u001f\u007f]/.test(s) || [...s].length > DESC_MAX) return null;
+  const s = v.normalize("NFC").replace(/\r\n?/g, "\n").replace(/[\t ]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(s) || [...s].length > DESC_MAX) return null;
   return s;
 }
 // 있던 설명 뒤에 더하기(빈칸 하나). 이미 같은 글로 끝나면 그대로.

@@ -88,19 +88,21 @@ async function openPhotos(page, width) {
 const ids = page => page.locator('#photosRoot [data-photos-list] [data-photos-open]').evaluateAll(els => els.map(e => e.dataset.photosId));
 const viewer = page => page.locator('[data-diary-viewer]');
 const editBtn = page => viewer(page).locator('[data-strip-act="edit"]'); // S49-34: [편집 ▾] 칸
+// 이슈 5643번: [수정 ▾]에는 모든 사진의 '설명'이 있다. 사진을 편집할 수 없는 곳이면 그 하나뿐이다.
+const onlyDesc = async page => { await editBtn(page).click(); await expect(page.locator('#photoBarMenu').getByRole('button')).toHaveText(['설명']); };
 const editClick = async page => { await editBtn(page).click(); await page.locator('#photoBarMenu').getByRole('button', { name: '사진 수정', exact: true }).click(); };
 const sent = page => page.evaluate(() => window.__photoSent.filter(m => /^photos:(edit|save)/.test(m)));
 
 test.describe('PC 1280', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  test('사진 수정: PC 브라우저 크게 보기에는 [수정]이 없다', async ({ page }) => {
+  test('사진 수정: PC 브라우저 크게 보기 [수정]에는 [사진 수정]이 없다', async ({ page }) => {
     const state = await fixture(page);
     await openPhotos(page, 1280);
     await expect.poll(() => ids(page)).toEqual(['O1']);
     await page.locator('#photosRoot [data-photos-id="O1"]').click();
     await expect(viewer(page)).toBeVisible();
     await expect(viewer(page).locator('[data-diary-share]')).toBeVisible();
-    await expect(editBtn(page)).toBeHidden();
+    await onlyDesc(page);
     expect(state.errors).toEqual([]);
   });
 });
@@ -149,13 +151,13 @@ test.describe('폰 앱 412', () => {
     expect(state.errors).toEqual([]);
   });
 
-  test('사진 수정: 옛 앱(수정 모름)에는 [수정]이 없다', async ({ page }) => {
+  test('사진 수정: 옛 앱(수정 모름)에는 [사진 수정]이 없다', async ({ page }) => {
     const state = await fixture(page, { app: true, edit: false });
     await openPhotos(page, 412);
     await expect.poll(() => ids(page)).toEqual(['ph:1', 'O1']);
     await page.locator('#photosRoot [data-photos-id="ph:1"]').click();
     await expect(viewer(page)).toBeVisible();
-    await expect(editBtn(page)).toBeHidden();
+    await onlyDesc(page);
     expect(state.errors).toEqual([]);
   });
 });

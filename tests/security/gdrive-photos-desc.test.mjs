@@ -78,7 +78,7 @@ function world({feature=WS,scope=`${FULL}.file ${FULL}`,found=['GDPHOTO0002','GD
 }
 
 test('pure helpers: description clean-up, append, drive query escaping, frequent words',()=>{
- assert.equal(cleanDesc('  가상\n바다  하늘 '),'가상 바다 하늘');
+ assert.equal(cleanDesc('  가상 \r\n\n\n\n바다\t 하늘 '),'가상\n\n바다 하늘','줄바꿈은 그대로, 빈 줄은 하나까지');
  assert.equal(cleanDesc(''),'','empty = clear');
  assert.equal(cleanDesc('가'.repeat(DESC_MAX)).length,DESC_MAX);
  for(const bad of ['가'.repeat(DESC_MAX+1),'a\u0000b','a\u0007b',null,3,['a']])assert.equal(cleanDesc(bad),null);

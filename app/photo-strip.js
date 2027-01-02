@@ -92,6 +92,7 @@ export const photoStripSpotChanged = () => viewer?.plantsChanged?.();
 //  (S73-140 PHOTO-정보찾는말, 선택) words(item) → Promise<[{word, origin}]>: '위치' 아래 '찾는 말' 줄(숨김 아닌 말 칩, 자동 = 점선 + '자동', 직접 = 색).
 //   말이 없으면 줄을 그리지 않는다(단 wordsEdit이 있고 words(item)이 null이 아니면 빈 줄 + [+], PHO3). 사진을 보일 때(앞뒤 장까지) 미리 받아 두고, 정보 칸은 받은 뒤 한 번에 그린다(받는 동안 앞 칸 자리를 그대로 두고 안 보이게).
 //   findWord(word)가 있으면 칩이 단추 — 누르면 크게 보기를 닫고 그 낱말로 사진 찾기(부르는 화면의 찾기 길).
+//  (이슈 5643번, 선택) desc = {row(item) → null(줄 없음) | 'wait' | dd 요소, writing(item)}: 맨 위 '설명' 줄(photos-desc-link.js). 쓰는 중에는 정보 칸을 다시 그리지 않는다.
 //  faces(item, 앞뒤 사진들) → 단추들 [](선택, PHOTO-사람 ③-4): 사진 아래쪽 얼굴 줄. 없으면 줄 없음.
 //  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
@@ -183,13 +184,15 @@ export function openPhotoStrip(opts) {
     items.forEach((item, i) => { if (item.kind === 'upload') fill(i); });
   };
   // PHOTO-사람 ③-4: 사진 아래쪽에 얼굴과 이름. faces(item) → 단추들 [] (늦게 오면 부르는 쪽이 photoStripRefresh로 다시 부른다). 사진 위에 얹어 늦게 와도 사진이 움직이지 않는다.
+  // 그림 밑 글. 정보 칸에 같은 글의 '설명' 줄이 있으면 겹쳐 보이지 않게 비운다.
+  const captionOf = item => (!infoEl.hidden && infoEl.querySelector('[data-strip-desc]') ? '' : caption(item) || '');
   const facesEl = box.querySelector('[data-diary-viewer-faces]');
   const around = () => Array.from({length:FACES_NEAR}, (_, i) => [items[at + i + 1], items[at - i - 1]]).flat().filter(Boolean); // 가까운 장부터 앞뒤 번갈아
   let facesOf = ''; const paintFaces = item => { if (!faces) return; const l = item.video ? [] : faces(item, around()); facesEl.replaceChildren(...l); facesEl.hidden = !l.length; if (facesOf !== item.id) { facesOf = item.id; facesEl.scrollLeft = 0; } }; // 다른 사진이면 첫 얼굴부터
   const refresh = () => {
     const item = items[at]; if (!item) return; paintFaces(item);
     // 캡션이 나중에 읽힌 자료에 기대는 때(일기 '그날 맥락' 시각 맞춤 한 줄)도 다시 그리면 맞춰진다.
-    captionEl.textContent = caption(item) || '';
+    captionEl.textContent = captionOf(item);
     const on = isStarred(item);
     starBtn.firstElementChild.innerHTML = on ? ACT_ICON.starOn : ACT_ICON.star; starBtn.setAttribute('aria-pressed', String(on)); starBtn.setAttribute('aria-label', on ? '별표 풀기' : '별표');
   };
@@ -341,6 +344,10 @@ export function openPhotoStrip(opts) {
   };
   const paintInfo = () => {
     const item = items[at]; if (!item || infoEl.hidden) return;
+    // 설명 줄(desc): 쓰는 중이면 다시 그리지 않고, 곧 오면 찾는 말처럼 기다렸다 한 번에 그린다.
+    if (opts.desc?.writing(item)) return;
+    const de = opts.desc?.row(item);
+    if (de === 'wait') { wordsOf(item); infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
     // 찾는 말을 받는 중이면 다시 그리지 않고(칸이 두 번 그려져 밀리지 않게) 앞 칸 자리를 그대로 둔 채 안 보이게 — 오면 한 번에 그린다.
     const wl = wordsOf(item);
     const pl = plantsOf(item), sp = spot?.(item) || null;
@@ -366,8 +373,9 @@ export function openPhotoStrip(opts) {
       rows.splice(after >= 0 ? after * 2 + 2 : rows.length, 0, ...row('찾는 말', wordsDd(live, wedit, sugOf(item, Array.isArray(wl) ? wl : []))));
     }
     if (pl.length) rows.push(...row('식물', plantsDd(pl)));
+    if (de) rows.unshift(...row('설명', de));
     const hadFocus = infoEl.contains(document.activeElement);
-    infoEl.replaceChildren(...rows);
+    infoEl.replaceChildren(...rows); captionEl.textContent = captionOf(item);
     if (hadFocus && !box.contains(document.activeElement)) { infoEl.tabIndex = -1; infoEl.focus({preventScroll:true}); } // 입력칸이 사라져도 키(Esc·←→)가 크게 보기 안에서 들리게
     const wi = wedit?.focus ? infoEl.querySelector('[data-strip-word-input]') : null;
     if (wi) { wedit.focus = false; wi.focus(); wi.select?.(); }
@@ -395,7 +403,7 @@ export function openPhotoStrip(opts) {
     // S53-12: 권한·판 때문에 못 하는 항목(why)은 흐리게 보이되 누르면 이유 한 줄(photo-bar-menu.js off).
     return a.hidden ? [] : [{id, disabled:!!a.disabled && !a.why, ...(a.why ? {why:a.why} : {})}];
   });
-  const toggleInfo = () => { infoEl.hidden = !infoEl.hidden; infoBtn?.setAttribute('aria-expanded', String(!infoEl.hidden)); paintInfo(); };
+  const toggleInfo = () => { infoEl.hidden = !infoEl.hidden; infoBtn?.setAttribute('aria-expanded', String(!infoEl.hidden)); paintInfo(); if (infoEl.hidden && items[at]) captionEl.textContent = captionOf(items[at]); };
   // 정보 수정 창에서 찾는 말이 바뀌면 지금 사진 것을 버리고 다시 받는다(받는 동안 칸은 그 자리 그대로).
   const plantsChanged = () => { if (items[at]) repaintKeep(); };
   const wordsChanged = () => { const item = items[at]; if (!item) return; wordRows.delete(item.id); sugNear.delete(item.id); wordsOf(item); paintInfo(); };
@@ -618,7 +626,7 @@ export function openPhotoStrip(opts) {
     const item = items[at];
     count.textContent = `${at + 1} / ${items.length}`;
     whenEl.textContent = when(item);
-    captionEl.textContent = caption(item) || '';
+    captionEl.textContent = captionOf(item);
     askNear(item);
     paintBar();
     // PHOTO-폰사진선명빨리(S73-139): 넘기는 쪽을 먼저 미리 받는다(stripOrder). 가까운 범위(앞뒤 두 장)를 벗어난 칸에는 STRIP_IDLE을 보내

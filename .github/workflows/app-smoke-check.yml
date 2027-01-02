@@ -1779,7 +1779,7 @@ jobs:
         run: node --test tests/photo-menu-items.test.mjs tests/photo-text.test.mjs tests/photo-plant-model.test.mjs tests/photo-plant-share.test.mjs tests/photo-twin-words.test.mjs tests/life-plant-asks-model.test.mjs tests/photo-near-model.test.mjs tests/photo-alike-groups-model.test.mjs tests/photo-to-record-model.test.mjs tests/goal-model.test.mjs tests/study-model.test.mjs tests/study-ncs.test.mjs tests/study-ncs-sets.test.mjs tests/study-plant.test.mjs tests/study-stories.test.mjs tests/study-mic.test.mjs
 
       - name: Check photo description sheet (S71-62 PHOTO-설명, synthetic)
-        run: node --test tests/photo-desc.test.mjs
+        run: node --test tests/photo-desc.test.mjs tests/photo-desc-store.test.mjs
 
       - name: Check photo find words chips and server find query (S73-129 PHOTO-찾는말 ③, synthetic)
         run: node --test tests/photo-words-model.test.mjs tests/photo-find-walk.test.mjs tests/photo-words-rows.test.mjs tests/photo-word-chip-contrast.test.mjs
