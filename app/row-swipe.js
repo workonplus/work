@@ -45,6 +45,9 @@ let roots = 0;
 // 누가 손짓을 가졌으면 아무것도 하지 않는다. claimedSince는 지금까지처럼 여기서도 부를 수 있다.
 export {claimedSince};
 
+// 고르기 막대 자리 잡기(row-pick-seat.js)는 고를 때만 쓰므로 첫 화면에 싣지 않고, 줄에 손가락이 처음 닿을 때 받는다. 못 받으면 막대는 목록 흐름 안에 선다.
+let seat = null, seatRun = null;
+const loadSeat = () => seatRun ||= import('./row-pick-seat.js').then(m => { seat = m; }, () => { seat = {overlay() {}}; });
 export function bindRowSwipe(root, {row, enabled = () => true, actions, run, select = null, key = null}) {
   const none = {close() {}, picking:() => false, stopPicking() {}, pickRow() {}, picked:() => [], setPicked() {}, pickAll:() => false};
   if (!root || root.dataset.rowSwipe) return none;
@@ -158,35 +161,13 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   let inPane = false;
   function seatBar() {
     const b = ensureBar(), pane = select.seat?.() || (root.matches('.kptu-follow-pane') ? root : null);
-    if (!pane) { const y = document.scrollingElement.scrollTop; inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); overlay(b, root, null, y); return b; }
-    if (pane.firstElementChild === b) { overlay(b, pane, pane, pane.scrollTop); return b; }
+    if (!pane) { const y = document.scrollingElement.scrollTop; inPane = false; if (!b.isConnected || root.contains(b)) root.before(b); seat.overlay(b, root, null, y, {root, row}); return b; }
+    if (pane.firstElementChild === b) { seat.overlay(b, pane, pane, pane.scrollTop, {root, row}); return b; }
     // 내려 둔 목록이면 보던 줄이 그 자리에 있게 막대가 더한 높이만큼 더 내린다(다시 앉히는 때는 스크롤 값에 이미 들어 있다).
     const y = pane.scrollTop, was = pane.scrollHeight, again = inPane;
-    pane.prepend(b); inPane = true; overlay(b, pane, pane, y);
+    pane.prepend(b); inPane = true; seat.overlay(b, pane, pane, y, {root, row});
     if (y) pane.scrollTop = again ? y : y + pane.scrollHeight - was;
     return b;
-  }
-  // 막대는 흐름에서 자리를 차지하지 않는다(요청 5553번: 맨 위에서 고르면 줄이 막대만큼 내려갔다): 첫 줄 위의 머리 자리(거르기·묶음 이름)에 겹쳐 서고,
-  // 그 자리가 막대보다 낮으면 모자란 만큼만 목록 위로 올라선다. 따로 구르는 칸 안은 위로 나갈 수 없으므로 자리가 모자라면 전처럼 흐름 안에 선다.
-  function overlay(b, box, pane, y) { // y = 막대를 앉히기 전의 굴린 자리
-    const first = [...root.querySelectorAll(row)].find(el => el.getClientRects().length), high = b.offsetHeight, at = el => el.getBoundingClientRect().top;
-    const put = (up, down) => { b.style.setProperty('--row-pick-up', `${up}px`); b.style.setProperty('--row-pick-down', `${down}px`); };
-    const room = first ? at(first) - at(box) + (pane ? box.scrollTop : 0) : 0;
-    if (!first || (pane && room < high)) { put(0, 0); return; }
-    const scroller = pane || document.scrollingElement; scroller.style.overflowAnchor = 'none'; // 재는 사이 브라우저가 굴린 자리를 맞추려 들지 않게
-    b.style.position = 'absolute'; const bare = at(first); // 막대가 없을 때의 줄 자리
-    b.style.position = 'relative'; // 붙어 있는(sticky) 동안에도 제자리를 잰다
-    let up = 0, down = -high; put(up, down);
-    // 머리 한 줄(묶음 이름)뿐이거나 그보다 좁으면 첫 줄 바로 위에 맞춘다 — 목록 맨 위에 맞추면 막대 아래로 머리 글자가 조금 비어져 나온다.
-    // 이웃 여백과 겹치거나(collapse) 틈(gap)이 있는 칸은 값대로 움직이지 않아 잰 만큼 고친다(보통 한두 번이면 맞는다).
-    for (let n = 0; n < 4; n++) {
-      const off = at(first) - bare, lift = room < high * 1.5 ? Math.round(bare - high - at(b)) : 0;
-      if (Math.abs(off) < .5 && !lift) break;
-      up += lift; down -= off + lift; put(up, down);
-    }
-    const off = at(first) - bare; if (off) put(up, down - off);
-    b.style.position = ''; if (scroller.scrollTop !== y) scroller.scrollTop = y;
-    scroller.style.overflowAnchor = '';
   }
   function paintPick() {
     const on = picking();
@@ -196,6 +177,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
     const sel = on ? [...pick.items].map(id => `[data-row-swipe="${rootId}"] [${select.attr}="${CSS.escape(id)}"]`).join(',') : '';
     look.textContent = sel ? `${sel}{background:var(--kptu-warning-soft);box-shadow:inset 3px 0 0 var(--kptu-warning)}` : '';
     if (!on) { inPane = false; if (bar) bar.hidden = true; return; }
+    if (!seat) { void loadSeat().then(() => { if (picking()) paintPick(); }); return; }
     ensureBar().hidden = false; const b = seatBar(); guard();
     const acts = (select.acts?.() || []).filter(a => a && a.key);
     const shown = shownIds(), all = shown.length > 0 && shown.every(id => pick.has(id)), off = !pick.size || running;
@@ -227,6 +209,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   // - 칸이 열린 채 다른 곳(다른 줄·⋯ 등 목록 안)을 누르면 닫기만 한다 — 그 누름으로 다른 줄이 열리거나 단추가 눌리지 않게(iOS 메일과 같음).
   // - 열린 칸 위에서 시작한 좌우 밀기도 그 줄을 민다(오른쪽으로 밀면 닫힘). 민 뒤 따라오는 click은 삼키므로 칸 단추는 직접 누를 때만 실행된다.
   root.addEventListener('pointerdown', e => {
+    if (pick) void loadSeat();
     // S70-64: 두 번째 손가락이 닿으면(두 손가락 벌리기·오므리기 — 줄 크기 T9) 줄 밀기가 아니다. 밀던 것은 그대로 되돌리고 아무 일도 하지 않는다
     // (오른쪽 밀기가 바로 고르기라, 벌리는 손가락 하나가 오른쪽으로 움직여도 고르기가 켜지지 않게).
     if (drag && e.pointerId !== drag.id) {

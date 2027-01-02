@@ -10,6 +10,7 @@ import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { openSignedIn } from './helpers/session-login.mjs';
 import { openEmphasisFixture } from './helpers/calendar-task-emphasis.mjs';
 import { baseState, mockApp, signIn } from './helpers/filter-chip-fixture.mjs';
+import { laidOutBox } from './helpers/laid-out.mjs';
 import { testOrigin } from './helpers/test-origin.mjs';
 import { openMeetingResult } from './helpers/meeting-open.mjs';
 import { clickSheetSub } from './helpers/shell-navigation.mjs';
@@ -536,4 +537,16 @@ for (const [name, open, other] of KEEPS) test(`W1 ${name} 폰 ${W}: 밀어 연 �
   await expect(s.row.locator('xpath=ancestor-or-self::*[contains(@class,"row-swipe-row")]')).toHaveCount(1);
   await expect(s.list.locator('.row-swipe-acts')).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+// 요청 5553번: 고르기 막대는 줄을 밀지 않고 머리 자리에 겹쳐 서되, 그 줄의 [+]는 덮지 않는다.
+test(`잊지 말기 후보 폰 ${W}: 첫 줄을 골라도 줄은 제자리이고 막대가 '후속 할 일' [+]를 덮지 않는다`, async ({ page }) => {
+  await page.setViewportSize({ width: W, height: 860 });
+  const s = await todoCandidates(page), add = page.locator('#mrdAddTask'); await expect(add).toBeVisible();
+  const top = async () => Math.round((await laidOutBox(s.row)).y), was = await top();
+  const cell = s.list.locator('[data-row-swipe-key="select"]').first(); await swipeOpen(s.row, W, cell); await touchTap(cell);
+  await expect(s.picked).toBeVisible(); await expect.poll(top).toBe(was);
+
+  expect(await add.evaluate(e => { const r = e.getBoundingClientRect(), at = [.1, .5, .9]; return at.every(x => at.every(y => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)))); }), '[+]가 그대로 눌린다').toBe(true);
+  const r = await laidOutBox(s.picked); expect(r.y + r.height).toBeLessThanOrEqual(was + 1); expect(await s.picked.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });

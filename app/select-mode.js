@@ -21,7 +21,7 @@ export function holdPick(items, keys) {
 // 추정 원인 대비: 크롬 계열은 누름(사용자 활성) 없이 넣은 기록 칸을 브라우저 뒤로가기에서 건너뛸 수 있다(그러면 뒤로가기가 고르기를 끄지 않고
 // 직전 화면으로 간다). 꾹 누르기(contextmenu·타이머)처럼 누름이 아직 없을 때 켜지면 겹은 손을 떼는(누름이 생기는) 순간 연다.
 // leaveText(선택): 글을 돌려주면 뒤로가기로 닫기 전에 라우터의 공용 확인창이 그 글로 묻는다([나가기]·[머물기], [머물기]면 겹 그대로).
-// reopen(선택): 뒤로가기로 닫은 겹에 [앞으로]로 돌아오면 부른다. 받는 값 = 그 겹에서 마지막으로 sync(true, {at})·open({at})에 준 것(한 겹에서 여러 개를 이어 봤으면 마지막 것).
+// reopen(선택): 뒤로가기로 닫은 겹에 [앞으로]로 돌아오면 부른다. 받는 값 = 그 겹에서 마지막으로 sync(true, {at})·open({at})에 준 것(한 겹에서 여러 개를 이어 봤으면 마지막 것). 그사이 지워졌으면 아무것도 열지 말고 false를 돌려준다(라우터가 온 칸으로 돌아간다).
 // 반환: sync(on) 켜짐에 맞춰 열거나 닫기, close() 닫기(뒤로가기로 이미 빠졌으면 fromBack), get isOpen, settled()(닫은 겹의 뒤로가기 도착).
 const ACTIVATION_EVENTS = ['pointerup', 'touchend', 'mousedown', 'keydown', 'click'];
 function whenActivated(run) {

@@ -69,9 +69,10 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   el.innerHTML = '<div class="lw lp"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
   const router = () => window.KPTURouter, here = () => router()?.current === VIEW;
-  const layer = createBackLayer('plants-open', {onBack: () => { if (S.open) shut({fromBack: true}); }, reopen: id => show(id, {landed: 'place'})});
-  const pastLayer = createBackLayer('plants-past', {onBack: () => closePast({fromBack: true}), reopen: () => openPast()});
-  const mapLayer = createBackLayer('plants-map', {onBack: () => closeMap({fromBack: true}), reopen: () => openMap()});
+  const gone = id => !noteOf(id) || hidden(noteOf(id)); // [앞으로]로 다시 열 수 없는 것: 지웠거나 잠긴 것
+  const layer = createBackLayer('plants-open', {onBack: () => { if (S.open) shut({fromBack: true}); }, reopen: id => gone(id) ? false : show(id, {landed: 'place'})});
+  const pastLayer = createBackLayer('plants-past', {onBack: () => closePast({fromBack: true}), reopen: () => S.notes.some(n => pastNow(n)) ? openPast() : false});
+  const mapLayer = createBackLayer('plants-map', {onBack: () => closeMap({fromBack: true}), reopen: () => mapPlaces().length ? openMap() : false});
   const pick = createSelectMode({layer: 'plants-select', onBack: () => drawList()});
   const today = () => seoulDay();
   const asks = createPlantAsks({rt, noteOf: id => noteOf(id)}); // 상세 맨 아래 '이 식물 같은 사진 n장'(요청 4187, 물음이 있을 때만)

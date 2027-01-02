@@ -72,9 +72,10 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   el.innerHTML = '<div class="lw"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
   const router = () => window.KPTURouter, here = () => router()?.current === VIEW;
-  const layer = createBackLayer('wardrobe-cloth', {onBack: () => { if (S.open) shut({fromBack: true}); }, reopen: at => show(at.id, {stay: at.stay, landed: 'place'})});
-  const pastLayer = createBackLayer('wardrobe-past', {onBack: () => closePast({fromBack: true}), reopen: () => openPast()});
-  const inner = createBackLayer('wardrobe-from-outfit', {onBack: () => { if (S.from) shut({fromBack: true}); }, reopen: at => show(at.id, {from: at.from, landed: 'place'})}); // 코디에서 연 옷 한 겹
+  const gone = id => !noteOf(id) || hidden(noteOf(id)); // [앞으로]로 다시 열 수 없는 것: 지웠거나 잠긴 것
+  const layer = createBackLayer('wardrobe-cloth', {onBack: () => { if (S.open) shut({fromBack: true}); }, reopen: at => gone(at.id) ? false : show(at.id, {stay: at.stay, landed: 'place'})});
+  const pastLayer = createBackLayer('wardrobe-past', {onBack: () => closePast({fromBack: true}), reopen: () => S.notes.some(n => pastNow(n)) ? openPast() : false});
+  const inner = createBackLayer('wardrobe-from-outfit', {onBack: () => { if (S.from) shut({fromBack: true}); }, reopen: at => gone(at.id) || S.open !== at.from ? false : show(at.id, {from: at.from, landed: 'place'})}); // 코디에서 연 옷 한 겹
   const pick = createSelectMode({layer: 'wardrobe-select', onBack: () => drawList()});
 
   // ---------- 읽기 ----------

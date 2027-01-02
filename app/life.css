@@ -215,7 +215,7 @@
   @container lo-home (min-width:320px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
   /* 폰 밖에서는 옷 이름을 반 줄로 자르지 않는다: 짧은 이름은 들어가는 만큼 한 줄에 서고, 안 들어가는 이름은 다음 줄로 가며, 한 줄보다 길면 줄을 바꾼다(요청 5553번).
      폭 숫자로 가르지 않는다 — 글꼴이 조금만 넓어도 어느 폭에서든 잘렸다. */
-  .lo-home .lo-look-name > span{ max-width:100%; } .lo-home .lo-look-name .lw-t{ white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
+  .lo-home .lo-look-name > span{ align-items:flex-start; max-width:100%; } .lo-home .lo-look-name .lw-t{ white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
   @container lo-home (max-width:319.98px){ .lo-home .lo-swap-head{ flex-wrap:wrap; justify-content:flex-end; } } /* [코디로 저장]이 칸 밖으로 잘리지 않게 */
 }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }

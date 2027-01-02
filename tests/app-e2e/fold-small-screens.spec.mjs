@@ -13,7 +13,7 @@ import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { laidOutBox } from './helpers/laid-out.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
 import { W1, W2, P1, fixture, openCalls } from './helpers/call-feed-server.mjs';
-import { plantsServer, garden, PL, HOME } from './helpers/plants-server.mjs';
+import { plantsServer, garden, PDEF, PL, HOME } from './helpers/plants-server.mjs';
 import { openOccasions, SEED, U as O } from './helpers/occasion-server.mjs';
 import { note, U, wardrobeServer, closet, folder } from './helpers/wardrobe-server.mjs';
 test.use({ hasTouch: true, isMobile: true });
@@ -48,6 +48,31 @@ for (const [name, S] of Object.entries(LISTS)) for (const width of S.widths) tes
   expect(await tops(), '고른 뒤 줄 자리').toEqual(was);
   const b = await laidOutBox(bar(page)); expect(b.y + b.height, '막대 아래 끝은 첫 줄 위').toBeLessThanOrEqual(was[0] + 1); expect(b.y).toBeGreaterThanOrEqual(0);
   expect(await bar(page).evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), '막대가 맨 앞').toBe(true);
+  await page.keyboard.press('Escape'); await expect(bar(page)).toHaveCount(0); await settle(page); expect(await tops()).toEqual(was);
+});
+
+// 막대가 덮는 자리에 적는 칸·[+]가 있으면 비켜 선다.
+const touches = (a, b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+for (const width of [412, 690]) test(`① 잊지 말기 ${width}: '기억할 것' 입력칸 바로 아래 줄을 골라도 막대가 입력칸을 덮지 않고 머리 줄 자리에 선다 · 내리면 화면 위에 붙는다`, async ({ page }) => {
+  await size(page, width);
+  const note = (n, over) => ({ id: `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, workspace_id: 'w', kind: 'memo', title: null, raw_text: `가상 글 ${n}`, attachments: [], metadata: {}, occurred_at: `2026-10-0${n % 5 + 1}T01:00:00Z`, created_at: `2026-10-0${n % 5 + 1}T01:00:00Z`, updated_at: '2026-10-05T01:00:00Z', archived_at: null, ai_export_allowed: true, ...over });
+  const list = (n, key) => note(n, { kind: 'note', title: '잊지 말기', raw_text: '가상 기억 줄', doc: { v: 'ed1', doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body2' }, content: [{ type: 'text', text: '☐ 가상 기억 줄' }] }] } }, metadata: { [key]: true } });
+  const memos = Array.from({ length: 20 }, (_, i) => note(i + 1)), cards = { family_list: list(90, 'family_list'), work_list: list(91, 'work_list') };
+  await openHome(page, { beforeLoad: () => page.route(`${SB}/rest/v1/app_notes?**`, r => {
+    if (r.request().method() !== 'GET') return r.fulfill({ json: [] });
+    const u = decodeURIComponent(r.request().url()), card = Object.keys(cards).find(k => u.includes(`metadata->>${k}`)); if (card) return r.fulfill({ json: [cards[card]] });
+    return r.fulfill({ json: /kind=eq\.note/.test(u) ? [] : memos });
+  }) });
+  await go(page, 'basket'); const rows = page.locator('#basketView [data-basket-row-item]'), input = page.locator('#basketView [data-fam-remind] input'); await expect(rows.first()).toBeVisible(); await expect(input).toBeVisible(); await settle(page);
+  const tops = () => rows.evaluateAll(els => els.slice(0, 4).map(e => Math.round(e.getBoundingClientRect().top))), was = await tops();
+  await pick(page, rows.first(), true); await expect(bar(page)).toBeVisible(); await settle(page); expect(await tops()).toEqual(was);
+  const b = await laidOutBox(bar(page)), head = await laidOutBox(page.locator('.mobile-shell-header:visible'));
+
+  expect(touches(b, await laidOutBox(input)), '입력칸을 덮지 않음').toBe(false);
+  expect(b.y).toBeGreaterThanOrEqual(head.y - 1); expect(b.y + b.height).toBeLessThanOrEqual(head.y + head.height + 1);
+  expect(await bar(page).evaluate(e => { const r = e.getBoundingClientRect(); return [.1, .5, .9].every(k => e.contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2))); }), '막대가 맨 앞').toBe(true);
+  await page.evaluate(() => scrollTo(0, 300)); await settle(page); expect(Math.round((await laidOutBox(bar(page))).y)).toBe(0);
+  await page.evaluate(() => scrollTo(0, 0)); await settle(page); await rows.nth(1).tap({ position: { x: 60, y: 12 } }); await settle(page); expect(await tops()).toEqual(was); // 하나 더 골라도
   await page.keyboard.press('Escape'); await expect(bar(page)).toHaveCount(0); await settle(page); expect(await tops()).toEqual(was);
 });
 
@@ -118,7 +143,7 @@ test('⑤ 경조사 412: 연 경조사와 그 위에 연 사람도 [앞으로]�
   }
   await page.goBack(); await page.goBack(); await expect(layer).toBeHidden(); expect(await current(page)).toBe('occasions'); expect(errors).toEqual([]);
 });
-const LOOKS = () => [...Array.from({ length: 20 }, (_, i) => note(U(120 + i), `가상 옷 ${i}`, U([2, 3, 6, 7][i % 4]), { metadata: { folder_id: U([2, 3, 6, 7][i % 4]), wardrobe: {} } })), note(U(201), '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [{ note_id: U(121), layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: false }] } } })];
+const LOOKS = () => [...Array.from({ length: 20 }, (_, i) => note(U(120 + i), i === 8 ? '가상 띄어쓰기없는아주긴이름의미드레이어' : `가상 옷 ${i}`, U([2, 3, 6, 7][i % 4]), { metadata: { folder_id: U([2, 3, 6, 7][i % 4]), wardrobe: {} } })), note(U(201), '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [{ note_id: U(121), layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: false }] } } })];
 async function openLooks(page) {
   const srv = wardrobeServer(page, { folders: [...closet(), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: LOOKS() });
   await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install }); const v = page.locator('#wardrobeView'); await expect(v.locator('[data-lo-look]')).toHaveCount(3); return v;
@@ -130,6 +155,67 @@ test('⑤ 옷장 412: 코디에서 연 옷도 [앞으로]로 — 코디, 그 코
   await page.goBack(); await expect(detail).toHaveAttribute('data-lw-id', look); await page.goBack(); await expect(detail).toBeHidden();
   await page.goForward(); await expect(detail).toHaveAttribute('data-lw-id', look); await page.goForward(); await expect(detail).toHaveAttribute('data-lw-id', cloth);
   await page.goBack(); await expect(detail).toHaveAttribute('data-lw-id', look); await page.goBack(); await expect(detail).toBeHidden(); expect(await current(page)).toBe('wardrobe');
+});
+
+// 지운 것으로 [앞으로]: 아무 창도 열리지 않고, 온 칸 그대로라 다음 뒤로가기도 헛돌지 않는다.
+async function staysAt(page, hidden, at) {
+  await expect.poll(() => entry(page)).toBe(at); await settle(page);
+  for (let n = 0; n < 2; n++) {
+    await page.evaluate(() => new Promise(done => { window.addEventListener('popstate', done, { once: true }); history.forward(); })); await settle(page);
+    await expect.poll(() => entry(page)).toBe(at); await expect(hidden).toBeHidden();
+  }
+}
+const confirmDelete = page => page.getByRole('menuitem', { name: '삭제', exact: true }).or(page.locator('#rowMenu').getByText('삭제', { exact: true })).first().tap();
+for (const [view, S] of Object.entries(LIFE)) for (const width of [412, 690]) test(`⑤ ${S.name} ${width}: 연 것을 삭제한 뒤 [앞으로]는 아무것도 열지 않고 제자리다`, async ({ page }) => {
+  await size(page, width); await S.open(page); const v = page.locator(`#${view}View`), detail = v.locator('[data-lw-detail]'), was = await entry(page);
+  await v.locator(`[data-lw-open="${U(S.first)}"]`).tap(); await expect(detail).toBeVisible();
+  await detail.locator('[data-lw-more]').tap(); await confirmDelete(page); await expect(detail).toBeHidden(); await expect(v.locator(`[data-lw-open="${U(S.first)}"]`)).toHaveCount(0);
+  await staysAt(page, detail, was);
+});
+test('⑤ 옷장 412: 코디에서 연 옷을 삭제한 뒤 [앞으로]는 그 코디 그대로, 뒤로 한 번이면 목록', async ({ page }) => {
+  await size(page, 412); const v = await openLooks(page), detail = v.locator('[data-lw-detail]'), look = U(201), cloth = U(121);
+  const was = await entry(page); await v.locator(`[data-lw-open="${look}"]`).tap(); await expect(detail).toHaveAttribute('data-lw-id', look);
+  await holdTouch(detail.locator(`[data-lo-pick="${cloth}"]`).first()); await page.getByText('옷 열기', { exact: true }).tap(); await expect(detail).toHaveAttribute('data-lw-id', cloth);
+  await detail.locator('[data-lw-more]').tap(); await confirmDelete(page); await expect(detail).toHaveAttribute('data-lw-id', look);
+  await staysAt(page, v.locator(`[data-lw-detail][data-lw-id="${cloth}"]`), was + 1); await expect(detail).toHaveAttribute('data-lw-id', look);
+  await page.goBack(); await expect(detail).toBeHidden(); expect(await entry(page)).toBe(was);
+});
+const GONE = { p_past0001: 'o_past0003', p_past0002: '2026-05-03' };
+const pastGarden = () => [folder(1, '가상 식물', null, { props_def: [...PDEF, { id: 'p_past0001', name: '보낸 사유', type: 'select', options: [{ id: 'o_past0003', name: '떠나보냄', color: 8 }] }, { id: 'p_past0002', name: '보낸 날', type: 'date' }], table_view: { life: 'plants' } }), folder(5, '가상 서랍')];
+const onePlant = async (page, past) => {
+  const srv = plantsServer(page, { folders: past ? pastGarden() : garden(), notes: [note(U(300), '가상 식물 하나', U(1), { props: { [PL.no]: 'P-1', [PL.place]: HOME, ...(past ? GONE : {}) } })], rows: [] });
+  await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install }); return Object.assign(page.locator('#plantsView'), { srv });
+};
+test('⑤ 식물 그림 412: 식물을 모두 삭제해 그림이 없어졌으면 [앞으로]는 아무것도 열지 않는다', async ({ page }) => {
+  await size(page, 412); const v = await onePlant(page, false), was = await entry(page), map = v.locator('[data-lpm-stage]').first();
+  await v.locator('[data-lp-map]').tap(); await expect(map).toBeVisible(); await page.goBack(); await expect(map).toBeHidden();
+  await page.goForward(); await expect(map).toBeVisible(); await page.goBack(); await expect(map).toBeHidden();
+  v.srv.s.notes.splice(0); await page.evaluate(() => window.dispatchEvent(new Event('kptu:plant-photos'))); await expect(v.locator('[data-lw-card]')).toHaveCount(0); await expect(v.locator('[data-lp-map]')).toHaveCount(0); // 다른 기기에서 지움
+  await staysAt(page, map, was);
+});
+test('⑤ 지난 식물 412: 보관함이 비었으면 [앞으로]는 아무것도 열지 않고, 있으면 다시 연다', async ({ page }) => {
+  await size(page, 412); const v = await onePlant(page, true), was = await entry(page), shut = v.locator('[data-lp-past-close]');
+  await v.locator('[data-lp-past-open]').tap(); await expect(shut).toBeVisible(); await page.goBack(); await expect(shut).toBeHidden(); await page.goForward(); await expect(shut).toBeVisible();
+  await v.locator('[data-lw-more]').first().tap(); await confirmDelete(page); await expect(v.locator('[data-lw-card]')).toHaveCount(0);
+  await page.goBack(); await expect(shut).toBeHidden(); await staysAt(page, shut, was);
+});
+const OCC = { '경조사': { del: 1 }, '경조사 위에 연 사람': { del: 2 }, '사람을 봤다 돌아온 경조사': { del: 1, peek: true } };
+for (const [name, K] of Object.entries(OCC)) test(`⑤ 경조사 412: ${name} 삭제 뒤 [앞으로]는 아무것도 열지 않고 제자리다`, async ({ page }) => {
+  const { errors } = await openOccasions(page, SEED()); const layer = page.locator('#occasionLayer'), was = await entry(page);
+  await page.locator(`.occ-home [data-occ="open"][data-v="${O(12)}"]`).tap(); await expect(layer).toBeVisible();
+  if (K.del === 2 || K.peek) { await layer.locator('[data-occ="person"]').first().tap(); await expect.poll(() => entry(page)).toBe(was + 2); }
+  if (K.peek) { await page.goBack(); await expect.poll(() => entry(page)).toBe(was + 1); await settle(page); }
+  await layer.locator('[data-occ="delete"]').tap(); await expect(layer).toBeHidden();
+  await staysAt(page, layer, was); expect(errors).toEqual([]);
+});
+test('⑤ 경조사 412: 사람까지 연 채 새로고침하고 뒤로 두 번이어도 [앞으로]는 경조사, 사람 차례이고 칸이 늘지 않는다', async ({ page }) => {
+  const { errors } = await openOccasions(page, SEED()); const layer = page.locator('#occasionLayer'), was = await entry(page), at = () => page.evaluate(() => new URLSearchParams(location.search).get('occ'));
+  await page.locator(`.occ-home [data-occ="open"][data-v="${O(12)}"]`).tap(); await layer.locator('[data-occ="person"]').first().tap(); const both = `o:${O(12)}.p:${O(1)}`; await expect.poll(at).toBe(both);
+  await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/); await expect(layer).toBeVisible(); await expect.poll(at).toBe(both);
+  await page.goBack(); await expect.poll(at).toBe(`o:${O(12)}`); await page.goBack(); await expect(layer).toBeHidden(); expect(await entry(page)).toBe(was);
+  await page.goForward(); await expect(layer).toBeVisible(); await expect.poll(at).toBe(`o:${O(12)}`); expect(await entry(page)).toBe(was + 1);
+  await page.goForward(); await expect.poll(at).toBe(both); expect(await page.evaluate(() => navigation.entries().length)).toBe(was + 3);
+  await page.goBack(); await page.goBack(); await expect(layer).toBeHidden(); expect(await entry(page)).toBe(was); expect(errors).toEqual([]);
 });
 
 // ---------- ⑥ 옷 이름 ----------
@@ -144,6 +230,8 @@ for (const width of [690, 884, 1280]) for (const font of ['', '.12em']) test(`�
     before = await wide(); expect(await cut(), `목록 칸 ${before}px에서 잘린 이름`).toEqual([]);
     const h = await laidOutBox(handle), from = { x: h.x + h.width / 2, y: h.y + 200 }; await touchDrag(page, from, { x: from.x + 40, y: from.y }); await settle(page);
   }
-  expect(await wide()).toBeGreaterThan(330); expect(await cut()).toEqual([]);
+  expect(await wide()).toBeGreaterThan(330);
+  const icons = () => v.locator('[data-lo-look]').evaluateAll(els => els.flatMap(e => [...e.querySelectorAll('.lo-look-name > span')]).filter(x => { const t = document.createRange(); t.selectNodeContents(x.querySelector('.lw-t') || x.lastChild); return Math.abs(x.querySelector('.lo-kind').getBoundingClientRect().top - t.getClientRects()[0].top) > 4; }).length);
+  expect(await icons(), '아이콘은 이름 첫 줄 옆').toBe(0); expect(await cut()).toEqual([]);
   await v.locator('[data-lw-back]').tap(); await expect.poll(share).toBeLessThan(.4); expect(await cut()).toEqual([]);
 });
