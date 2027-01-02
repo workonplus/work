@@ -72,9 +72,10 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   el.innerHTML = '<div class="lw"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
   const router = () => window.KPTURouter, here = () => router()?.current === VIEW;
-  const layer = createBackLayer('wardrobe-cloth', {onBack: () => { if (S.open) shut({fromBack: true}); }});
-  const pastLayer = createBackLayer('wardrobe-past', {onBack: () => closePast({fromBack: true})});
-  const inner = createBackLayer('wardrobe-from-outfit', {onBack: () => { if (S.from) shut({fromBack: true}); }}); // 코디에서 연 옷 한 겹
+  const gone = id => !noteOf(id) || hidden(noteOf(id)); // [앞으로]로 다시 열 수 없는 것: 지웠거나 잠긴 것
+  const layer = createBackLayer('wardrobe-cloth', {onBack: () => { if (S.open) shut({fromBack: true}); }, reopen: at => gone(at.id) ? false : show(at.id, {stay: at.stay, landed: 'place'})});
+  const pastLayer = createBackLayer('wardrobe-past', {onBack: () => closePast({fromBack: true}), reopen: () => S.notes.some(n => pastNow(n)) ? openPast() : false});
+  const inner = createBackLayer('wardrobe-from-outfit', {onBack: () => { if (S.from) shut({fromBack: true}); }, reopen: at => gone(at.id) || S.open !== at.from ? false : show(at.id, {from: at.from, landed: 'place'})}); // 코디에서 연 옷 한 겹
   const pick = createSelectMode({layer: 'wardrobe-select', onBack: () => drawList()});
 
   // ---------- 읽기 ----------
@@ -462,7 +463,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (!S.open) scrollAt = window.scrollY;
     if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } } // 여기서 연 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
     S.from = from; if (!from) { if (!stay) S.tab = isOutfit(note) ? 'outfit' : 'cloth'; if (inner.isOpen) inner.close(); }
-    S.open = id; S.month = null; layer.sync(true); if (from) inner.sync(true); setPlace(); draw();
+    S.open = id; S.month = null; layer.sync(true, from ? {} : {at: {id, stay}}); if (from) inner.sync(true, {at: {id, from}}); setPlace(); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0); else detail.scrollTop = 0;
     if (focus) detail.querySelector('[data-lw-back]')?.focus({preventScroll: true});
     if (!landed) freshen(id); // 방금 다 읽고 연 옷은 다시 읽지 않는다

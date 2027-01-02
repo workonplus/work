@@ -8,6 +8,8 @@
 
 이 문서가 지금 기준이다. `call-telegram-feed.md`·`tg-room-day-group.md`의 AI 정리 부분은 당시 기록으로 남긴다.
 
+> 2027-01-01(요청 #5557): 봇 `텔레 낱말`과 전체 찾기의 텔레그램 글은 Cloudflare의 찾기 사본에서 온다([tg-search-d1.md](tg-search-d1.md)). 앱 DB에 사본을 두지 않는다는 7절은 그대로이고, `app_mcp_tg_search`는 봇의 문지기로만 남았다.
+
 ## 1. 서버: 끈 것과 남긴 것
 
 | 자리 | 판정 | 내용 |
