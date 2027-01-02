@@ -2,12 +2,12 @@
 // - 묶음 = 파일 이름 앞글자가 같고 6시간 넘게 끊기지 않은 50장 이상. 자정을 넘겨도 한 묶음이고 시작한 날에 둔다.
 // - 묶음은 원래 위치가 없는 사진 전부(내가 넣은 것 포함)로 나눈다: 일부에 넣어도 남은 것이 두 묶음으로 쪼개지거나 사라지지 않는다.
 // - 격자는 많은 칸 묶음을 앞 두 줄만 그리지만, 순서(order)·고르기·넣기는 접힌 것까지 모두 본다.
-// 제안(4단계)은 sectionsOf의 parts에 {loc, why}를 더한 칸으로 얹는다 — 그리는 쪽은 칸 위 한 줄만 늘어난다.
+// 제안(4단계)은 photo-noloc-suggest.mjs가 sectionsOf의 parts를 제안마다 나눠 얹는다.
 import {seoulDateKey} from './meeting-time.js';
 
 export const RUN_MIN = 50, RUN_GAP_MS = 6 * 3600000, FOLD_OVER = 60, FOLD_ROWS = 2, MORE_ROWS = 15;
 export const PUT_MAX = 1000; // 서버 함수가 한 번에 받는 줄 수
-const SHOT = /screen ?shot|screen_?record|스크린샷|화면 ?캡처/i;
+export const SHOT = /screen ?shot|screen_?record|스크린샷|화면 ?캡처/i;
 const num = n => Number(n || 0).toLocaleString('ko-KR');
 
 /** 파일 이름 앞글자(숫자 앞까지). 숫자로 시작하거나 스크린샷이면 ''(묶지 않는다). */
@@ -20,7 +20,7 @@ export function headOf(name) {
 // 'GSA 카메라'. 카메라 이름 꼴(영문 다섯 자까지)이 아니면 카메라라고 부르지 않는다.
 export const headText = head => (/^[A-Z]{1,5}$/.test(head) ? `${head} 카메라` : head);
 
-/** 원래 위치가 없는 사진들 → 묶음들 [{key, head, approx, day(시작한 날), ids(최근 먼저)}]. */
+/** 원래 위치가 없는 사진들 → 묶음들 [{key, head, approx, day(시작한 날), ids(최근 먼저), ts(찍은 시각 ms, 이른 것부터)}]. */
 export function runsOf(items) {
   const by = new Map();
   for (const it of items) {
@@ -36,7 +36,7 @@ export function runsOf(items) {
       if (i + 1 < list.length && list[i + 1][0] - list[i][0] <= RUN_GAP_MS) continue;
       const own = list.slice(from, i + 1); from = i + 1;
       if (own.length < RUN_MIN) continue;
-      out.push({key: `${k}|${own[0][1].id}`, head: k.slice(0, k.lastIndexOf('|')), approx: own[0][1].approx === true, day: own[0][1].day, ids: own.map(x => x[1].id).reverse()});
+      out.push({key: `${k}|${own[0][1].id}`, head: k.slice(0, k.lastIndexOf('|')), approx: own[0][1].approx === true, day: own[0][1].day, ids: own.map(x => x[1].id).reverse(), ts: own.map(x => x[0])});
     }
   }
   return out;
@@ -44,11 +44,11 @@ export function runsOf(items) {
 
 const hm = ms => { const m = Math.floor(ms / 60000 + 540) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
-/** 묶음 시각 글: '10:10~18:34', 하루가 넘으면 날짜까지. 어림 시각이면 그렇다고. items는 남은 사진. */
-export function runWhen(items, approx = false) {
+/** 묶음 시각 글: '10:10~18:34', 하루가 넘으면 날짜까지. 어림 시각이면 그렇다고. items는 남은 사진, shift = 시계를 맞춘 만큼(ms, 보이는 글만). */
+export function runWhen(items, approx = false, shift = 0) {
   if (!items.length) return '';
   if (approx) return '찍은 시각 모름';
-  const ts = items.map(x => Date.parse(x.taken_at)), a = Math.min(...[ts[0], ts.at(-1)]), b = Math.max(...[ts[0], ts.at(-1)]);
+  const ts = items.map(x => Date.parse(x.taken_at) + shift), a = Math.min(...[ts[0], ts.at(-1)]), b = Math.max(...[ts[0], ts.at(-1)]);
   if (b - a >= 86400000) return `${md(seoulDateKey(new Date(a)))} ${hm(a)}~${md(seoulDateKey(new Date(b)))} ${hm(b)}`;
   return hm(a) === hm(b) ? hm(a) : `${hm(a)}~${hm(b)}`;
 }
@@ -103,9 +103,9 @@ export function recentSpots(rows, max = 4, alike = () => false) {
 /** 서버가 소수 다섯째 자리로 둔다: 그만큼 같으면 같은 점. */
 export const near = (a, b) => Math.abs(a.lat - b.lat) < 0.000011 && Math.abs(a.lon - b.lon) < 0.000011;
 
-/** 넣은 결과 한 줄. r = {done(들어간 장수), bad(원본 위치가 생긴 것 등), left(못 넣은 것), unsure(확인 못 한 것)} */
+/** 넣은 결과 한 줄. r = {done(들어간 장수), bad(원본 위치가 생긴 것 등), left(못 넣은 것), unsure(확인 못 한 것)}. name이 null이면 여러 곳에 한꺼번에 넣은 것. */
 export function putText(r, name, clear = false) {
-  const act = clear ? `${num(r.done)}장의 위치를 지웠어요` : `${num(r.done)}장을 ${name}에 넣었어요`, no = clear ? '지우지' : '넣지'; // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
+  const act = clear ? `${num(r.done)}장의 위치를 지웠어요` : name === null ? `${num(r.done)}장에 위치를 넣었어요` : `${num(r.done)}장을 ${name}에 넣었어요`, no = clear ? '지우지' : '넣지'; // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
   const rest = [r.bad ? `${num(r.bad)}장은 이미 위치가 있거나 바뀐 사진이라 뺐어요` : '', r.left ? `${num(r.left)}장은 ${no} 못했어요` : '', r.unsure ? `${num(r.unsure)}장은 됐는지 확인하지 못했어요` : ''].filter(Boolean);
   return [r.done || !rest.length ? act : '', ...rest].filter(Boolean).join(' · ');
 }

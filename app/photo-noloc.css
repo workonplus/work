@@ -9,6 +9,21 @@
 #appView #photosView .photos-nl-run b{ flex:0 1 auto; min-width:0; overflow:hidden; font-weight:var(--ds-weight-medium); text-overflow:ellipsis; white-space:nowrap; }
 #appView #photosView .photos-nl-run span{ flex:1 1 0; min-width:0; overflow:hidden; color:var(--kptu-muted); text-overflow:ellipsis; white-space:nowrap; }
 #appView #photosView :is(.photos-nl-run,.photos-nl-bar) button.primary{ position:relative; flex:none; width:auto; margin:0; white-space:nowrap; }
+#appView #photosView .photos-nl-bulk{ flex:none; width:auto; margin:0 0 0 auto; }
+/* 제안 한 줄: 곳 이름 · 근거 · 장수 [이 위치로]. 모자라면 곳 이름이 줄고 근거·장수·단추는 늘 다 보인다. */
+#appView #photosView .photos-nl-sg{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-width:0; min-height:var(--ds-bar-touch); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-nl-pin{ flex:none; width:12px; height:12px; color:var(--kptu-muted); }
+#appView #photosView .photos-nl-sg b{ flex:0 1 auto; min-width:0; overflow:hidden; font-weight:400; text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-nl-sg > span{ flex:1 0 auto; color:var(--kptu-muted); white-space:nowrap; }
+#appView #photosView .photos-nl-sg button{ position:relative; flex:none; width:auto; margin:0; white-space:nowrap; }
+#appView #photosView .photos-nl-run .photos-nl-clock{ position:relative; flex:none; width:auto; min-height:var(--ds-compact-height-sm); margin:0; padding:0 4px; border:0; background:none; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:400; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
+#appView #photosView .photos-nl-run .photos-nl-clock.is-odd{ color:var(--kptu-warning,var(--kptu-ink)); }
+/* 좁은 폰·접은 폴드: 근거는 '3시간 안'까지만, 시계 단추는 묶음 줄 아래로 내려 찍은 시각이 잘리지 않게. */
+@media (max-width:400px){
+  #appView #photosView .photos-nl-rest{ display:none; }
+  #appView #photosView .photos-nl-run:has(.photos-nl-clock){ flex-wrap:wrap; row-gap:0; }
+  #appView #photosView .photos-nl-run .photos-nl-clock{ order:1; flex:1 0 100%; padding:0; text-align:left; }
+}
 #appView #photosView .photos-nl-more{ aspect-ratio:1; width:100%; height:auto; min-width:0; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:var(--kptu-primary-soft); box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:400; }
 #appView #photosView .photos-nl-foot{ display:block; height:1px; }
 #appView #photosView .photos-nl-bar:not([hidden]){ top:auto; height:auto; min-height:var(--kptu-touch-target); margin:0; padding:0 var(--ds-gap-bar); overflow:visible; border-bottom:0; }
@@ -25,14 +40,19 @@
 
 .modal.photos-pk{ z-index:1010; } /* 크게 보기(1000) 위에서도 연다 */
 .photos-pk .sfm-card{ display:flex; flex-direction:column; gap:var(--ds-gap-bar); max-width:none; height:calc(100dvh - 72px); overflow:hidden; padding:var(--ds-gap-pane) 0 0; }
+/* 폰·폴드의 공용 아래 판은 카드 아래 24px를 비운다(workspace-ui.css). 이 창은 단추 줄이 카드 끝에 붙으므로 비우지 않는다. */
+.modal.photos-pk > .modal-card.sfm-card{ padding-bottom:0 !important; }
 .photos-pk .modal-head{ align-items:center; flex:none; margin:0; padding:0 var(--ds-compact-pad-x); }
 .photos-pk .modal-head h2{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
 .photos-pk .sfm-body{ flex:1 1 0; min-height:0; }
 .photos-pk .sfm-status{ padding:0 var(--ds-compact-pad-x); }
 .photos-pk .sfm-foot{ flex:none; align-items:center; margin:0; padding:var(--ds-gap-bar) var(--ds-compact-pad-x) calc(var(--ds-gap-bar) + env(safe-area-inset-bottom,0px)); border-top:var(--ds-line-width) solid var(--ds-line); }
 .photos-pk-say{ flex:1 1 0; min-width:0; overflow:hidden; font-size:var(--ds-text-row); text-overflow:ellipsis; white-space:nowrap; }
-.photos-pk-scope{ flex:none; padding:0 var(--ds-compact-pad-x); overflow-x:auto; scrollbar-width:none; }
-.photos-pk-scope .ds-seg-btn{ white-space:nowrap; }
+/* 세 칸이 한 줄에 안 들어가면(좁은 폴드 접힘·많은 장수) 장수가 칸 안 둘째 줄로 내려간다 — 글이 잘리지 않게. */
+.photos-pk-scope{ flex:none; padding:0 var(--ds-compact-pad-x); }
+.photos-pk .photos-pk-scope .ds-seg{ max-width:100%; }
+.photos-pk .photos-pk-scope .ds-seg-btn{ flex:0 1 auto; flex-wrap:wrap; align-content:center; gap:0 4px; min-width:0; }
+.photos-pk-scope .ds-seg-btn span{ white-space:nowrap; }
 .photos-pk-main{ display:flex; flex:1 1 0; flex-direction:column; gap:var(--ds-gap-bar); min-height:0; }
 .photos-pk-list{ flex:none; min-width:0; }
 .photos-pk-main.no-list .photos-pk-list{ display:none; }
@@ -58,3 +78,33 @@
   .photos-pk-name{ flex:1 1 0; }
   .photos-pk-n{ display:block; flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 }
+
+/* [한꺼번에 넣기] 창: 폰은 위치 창과 같은 아래 판, 600px부터 좁은 창. 목록만 스크롤한다. */
+.photos-bulk .modal-head h2{ flex:1 1 0; min-width:0; }
+.photos-bulk-list{ height:100%; overflow-y:auto; overscroll-behavior:contain; border-top:var(--ds-line-width) solid var(--ds-line); }
+.photos-bulk .photos-bulk-row{ display:flex; align-items:center; gap:var(--ds-gap-bar); width:100%; min-height:var(--kptu-touch-target); margin:0; padding:4px var(--ds-compact-pad-x); border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:400; text-align:left; }
+.photos-bulk .photos-bulk-row + .photos-bulk-row{ border-top:var(--ds-line-width) solid var(--ds-line); }
+.photos-bulk-ck{ display:flex; flex:none; }
+.photos-bulk .kptu-act-ic{ display:inline-flex; vertical-align:middle; }
+.photos-bulk-row .photos-pk-im,.photos-clock-strip .photos-pk-im{ position:relative; display:block; flex:none; width:30px; height:30px; overflow:hidden; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); }
+.photos-bulk-row .photos-pk-im.is-none{ visibility:hidden; }
+.photos-bulk-two{ flex:1 1 0; min-width:0; }
+.photos-bulk-two > span{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.photos-bulk-why{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.photos-bulk-row .photos-pk-n{ display:block; flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+@media (min-width:600px){ .photos-bulk .sfm-card{ width:min(100%,440px); } }
+
+/* [시계 맞추기] 창 */
+.photos-clock-win{ z-index:1010; }
+.photos-clock-of{ margin-left:var(--ds-gap-bar); color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:400; }
+.photos-clock-strip{ display:flex; gap:3px; margin-bottom:var(--ds-gap-bar); }
+.photos-clock-strip .photos-pk-im{ width:44px; height:44px; }
+.photos-clock-strip .diary-photo{ position:absolute; inset:0; display:block; }
+.photos-clock-strip img{ display:block; width:100%; height:100%; object-fit:cover; }
+.photos-clock{ display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 var(--ds-gap-pane); margin:0; font-size:var(--ds-text-row); }
+.photos-clock dt{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.photos-clock dd{ display:flex; align-items:center; min-width:0; min-height:var(--ds-bar-touch); margin:0; white-space:nowrap; }
+.photos-clock-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.photos-clock-name + span{ flex:none; white-space:pre; }
+.photos-clock-off{ flex:none; width:64px; text-align:center; }
+.photos-clock-win .photos-clock button{ flex:none; width:var(--ds-bar-touch); margin:0; padding:0; }

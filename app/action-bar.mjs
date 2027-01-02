@@ -19,6 +19,7 @@ export const ACT_ICON = Object.freeze({
   more: svg('<circle cx="3.4" cy="8" r="0.9" fill="currentColor"/><circle cx="8" cy="8" r="0.9" fill="currentColor"/><circle cx="12.6" cy="8" r="0.9" fill="currentColor"/>'),
   download: svg('<path d="M8 2.5V10M5.2 7.3L8 10l2.8-2.7M3.5 11v1.7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V11"/>'),
   person: svg('<circle cx="8" cy="5.2" r="2.6"/><path d="M2.9 13.6c.5-2.9 2.5-4.4 5.1-4.4s4.6 1.5 5.1 4.4"/>'),
+  personCover: svg('<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.8"/><circle cx="8" cy="6.6" r="1.9"/><path d="M4.4 13.2c.4-2.1 1.8-3.2 3.6-3.2s3.2 1.1 3.6 3.2"/>'),
   personNot: svg('<circle cx="6.6" cy="5.2" r="2.6"/><path d="M1.6 13.6c.5-2.9 2.4-4.4 5-4.4 1.2 0 2.2.3 3 .9M11 10.4l3.2 3.2M14.2 10.4L11 13.6"/>'),
   restore: svg('<path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.8v2.6h2.6"/>'),
 });

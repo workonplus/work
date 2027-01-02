@@ -160,3 +160,29 @@ test('훑은 장수 한 줄: 남았을 때와 상한에 닿았을 때만', async
   assert.equal(scanWord(scanState('{"done":12400,"total":34000}')), '사진 12,400 / 34,000장 봄');
   for (const t of ['none', '', '{"done":5,"total":5}', '{"done":9,"total":5}', '{"done":0,"total":0}', '{"done":-1,"total":5}', '{"done":"1","total":5}']) assert.equal(scanWord(scanState(t)), '', t);
 });
+
+// ---- 지운 사진·옮긴 사진(이슈 5625번) ----
+test('없는 사진 확인: 온전히 읽었을 때만 알리고, 이름은 보내지 않고, 30분에 한 번', async () => {
+  const {createGoneCheck, onPhone, photoSig, CHECK_MS} = await import('../app/photo-people-gone.js');
+  const item = id => ({phoneId: String(id), name: `IMG_${id}.JPG`, size_bytes: 10 + id, video: false}), on = new Set(['1', '3', '999']);
+  const make = ({access = 'full', lostSure = false, page = [{phoneId: '5', video: true}, item(999)]} = {}) => ({asks: [], state: () => ({access}), page: async () => ({items: page}), async byIds(ids) { this.asks.push(ids.length); return ids.filter(id => on.has(id) && !(lostSure && id === '999')).map(id => item(Number(id))); }});
+  const many = Array.from({length: 900}, (_, i) => String(i + 1)), ph = make();
+  assert.deepEqual([...(await onPhone(ph, many)).keys()].filter(k => k !== '999'), ['1', '3']); assert.deepEqual(ph.asks, [401, 401, 101]);
+  for (const bad of [make({access: 'partial'}), make({access: 'none'}), make({lostSure: true}), make({page: []})]) assert.equal(await onPhone(bad, many), null);
+  const run = async phone => {
+    const sent = []; let t = 1, v = {live: [1, 2], gone: [3, 4], bare: [1, 2]};
+    const rt = {context: {read: () => ({workspace: {id: 'w1'}})}, api: async (url, o) => { if (url.endsWith('_phone')) return v; sent.push(o.body); return {gone: 1, back: 1, moved: 0}; }};
+    const c = createGoneCheck({rt, phone, now: () => t}), changed = await c.check(); await c.idle(); const first = sent.length;
+    assert.equal(await c.check(), false); assert.equal(sent.length, first); t += CHECK_MS; await c.check(); assert.ok(sent.length > first); return {sent, changed};
+  };
+  const ok = await run(make()); assert.equal(ok.changed, true); assert.deepEqual([ok.sent[0].p_away, ok.sent[0].p_back], [['ms:2'], ['ms:3']]);
+  assert.deepEqual(ok.sent[1].p_sigs, {'ms:1': await photoSig('w1', {name: 'img_1.jpg', size_bytes: 11})}); assert.doesNotMatch(JSON.stringify(ok.sent), /img_/i);
+  const cut = await run(make({access: 'partial'})); assert.deepEqual([cut.sent[0].p_away, cut.sent[0].p_back, cut.sent[0].p_sigs], [null, null, null]);
+  assert.notEqual(await photoSig('w1', item(1)), await photoSig('w2', item(1))); assert.equal(await photoSig('w1', {name: 'a.jpg', size_bytes: null}), '');
+});
+test('얼굴 읽기는 서버가 표시를 알 때만 없는 사진을 거른다(옛 서버에서도 읽힌다)', async () => {
+  const {readPeople, readFaces, readAsks} = await import('../app/photo-people-data.js'); const urls = []; let marks;
+  const rt = {context: {read: () => ({workspace: {id: 'w1'}})}, api: async url => { urls.push(url); return url.includes('_list') ? {people: [], groups: [], ...(marks ? {marks} : {})} : []; }};
+  await readPeople(rt); await readFaces(rt, {person: 'p'}); await readAsks(rt); assert.ok(urls.every(u => !u.includes('gone_at')));
+  marks = true; urls.length = 0; await readPeople(rt); await readFaces(rt, {person: 'p'}); await readAsks(rt); assert.equal(urls.filter(u => u.includes('&gone_at=is.null')).length, 2);
+});

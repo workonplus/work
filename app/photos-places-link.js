@@ -18,7 +18,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 
 /**
  * cx: {allowed()(서버 허용 목록), body, tab(), setTab(v)(보기 값만 바꿈), render(), paintTools(), gone(item), drop(ids)·keep(ids)(지운 사진 기억), stopSelect(),
- *  root(고르기 막대를 붙일 곳), select(고르기 상태), picked()(고른 사진들), cols()(한 줄 칸 수), photo(item), infoChanged()(크게 보기 정보 칸 다시), paintSelect(), notify,
+ *  copies(item) → 같은 사진의 숨은 사본들, root(고르기 막대를 붙일 곳), select(고르기 상태), picked()(고른 사진들), cols()(한 줄 칸 수), photo(item), infoChanged()(크게 보기 정보 칸 다시), paintSelect(), notify,
  *  newGrid(), cell(item, i), painted()(격자를 그린 뒤), near(margin) → IntersectionObserver 설정, addCopies(Map), create(모듈, {shown, showAll}) → 장소 화면}
  */
 export function createPlacesLink(cx) {
@@ -45,11 +45,14 @@ export function createPlacesLink(cx) {
     cx.render(); window.scrollTo?.(0, 0);
   }
   function leaveNoloc() { pickWin?.close(); cx.stopSelect(); cx.setTab(MAP_TAB); noloc?.close(); cx.render(); }
+  // 격자 위 한 줄 '‹ 지도 · 제목'. 기다릴 때도 못 읽었을 때도 늘 있다(돌아갈 길).
+  const head = title => { const p = document.createElement('p'); p.className = 'photos-fx-here photos-pp-here'; p.innerHTML = `<button type="button" class="secondary" data-photos-place-back aria-label="지도로 돌아가기">‹ 지도</button><b>${esc(title)}</b>`; return p; };
+  const bare = html => { cx.body.innerHTML = html; cx.body.prepend(head('위치 없는 사진')); };
   function renderNoloc() {
     if (noloc && now.full) { noloc.render(); return; }
-    cx.body.innerHTML = waitHtml({rows: 4, h: 72});
-    void (nolocLoad ||= Promise.all([import('./photo-noloc.js'), now.ready({full: true})]).then(([m]) => { noloc ||= m.createNoloc({...cx, places: now, pick: openPick}); }, () => null).then(() => { nolocLoad = null; }))
-      .then(() => { if (cx.tab() !== NOLOC_TAB) return; if (noloc) noloc.render(); else cx.body.innerHTML = failHtml({retry: 'data-photos-noloc-retry'}); });
+    bare(waitHtml({rows: 4, h: 72}));
+    void (nolocLoad ||= Promise.all([import('./photo-noloc.js'), now.ready({full: true})]).then(([m]) => { noloc ||= m.createNoloc({...cx, places: now, pick: openPick, head, bare, give: (list, at, name) => { mineSpots.unshift(at); put(list, at, name); }, giveSets: sets => { mineSpots.unshift(...sets.map(s => s.at)); cx.stopSelect(); void now.putSets(sets); }}); }, () => null).then(() => { nolocLoad = null; }))
+      .then(() => { if (cx.tab() !== NOLOC_TAB) return; if (noloc) noloc.render(); else bare(failHtml({retry: 'data-photos-noloc-retry'})); });
   }
   // 고르기 막대 한 줄(아래, 하단바 위): ✕ · n개 · 전체 선택 · [위치 넣기].
   const bar = document.createElement('div');
@@ -80,31 +83,31 @@ export function createPlacesLink(cx) {
   const clear = list => need().then(() => now?.ready()).then(ok => { if (ok && now.canPut) put(ownOf(list), null); else cx.notify('지금은 위치를 지울 수 없어요. 잠시 뒤 다시 해 주세요.', {error: true}); }); // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
   // 자료가 바뀌었다(넣음·지움·되돌림·이름): 떠 있는 격자와 정보 칸을 맞춘다. progress = 저장한 수만.
   function changed({progress = false} = {}) {
-    const t = cx.tab();
+    const t = cx.tab(); for (const id of ones.keys()) if (now?.spot(id)) ones.delete(id);
     if (progress) { if (t === NOLOC_TAB) noloc?.progress(); return; }
     if (t === NOLOC_TAB && noloc) { noloc.render(); cx.paintSelect(); }
     if (t === PLACE_TAB && here?.cells) { const p = now.find(here.cells, here.one); items = p ? p.items.filter(x => !cx.gone(x)) : []; if (items.length) { renderGrid(); } else { const l = gridLayer; gridLayer = null; leave(); l?.close(); } }
     cx.infoChanged();
   }
 
-  // ---- 크게 보기 [정보] '찍은 곳' 줄: 지도에서 연 사진은 가진 줄로, 그 밖에는 [정보]를 열 때 그 한 장만 읽는다(내가 넣은 것만 보인다) ----
-  const ones = new Map(), spotNames = new Map(); let off = false;
-  const late = (job, key) => { void Promise.race([job, new Promise(ok => setTimeout(ok, SPOT_WAIT_MS))]).then(() => { if (ones.get(key) === 'wait') ones.set(key, null); cx.infoChanged(); }); };
+  // ---- 크게 보기 [정보] '찍은 곳' 줄: 지도가 받아 둔 줄이 있으면 그것으로, 없으면 [정보]를 열 때 그 한 장만 묻는다. 어느 쪽이든 정하는 곳은 photo-places.js 하나라 지나온 길과 상관없이 같은 답이다. ----
+  const ones = new Map(), spotNames = new Map(); // ones: 번호 → 'wait' | 'late'(늦음 — 줄 자리를 잡고 기다린다) | {item, can} | null(줄 없음)
   function spotOf(item) {
-    const got = now?.spot(item.id); if (got) return got;
-    if (typeof item.lat === 'number') return item;
-    if (item.kind !== 'od' || item.video || off || !cx.allowed()?.includes(PLACES_FEATURE)) return null;
+    const got = now?.spot(item.id); if (got) return {item: got, can: now.canPut};
+    if ((item.kind !== 'od' && item.kind !== 'phone') || item.video || !cx.allowed()?.includes(PLACES_FEATURE)) return null;
     if (!ones.has(item.id)) {
-      ones.set(item.id, 'wait');
-      late(import('./photo-user-places.js').then(m => m.readOne(rt(), item.id)).then(async p => { if (p) await need(); ones.set(item.id, p ? {...item, ...p, mine: true} : null); }, () => { off = true; ones.set(item.id, null); }), item.id);
+      const put = v => { if (['wait', 'late'].includes(ones.get(item.id))) ones.set(item.id, v); cx.infoChanged(); }; // 그사이 비웠으면(새로 읽기) 다시 그리며 새로 묻는다
+      ones.set(item.id, 'wait'); setTimeout(() => { if (ones.get(item.id) === 'wait') put('late'); }, SPOT_WAIT_MS);
+      void need().then(() => now.one(item, cx.copies(item))).then(put, () => put(null));
     }
     return ones.get(item.id);
   }
   function spotRow(item) {
-    const p = spotOf(item); if (!p || p === 'wait') return p;
-    const has = typeof p.lat === 'number', can = item.kind === 'od' && !item.video && (now?.canPut || ones.has(item.id));
-    if (!has && !can) return null;
+    const own = spotOf(item); if (!own || own === 'wait') return own;
+    const p = own === 'late' ? {} : own.item, has = typeof p.lat === 'number', can = own !== 'late' && p.kind === 'od' && !p.video && own.can;
+    if (!has && !can && own !== 'late') return null;
     const dd = document.createElement('dd'), nm = document.createElement('span'); dd.className = 'photos-spot'; dd.dataset.photosSpot = ''; nm.className = 'photos-spot-name'; dd.append(nm);
+    if (own === 'late') { nm.innerHTML = waitInlineHtml(); return dd; }
     if (!has) nm.textContent = '없음';
     else {
       const k = `${p.lat},${p.lon}`, known = now?.knownName(p) ?? spotNames.get(k) ?? null;
@@ -114,7 +117,7 @@ export function createPlacesLink(cx) {
     if (p.mine) { const tag = document.createElement('span'); tag.className = 'photos-spot-mine'; tag.textContent = '내가 넣음'; dd.append(tag); }
     // 원본에 적었는지(적는 중·적음·못 적음)는 적는 프로그램이 나오는 3단계에서 이 줄 아래에 온다. 지금은 아무 말도 하지 않는다.
     if (can && (p.mine || !has)) dd.append(b(p.mine ? 'set' : 'put', p.mine ? '바꾸기' : '넣기', p.mine ? PHOTO_ACT_TEXT.locSet : PHOTO_ACT_TEXT.locPut, x => void openPick([{id: 'one', text: '', items: [p]}], x)));
-    if (can && p.mine) dd.append(b('del', '지우기', PHOTO_ACT_TEXT.locDel, () => { ones.delete(item.id); void clear([p]); })); // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
+    if (can && p.mine) dd.append(b('del', '지우기', PHOTO_ACT_TEXT.locDel, () => void clear([p]))); // ui-words-ok 사진을 삭제하는 것이 아니라 넣은 위치만 지운다(고른 시안의 말)
     return dd;
   }
 
@@ -128,8 +131,7 @@ export function createPlacesLink(cx) {
   function leave() { cx.stopSelect(); cx.setTab(MAP_TAB); here = null; items = []; cx.render(); }
   function renderGrid() {
     io?.disconnect(); if (!here) return;
-    const top = document.createElement('p'); top.className = 'photos-fx-here photos-pp-here';
-    top.innerHTML = `<button type="button" class="secondary" data-photos-place-back aria-label="지도로 돌아가기">‹ 지도</button><b>${esc(here.title)}</b> · ${items.length.toLocaleString('ko-KR')}장`;
+    const top = head(here.title); top.append(` · ${items.length.toLocaleString('ko-KR')}장`);
     const out = [top]; let i = 0;
     for (const m of byMonth(items.slice(0, here.shown))) {
       const grid = cx.newGrid(), h = document.createElement('h2'); h.className = 'photos-pp-head'; h.textContent = m.title;
@@ -164,12 +166,12 @@ export function createPlacesLink(cx) {
       if (b.matches('[data-photos-place-back]')) { const l = gridLayer; gridLayer = null; leave(); l?.close(); return true; }
       return false;
     },
-    refresh() { now?.refresh(); },
+    refresh() { ones.clear(); now?.refresh(); },
     // 겹들(격자 · 장소 판)을 안쪽부터 닫는다. 다른 보기로 가거나 화면을 떠날 때.
     close({fromBack = false} = {}) {
       const l = gridLayer, n = nolocLayer; gridLayer = nolocLayer = null; here = null; items = []; io?.disconnect(); noloc?.close(); pickWin?.close();
       if (!fromBack) { l?.close(); n?.close(); } now?.drop({fromBack});
     },
-    reset() { pickWin?.close(); pickWin = null; noloc?.reset(); nolocLayer = null; recents = null; mineSpots.length = 0; ones.clear(); spotNames.clear(); off = false; gridLayer = null; here = null; items = []; copies = null; failed = false; now?.reset(); },
+    reset() { pickWin?.close(); pickWin = null; noloc?.reset(); nolocLayer = null; recents = null; mineSpots.length = 0; ones.clear(); spotNames.clear(); gridLayer = null; here = null; items = []; copies = null; failed = false; now?.reset(); },
   };
 }

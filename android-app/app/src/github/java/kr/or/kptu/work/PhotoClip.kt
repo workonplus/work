@@ -27,18 +27,21 @@ class PhotoClip private constructor(
     val lock: PhotoClipRules.Lock,
     private val manifest: PhotoClipRules.Manifest,
     private val dict: List<PhotoClipRules.Entry>,
+    private val off: Set<Int>,
     private val words: FloatArray,
     private val env: OrtEnvironment,
     private val session: OrtSession,
     private val text: TextRecognizer?,
+    /** 얼굴 자리 낱말 표(PhotoFaceWords). */
+    val faces: PhotoFaceWordsRules.Table?,
 ) : AutoCloseable {
 
     /** 사진 숫자 묶음 차원(PHO5 닮은 사진 찾기 — 판이 같아야 비교한다). */
     val dim: Int get() = manifest.dim
 
-    /** 작은 그림(긴 변 480 안) 한 장 → 찾는 말. seen = 사진 숫자 묶음을 받을 곳(PHO5, 닮은 사진 찾기에 다시 씀). */
-    fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> =
-        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, seen)
+    /** 작은 그림(긴 변 480 안) 한 장 → 찾는 말. hasFace = 얼굴 자리가 있는 사진(얼굴 자리 낱말은 PhotoFaceWords가 맡으니 사진 전체로는 붙이지 않는다). seen = 사진 숫자 묶음을 받을 곳(PHO5, 닮은 사진 찾기에 다시 씀). */
+    fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), hasFace: Boolean = false, seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> =
+        PhotoClipRules.scan(input(bitmap), ::encode, { readText(bitmap) }, words, dict, lock, manifest, mine, if (hasFace && faces != null) off + faces.owns else off, seen)
 
     /** PHO5: 작은 그림 한 장 → 사진 숫자 묶음만(찾는 말은 이미 만든 사진). 글자 인식은 하지 않는다. */
     fun look(bitmap: Bitmap): FloatArray = encode(input(bitmap))
@@ -90,6 +93,14 @@ class PhotoClip private constructor(
             null
         }
 
+        /** 얼굴 자리 낱말 표의 판만 읽는다(큰 모델을 열기 전 — 남은 것이 있는지). 없거나 틀리면 0. */
+        fun readFaceVersion(context: Context): Int = try {
+            MiniJson.num(MiniJson.obj(MiniJson.parse(context.assets.open(PhotoFaceWordsRules.ASSET).use { it.readBytes() }.toString(Charsets.UTF_8)))?.get("version"))?.toInt() ?: 0
+        } catch (e: Exception) {
+            Log.w(TAG, "faces " + e.javaClass.simpleName)
+            0
+        }
+
         /** 앱에 든 모델·사전을 연다. 이 판에 모델이 없거나(플레이 판) 모양이 틀리면 null(그때는 아무것도 하지 않는다). */
         fun open(context: Context): PhotoClip? = try {
             val assets = context.assets
@@ -100,6 +111,7 @@ class PhotoClip private constructor(
             require(PhotoClipRules.sha256Hex(dictBytes) == lock.dictSha256) { "dict" }
             val dict = PhotoClipRules.dict(dictBytes.toString(Charsets.UTF_8))
             require(dict.size == lock.dictCount) { "dict count" }
+            val off = PhotoClipRules.off(assets.open(PhotoClipRules.OFF_ASSET).use { it.readBytes() }.toString(Charsets.UTF_8), dict)
             val words = PhotoClipRules.wordVectors(map(context, lock.wordsAsset), dict.size, manifest.dim)
             val model = map(context, lock.modelAsset)
             require(model.remaining().toLong() == lock.files[lock.modelAsset.removePrefix(PhotoClipRules.DIR + "/")]) { "model size" }
@@ -107,7 +119,8 @@ class PhotoClip private constructor(
             val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) }
             val session = options.use { env.createSession(model, it) }
             val text = if (lock.ocrMax > 0) TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) else null
-            PhotoClip(lock, manifest, dict, words, env, session, text)
+            val faces = PhotoFaceWordsRules.table(assets.open(PhotoFaceWordsRules.ASSET).use { it.readBytes() }.toString(Charsets.UTF_8), dict, manifest.dim)
+            PhotoClip(lock, manifest, dict, off, words, env, session, text, faces)
         } catch (e: Throwable) {
             Log.w(TAG, "open " + e.javaClass.simpleName)
             null

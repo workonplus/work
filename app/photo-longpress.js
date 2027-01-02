@@ -14,9 +14,9 @@ export function attachPhotoLongPress(box, {photoAt, open, now = () => Date.now()
   // 손가락을 뗄 때 따라오는 클릭 하나를 창 맨 앞(캡처)에서 삼킨다. 공용 메뉴(anchored-menu)의 바깥 클릭 닫기가 문서 캡처에서 먼저 듣기 때문에 box에서는 늦다.
   let swallow = null;
   const dropSwallow = () => { if (swallow) { clearTimer(swallow.timer); win?.removeEventListener?.('click', swallow.fn, true); swallow = null; } };
-  const fire = (x, y) => {
+  const fire = (x, y, eat = true) => {
     openedAt = now(); dropSwallow();
-    if (win?.addEventListener) {
+    if (eat && win?.addEventListener) {
       const fn = event => { event.preventDefault(); event.stopPropagation(); dropSwallow(); };
       swallow = {fn, timer:setTimer(dropSwallow, CLICK_SWALLOW_MS)};
       win.addEventListener('click', fn, true);
@@ -42,7 +42,7 @@ export function attachPhotoLongPress(box, {photoAt, open, now = () => Date.now()
     if (!photoAt(event.target)) return;
     event.preventDefault();
     cancel();
-    if (now() - openedAt > CLICK_SWALLOW_MS) fire(event.clientX, event.clientY);
+    if (now() - openedAt > CLICK_SWALLOW_MS) fire(event.clientX, event.clientY, event.pointerType !== 'mouse'); // 마우스 우클릭은 따라오는 클릭이 없다 — 삼키면 메뉴를 바로 누른 클릭이 사라진다
   }, true);
   return () => { cancel(); dropSwallow(); };
 }

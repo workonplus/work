@@ -1,0 +1,4 @@
+얼굴 자리 낱말 표(face-words.json)의 숫자는 아래 공개 자료의 정답 표시로 만들었다. 사진은 앱에 들어 있지 않다.
+- LVIS v1 annotations, CC BY 4.0 (https://www.lvisdataset.org) / COCO annotations, CC BY 4.0 (https://cocodataset.org)
+- Open Images V5 annotations, CC BY 4.0, Google LLC (https://storage.googleapis.com/openimages/web/index.html)
+바꾼 점: 표시로 얼굴 자리마다 '있음·없음'을 정하고, 그것으로 배운 판정 숫자만 담았다.

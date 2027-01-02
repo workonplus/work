@@ -38,9 +38,10 @@ object PhotoLooksRules {
             "&item_key=in\\.\\(ms:\\d{1,18}(?:,ms:\\d{1,18}){0,${BATCH - 1}}\\)$",
     )
 
-    fun modelVer(scanVersion: Int): String {
-        require(scanVersion in 1..9999)
-        return "clip:$scanVersion"
+    /** 숫자 묶음의 판(lock.json look_version). */
+    fun modelVer(lookVersion: Int): String {
+        require(lookVersion in 1..9999)
+        return "clip:$lookVersion"
     }
 
     fun itemKey(id: Long): String = PhotoWordsRules.itemKey(id)

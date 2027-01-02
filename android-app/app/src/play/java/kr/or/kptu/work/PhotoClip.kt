@@ -9,8 +9,9 @@ import android.graphics.Bitmap
  */
 class PhotoClip private constructor(val lock: PhotoClipRules.Lock) : AutoCloseable {
     val dim: Int get() = 0
+    val faces: PhotoFaceWordsRules.Table? get() = null
 
-    fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> = emptyList()
+    fun scan(bitmap: Bitmap, mine: List<String> = emptyList(), hasFace: Boolean = false, seen: ((FloatArray) -> Unit)? = null): List<PhotoWordsRules.Word> = emptyList()
 
     fun look(bitmap: Bitmap): FloatArray = FloatArray(0)
 
@@ -18,6 +19,8 @@ class PhotoClip private constructor(val lock: PhotoClipRules.Lock) : AutoCloseab
 
     companion object {
         fun readLock(context: Context): PhotoClipRules.Lock? = null
+
+        fun readFaceVersion(context: Context): Int = 0
 
         fun open(context: Context): PhotoClip? = null
     }

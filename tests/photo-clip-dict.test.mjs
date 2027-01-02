@@ -3,8 +3,9 @@
 // 결과에는 낱말 원문을 찍지 않고 줄 번호만 찍는다(공개 금지 낱말 검사와 같은 원칙).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {findWords, parseList} from '../scripts/check-public-words.mjs';
 
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -120,6 +121,41 @@ test('평가표: 모든 정답 낱말이 사전에 있다', () => {
   }
 });
 
+// 이슈 5626번(설계 15절): 사진으로 알 수 없는 낱말 목록. 사전은 모델 준비물과 줄 순서로 묶여 있어 고치지 않고 이 목록으로만 뺀다.
+const offLines = read('app/photo-labels/ko-dict-off.tsv').split('\n').filter(l => l);
+const off = offLines.filter(l => !l.startsWith('#')).map(l => l.split('\t'));
+
+test('빼는 낱말: 사전의 id·낱말과 같고, 까닭과 대신 찾을 수 있는 말(빠지지 않은 사전 낱말)이 낱말마다 있다', () => {
+  const byId = new Map(dict.rows.map(r => [r.id, r.ko])), gone = new Set(off.map(r => r[1]));
+  const why = new Set(offLines.flatMap(l => l.match(/^# 까닭 ([a-z]+) = /)?.[1] ?? []));
+  const kos = new Set(dict.rows.map(r => r.ko)), bad = [];
+  off.forEach(([id, ko, reason, instead, ...more], i) => {
+    if (byId.get(id) !== ko) bad.push(`${i}: id`);
+    if (!why.has(reason) || more.length) bad.push(`${i}: 까닭`);
+    if (!instead?.split(';').every(w => kos.has(w) && !gone.has(w))) bad.push(`${i}: 대신 찾을 말`);
+  });
+  assert.deepEqual(bad, []);
+  assert.equal(new Set(off.map(r => r[0])).size, off.length, '겹침');
+});
+
+test('빼는 낱말: 서버 규칙 함수의 목록과 같고, 사전 지문은 모델을 만든 때 그대로다', () => {
+  const sql = read('supabase/migrations/20270222000000_photo_words_keep.sql');
+  const body = sql.slice(sql.indexOf('create or replace function public.app_photo_word_shown('), sql.indexOf('revoke all on function public.app_photo_word_shown('));
+  assert.deepEqual([...body.matchAll(/'([a-z]+-\d{4})'/g)].map(m => m[1]), off.map(r => r[0]));
+  // 쓰는 옛 인식기 낱말(keep)과 판 1의 얼굴 낱말(face)은 words-shown.tsv가 기준이다.
+  const shown = read('app/photo-labels/words-shown.tsv').split('\n').filter(l => l && !l.startsWith('#')).map(l => l.split('\t'));
+  const of = kind => shown.filter(r => r[0] === kind), ids = new Map(dict.rows.map(r => [r.id, r.ko])), old = new Set(JSON.parse(read('app/photo-labels/words.json')).labels.map(l => l.ko));
+  for (const [kind, id, ko] of shown) { assert.ok(['keep', 'face'].includes(kind)); assert.equal(ids.get(id), ko); }
+  assert.ok(of('keep').every(r => old.has(r[2])), '살릴 낱말은 옛 인식기 낱말표에 있다');
+  assert.deepEqual([...body.slice(0, body.indexOf('w.label = any')).matchAll(/'([가-힣][가-힣 ]*)'/g)].map(m => m[1]), of('keep').map(r => r[2]));
+  assert.deepEqual([...body.matchAll(/'clip:1:([a-z]+-\d{4})'/g)].map(m => m[1]), of('face').map(r => r[1]));
+  const face = 'android-app/app/src/github/assets/photo-clip/face-words.json';
+  if (existsSync(new URL(`../${face}`, import.meta.url))) assert.deepEqual(JSON.parse(read(face)).owns.map(o => o.id).sort(), of('face').map(r => r[1]).sort(), '폰의 얼굴 자리 낱말과 같다');
+  const lock = JSON.parse(read('android-app/app/src/github/assets/photo-clip/lock.json'));
+  assert.equal(Number(/w\.score < ([0-9.]+) /.exec(body)[1]), lock.pick.threshold, '서버 규칙과 폰의 문턱');
+  assert.equal(createHash('sha256').update(dictText).digest('hex'), lock.dict_sha256);
+});
+
 const wf = read('.github/workflows/photo-clip-build.yml');
 
 test('workflow: 수동 실행만', () => {
@@ -154,4 +190,20 @@ test('build.py: 허용 라이선스는 apache-2.0·mit뿐, 파이썬 문법 통�
     {cwd: new URL('..', import.meta.url), encoding: 'utf8'});
   if (r.error) return; // 파이썬 없는 곳
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('얼굴 자리 낱말 표: 사전에 있는 말, 측정과 같은 자르기, 서버가 쓰는 점수, 문서에 잰 값', () => {
+  const t = JSON.parse(read('android-app/app/src/github/assets/photo-clip/face-words.json'));
+  const py = read('scripts/photo-clip/faces.py');
+  assert.equal(Number(/^KS = \(([0-9.]+),/m.exec(py)[1]), t.scale);
+  assert.equal(Number(/^UP = ([0-9.]+)/m.exec(py)[1]), t.up);
+  const line = new Map(dictText.split('\n').map(l => l.split('\t')).map(c => [c[0], c[2]]));
+  const doc = read('docs/design/photo-clip-words.md').split('\n## 17.')[1];
+  for (const w of [...t.words, ...t.owns]) assert.equal(line.get(w.id), w.ko);
+  for (const w of t.words) {
+    assert.ok(w.cut >= 0.9 && w.cut < 1, w.ko);
+    assert.equal(Buffer.from(w.w, 'base64').length, 768, w.ko);
+    assert.match(doc, new RegExp(`^\\| ${w.ko} \\|.*\\*\\*넣음\\*\\*, ${w.cut.toFixed(4)} \\|$`, 'm'));
+    assert.ok(!off.some(r => r[0] === w.id), w.ko);
+  }
 });

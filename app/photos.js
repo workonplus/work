@@ -183,7 +183,7 @@ const TIGHT = window.matchMedia('(max-width:380px)');
 let headOver = false;
 const tucked = () => (TIGHT.matches || headOver) && tab === 'all';
 let srcMenu = null, headMenu = null; // 가져올 곳·⋯ 메뉴는 아래(다른 작은 메뉴들 뒤)에서 만든다. 그 전 처음 그리기에서는 건너뛴다.
-root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span>${sbAllHtml({attrs: 'data-photos-sel-all'})}</div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(['personMove', 'personNot'], id => `data-photos-act-${id.toLowerCase()}`)}${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
+root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span>${sbAllHtml({attrs: 'data-photos-sel-all'})}</div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
 const $ = sel => root.querySelector(sel);
 const body = $('[data-photos-body]'), noteEl = $('[data-photos-note]'), odHost = $('[data-photos-od]');
 const rail = $('[data-photos-rail]'), bubble = $('[data-photos-rail-bubble]'), thumb = $('[data-photos-rail-thumb]'), railMark = $('[data-photos-rail-mark]');
@@ -479,6 +479,7 @@ async function trashLogged(list, copyOf, {keep}) {
       for (let k = 0; k < rows.length; k += LOG_BATCH) { try { await odTrashLog(rt, rows.slice(k, k + LOG_BATCH)); } catch { logFail = true; } }
     }
   }
+  if (gone.length) people.now?.recheck(); // 지운 사진의 얼굴이 사람 목록·장수에서도 바로 빠지게
   return {gone, logFail, error};
 }
 // ---- S52-06 PHOTO-폰지우기안전장치(사용자 11/07 '모두 추천대로' — 3-① A) ----
@@ -1507,7 +1508,7 @@ async function renderCalendar() {
 // ---- [지도](장소별 보기, 이슈 5455번 · 보기 상자로 옮김 5616번). 그리는 곳은 photo-places.js, 잇는 곳은 photos-places-link.js 하나. ----
 const placeView = createPlacesLink({allowed:() => featuresNow(rt), body, tab:() => tab, setTab:v => { nameDone(null); tab = v; }, render:() => render(),
   gone:item => hidden.has(item.id), drop:ids => ids.forEach(id => hidden.add(id)), keep:ids => ids.forEach(id => hidden.delete(id)), stopSelect:() => { select.stop(); paintSelect(); },
-  root, select, picked:() => pickedItems(), cols:() => colsFor(isWide(), colsSaved), photo:item => photoEl(item, 'small', {label:'', retry:false}), infoChanged:() => photoStripSpotChanged(), paintSelect:() => paintSelect(), notify,
+  copies:item => copiesOf(item, copyMap), root, select, picked:() => pickedItems(), cols:() => colsFor(isWide(), colsSaved), photo:item => photoEl(item, 'small', {label:'', retry:false}), infoChanged:() => photoStripSpotChanged(), paintSelect:() => paintSelect(), notify,
   newGrid, cell, painted:() => { paintSize(); paintSelect(); }, near:nearOptions, addCopies:more => { copyMap = new Map([...copyMap, ...more]); },
   create:(m, own) => m.createPhotoPlaces({...own, rt, phone, host:body, use:useSrc, hide:hideArg, notify, isStarred, photo:(item, opts) => photoEl(item, 'small', {label:'', retry:false, ...opts}), gone:item => hidden.has(item.id),
     dark:() => /dark/.test(getComputedStyle(document.documentElement).colorScheme), open:(list, i) => { placeView.useCopies(); openViewer(i, {list:() => placeView.alive(list)}); }})});
@@ -1768,7 +1769,7 @@ bindFolderPinch(body, {enabled:at => tab === 'folders' && !select.active && (fxT
 bindEdgeBack(body.closest('.view-panel') || body, {enabled:() => tab === 'folders' && !treeWide() && !fxTreeShown() && !select.active, onBack:() => fxUp()});
 const paintBodyPinch = () => { if (bodyPinch()) body.dataset.photosPinch = ''; else delete body.dataset.photosPinch; };
 function sizeChanged() { root.querySelectorAll('[data-diary-grid]').forEach(sizer.paintGrid); reparkBlocks(); placeView.resized(); paintSize(); }
-globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => paintSize());
+globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => { placeView.resized(); paintSize(); });
 const listFor = t => (t === 'trash' ? trash || [] : t === 'folders' ? (gdAt !== null ? gdFItems : pAt !== null ? pItems : fItems) : t === 'albums' ? aItems : t === PEOPLE_TAB ? uItems : inPlaces(t) ? placeView.items : t === MAP_TAB ? placeView.mapItems : items);
 const shownList = () => listFor(tab);
 function setListFor(t, list) {
@@ -2410,6 +2411,7 @@ function actAvail(id, group, on = true) {
 // [더보기] 항목 → 고른 사진들에 같은 동작(예전 아래 줄 버튼이 하던 일).
 function runBarItem(id, btn) {
   switch (id) {
+    case 'share': return shareButton(btn);
     case 'record': return toRecord(sendablePicked(), btn, {fromPick:true});
     case 'tag': return openPick(btn, {kind:'tag', items:pickedItems()});
     case 'untag': return untagPicked();
@@ -2423,7 +2425,8 @@ function runBarItem(id, btn) {
 }
 // why가 있는 항목은 흐리게 보이되 눌리고(photo-bar-menu.js), 누르면 그 한 줄(S53-12). 칸([더보기])은 눌리는 항목이 하나라도 있으면 눌린다.
 function selectMoreRows(group, on = true) {
-  return PHOTO_BAR_MENUS.selectBar.more.flatMap(id => { const a = actAvail(id, group, on); return a.hidden ? [] : [{id, disabled:!!a.disabled && !a.why, ...(a.why ? {why:a.why} : {})}]; });
+  const first = people.bar.coverOne(group) ? [{id:'share', disabled:false}] : []; // 공유 자리에 [대표 사진으로]가 섰을 때
+  return first.concat(PHOTO_BAR_MENUS.selectBar.more.flatMap(id => { const a = actAvail(id, group, on); return a.hidden ? [] : [{id, disabled:!!a.disabled && !a.why, ...(a.why ? {why:a.why} : {})}]; }));
 }
 // PHOTO-연속묶기: [사진] 목록(찍은 날 순서·날 보기·찾는 중 아님)에서만 연달아 찍은 사진을 대표 한 장 + 장수로 묶어 보인다.
 // 보기만 묶는다 — 목록(items)·칸 번호·크게 보기 순서는 그대로라 대표를 누르면 크게 보기에서 묶음 안 사진이 이어서 넘어간다. 묶음 계산은 photos-model.mjs burstGroups 한 곳,
@@ -2490,10 +2493,7 @@ function paintSelect() {
     b.disabled = !!a.disabled && !why;
     if (id === 'delete' || id === 'move') { b.setAttribute('aria-disabled', String(!!why)); b.dataset.photosWhy = why; }
   }
-  // [사람] 한 사람 화면(PHOTO-사람 ③-3): 별표·옮기기 자리에 [다른 사람으로]·[이 사람 아님](아래 줄은 다섯 칸까지).
-  const inPerson = tab === PEOPLE_TAB;
-  for (const k of ['move', 'not']) { const b = $(`[data-photos-act-person${k}]`); b.hidden = !inPerson; b.disabled = none || busy; }
-  for (const k of ['star', 'move']) $(`[data-photos-act-${k}]`).hidden = inPerson;
+  people.bar.paint($('[data-photos-act]'), group, busy); // [사람] 한 사람 화면의 칸(photos-people-link.js)
   $('[data-photos-restore]').disabled = none || !od.canDelete; $('[data-photos-purge]').disabled = none || !od.canDelete;
   photoStripPaintBar(); // 크게 보기가 열려 있으면 그 아래 줄도 같은 규칙으로 다시 칠한다(busy 같은 상태가 바뀔 때)
   if (rail) paintRail();
@@ -2802,6 +2802,7 @@ async function commitBatch({keepalive = false} = {}) {
     for (const t of b.taken) { if (bad.has(t.item.id)) back.push(t); else forgetOdPhoto(t.item.id); }
     // S48-17: 비운 사진(또는 그 사본)을 지웠으면 비운 기록도 지운다(다음 확인 때 '원드라이브에서도 지워졌어요' 경고가 뜨지 않게).
     void dropKept(keptIdsFor(kept, b.taken.filter(t => !bad.has(t.item.id)).map(t => t.item.id)));
+    people.now?.recheck();
   } catch { back.push(...b.taken); }
   trash = null;
   if (back.length) { setListFor(b.tab, putItems(listFor(b.tab), back)); if (current(b.run) && tab === b.tab) repaintShown(); notify(`${back.length}장을 삭제하지 못했어요.`, {error:true}); }
@@ -4362,11 +4363,12 @@ function albumClick(b) {
 // ---- [사람](PHOTO-사람 ③-1, 요청 3652번): 화면은 photo-people.js 한 곳. 여기는 보기 상자에 넣고 뺄지와 사진 칸·크게 보기를 이어 주는 것만. ----
 // 폰 앱이고 서버 허용(photo_people)이 있을 때만 있다. 허용은 서버가 다시 막는다(표 정책). 아직 모르면(null) 넣지 않는다.
 let uItems = [];
-const people = createPeopleLink({allowed:() => featuresNow(rt), hasPhone:() => phone.available(), asked, body, q:() => (photoQ ? photoQRaw : ''), redraw:() => photoStripRefresh(), again:() => { askContent({again:true}); askWords(); repaintShown(); },
+const people = createPeopleLink({inPeople:() => tab === PEOPLE_TAB, allowed:() => featuresNow(rt), hasPhone:() => phone.available(), asked, body, q:() => (photoQ ? photoQRaw : ''), redraw:() => photoStripRefresh(), again:() => { askContent({again:true}); askWords(); repaintShown(); },
   create:m => m.createPhotoPeople({rt, phone, gone:it => hidden.has(it.id), host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
     finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); },
     phoneOf:item => { const p = mediaOrder(item)[0]; return p?.kind === 'phone' ? p : null; }, viewing:() => photoStripOpen(), redraw:() => photoStripRefresh(),
     openPerson:id => { closePhotoStrip({restore:false}); setTab(PEOPLE_TAB); people.now.open(id); }})});
+$('[data-photos-act]').insertAdjacentHTML('afterbegin', people.bar.html());
 // [지도]는 늘 있는 보기다. 전체 기능이 없다는 답을 받은 작업공간에서만 뺀다(아직 모르면 그대로 — 막는 것은 서버다).
 function paintMapOption() {
   const sel = h$('[data-photos-view]'), old = sel.querySelector(`option[value="${MAP_TAB}"]`), off = placeView.denied();
@@ -4527,6 +4529,8 @@ function sendMenuBtns(id) {
   // [다운로드]: 고르기 아래 줄과 같은 규칙(actAvail 'down')에, 대상이 모두 폰 사진이면(이미 이 폰에 있음) 뺀다.
   const group = menuGroup(it), down = group.some(x => x.kind !== 'phone') && !actAvail('down', group).disabled ? menuBtn('data-pm-down', PHOTO_ACT_TEXT.download) : '';
   if (it.video) return [down];
+  // [사람] 한 사람 사진: [대표 사진으로]가 서므로 막대와 같이 별표는 없고, 일기·식물·다운로드는 [공유] 메뉴 안에 있다(메뉴는 8줄 안쪽, 점검표 RC1-04).
+  if (tab === PEOPLE_TAB && wideShare()) return [menuBtn('data-pm-share', PHOTO_ACT_TEXT.share), recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
   return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', down, menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : '', recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : '', ...['locPut', 'locSet', 'locDel'].map(x => (actAvail(x, group).hidden ? '' : menuBtn(`data-pm-loc="${x}"`, PHOTO_ACT_TEXT[x])))];
 }
 // 고른 사진 위에서 연 메뉴는 고른 것 모두, 아니면 그 사진 하나.
@@ -4540,7 +4544,7 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
     const kind = gdItem ? 'gdrive' : phItem ? 'phone' : 'od', canDel = gdItem ? gdUsable() : phItem ? phone.state().trash : od.canDelete;
     const del = inTrash ? (!gdItem && (od.canDelete || phone.state().trash) ? menuBtn('data-pm-delete', '삭제', 'od-link-danger') : '') : delBtn('data-pm-delete', canDel ? '' : `pm-${kind}`);
     return gdItem ? [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), ...sendMenuBtns(id), gdUsable() && !inTrash ? [menuBtn('data-pm-rename', '이름 바꾸기…'), menuBtn('data-pm-move', '폴더로 옮기기…'), menuBtn('data-pm-info', PHOTO_ACT_TEXT.info)].join('') : '<p class="od-link-status">구글 드라이브 · <span class="photos-gd-state">권한 없음</span></p>', del].join('')
-      : [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), ...sendMenuBtns(id), (phItem ? phoneOps() : od.canDelete) && !inTrash ? menuBtn('data-pm-move', '폴더로 옮기기…') : '', menuBtn('data-pm-tag', '앨범에 넣기…'), (phItem ? phone.canMeta() : od.canDelete) && !inTrash ? menuBtn('data-pm-info', PHOTO_ACT_TEXT.info) : '', del].join('');
+      : [menuBtn('data-pm-select', PHOTO_ACT_TEXT.select), people.bar.coverOne((shownList() || []).filter(x => x.id === id).flatMap(menuGroup)) ? menuBtn('data-pm-cover', PHOTO_ACT_TEXT.personCover) : '', ...sendMenuBtns(id), (phItem ? phoneOps() : od.canDelete) && !inTrash ? menuBtn('data-pm-move', '폴더로 옮기기…') : '', menuBtn('data-pm-tag', '앨범에 넣기…'), (phItem ? phone.canMeta() : od.canDelete) && !inTrash ? menuBtn('data-pm-info', PHOTO_ACT_TEXT.info) : '', del].join('');
   },
   onAction:(b, {trigger}) => {
     if (offPressed(b)) return;
@@ -4557,6 +4561,7 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
       if (b.matches('[data-pm-record]')) return toRecord(sendablePicked(), trigger, {fromPick:true});
       return sendPickedTo('diary', trigger);
     }
+    if (b.matches('[data-pm-cover]')) return people.now?.coverFrom(it);
     // 받기는 고르기를 바꾸지 않고 아래 줄 [다운로드]와 같은 길로.
     if (b.matches('[data-pm-down]')) return downloadPicked(group);
     if (b.matches('[data-pm-rename]')) return gdRenamePhoto(it);
@@ -4991,8 +4996,7 @@ root.addEventListener('click', event => {
   if (b.matches('[data-photos-act-share]')) return shareButton(b);
   if (b.matches('[data-photos-act-delete]')) { if (b.getAttribute('aria-disabled') === 'true') { notify(b.dataset.photosWhy || '지금은 삭제할 수 없어요.'); return; } return deletePicked(b); }
   if (b.matches('[data-photos-act-move]')) { if (b.getAttribute('aria-disabled') === 'true') { notify(b.dataset.photosWhy || '지금은 옮길 수 없어요.'); return; } return openPick(b, {kind:'photos', ids:pickedItems().map(x => x.id)}); }
-  if (b.matches('[data-photos-act-personmove]')) return people.now?.movePicked(pickedItems(), b, () => { select.stop(); paintSelect(); });
-  if (b.matches('[data-photos-act-personnot]')) return people.now?.notPicked(pickedItems(), () => { select.stop(); paintSelect(); });
+  if (people.bar.click(b, pickedItems(), () => { select.stop(); paintSelect(); })) return;
   if (b.matches('[data-photos-act-more]')) { openBarMenu(b, selectMoreRows(pickedItems()), id => runBarItem(id, b), why => notify(why)); return; }
   if (folderClick(b)) return;
   if (albumClick(b)) return;
@@ -5200,6 +5204,7 @@ window.addEventListener('kptu:view-prefs-rejected', e => {
 });
 // 폰 사진 접근이 바뀌면(처음 허용·설정에서 바꿈) 목록을 새로.
 phone.onChange(() => {
+  people.now?.recheck(); // 사진 허용이 바뀌면 볼 수 있는 얼굴도 다시 본다
   pFolders = null; pFor = null; pItems = [];
   if (entering || window.KPTURouter?.current !== 'photos') return; sourcesChanged();
 });

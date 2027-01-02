@@ -17,20 +17,27 @@ function photos(big = 70) {
     ...[['L1', '2026-11-14', '09:00'], ['L2', '2026-12-01', '09:00'], ['L3', '2026-12-01', '09:30'], ['L4', '2026-12-01', '10:00'], ['L5', '2025-03-05', '09:00'], ['L6', '2025-03-05', '10:00']].map(([id, d, h], i) => row(id, `2026000${i}.jpg`, t0(d, h), undefined, 200 + i)),
     ...[1, 2, 3].map(i => row(`A${i}`, `a${i}.jpg`, t0('2026-10-0' + i, '12:00'), A, 300 + i)), ...[1, 2].map(i => row(`B${i}`, `b${i}.jpg`, t0('2026-10-1' + i, '12:00'), B, 400 + i))];
 }
+// 제안 시험 자료(4단계): 하루 두 곳(C 12시 · D 16시)에 걸친 카메라 묶음, 낱장 셋(1시간 안 · 3시간 안 · 3시간 넘게), 시계가 8시간 틀려 밤으로 적힌 묶음 96장(그날 C에서 낮에 찍은 사진 셋).
+const C = [10.001, 127.001], D = [10.05, 127.05]; NAMES['wcf2cux'] = '가상시 나란구 숲속동'; NAMES['wcf35jd'] = '가상시 나란구 언덕동';
+const hints = () => [...Array.from({length: 300}, (_, i) => row(`H${i}`, `GSA_${String(i).padStart(4, '0')}.JPG`, t0('2026-11-14', '11:30') + i * 60000, undefined, 7000 + i)),
+  ...Array.from({length: 96}, (_, i) => row(`N${i}`, `YMB_${String(i).padStart(4, '0')}.JPG`, t0('2026-10-20', '23:05') + i * 84000, undefined, 8000 + i)),
+  ...[['S1', '2026-12-01', '12:30'], ['S2', '2026-12-01', '14:30'], ['S3', '2026-12-01', '19:00'], ['S4', '2026-12-03', '09:00']].map(([id, d, h], i) => row(id, `2026000${i}.jpg`, t0(d, h), undefined, 200 + i)), row('S5', 'Screenshot_1.png', t0('2026-12-01', '12:31'), undefined, 290),
+  ...[['R1', '2026-11-14', '12:00', C], ['R2', '2026-11-14', '16:00', D], ['R3', '2026-12-01', '12:00', C], ['R4', '2026-10-20', '15:25', C], ['R5', '2026-10-20', '16:00', C], ['R6', '2026-10-20', '17:00', C]].map(([id, d, h, p], i) => row(id, `r${i}.jpg`, t0(d, h), p, 600 + i))];
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},30%,74%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},24%,48%)"/></svg>`; };
 const shot = async (page, name) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
 
-async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = [], names = NAMES, nameWait = null} = {}) {
-  const db = new Map(Object.entries(mine)), sent = [], seen = {reads: [], gets: []};
+async function start(page, width, {app = width < 1200, points = photos(), old = false, mine = {}, fail = null, slow = 0, phone = [], extra = null, map = true, names = NAMES, nameWait = null} = {}) {
+  const db = new Map(Object.entries(mine)), sent = [], seen = {reads: [], gets: [], failRead: () => false};
   const rowNow = x => { const m = db.get(x[0]); return old ? x.slice(0, 10) : x[4] === null && m ? [...x.slice(0, 4), m[0], m[1], ...x.slice(6, 10), true] : x; };
-  const {state} = await phonePhotosFixture(page, {app, can: {places: true}, before: async () => {
+  const {state} = await phonePhotosFixture(page, {app, can: {places: true}, extra, before: async () => {
     await routeFakeMaps(page);
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES.filter(f => f !== 'full_app'), 'full_app']}));
     await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_photo_place'), r => {
       const fn = new URL(r.request().url()).pathname.split('/').pop(), body = r.request().postDataJSON() || {};
       if (fn === 'app_photo_place_names_read') return r.fulfill({json: {names: Object.entries(names).map(([c, n]) => [c, n, null]), left: 200}});
-      seen.reads.push(body); const rows = points.map(rowNow).filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 5000);
-      return r.fulfill({json: {on: true, none: body.p_after ? null : points.map(rowNow).filter(x => x[4] === null).length, next: from + 5000 < rows.length ? part.at(-1)[0] : null, rows: part}});
+      seen.reads.push(body); if (seen.failRead(body)) return r.fulfill({status: 500, json: {message: 'x'}});
+      const rows = points.map(rowNow).filter(x => (body.p_all || x[4] !== null) && (!body.p_after || x[0] > body.p_after)).sort((a, b) => (a[0] < b[0] ? -1 : 1)), part = rows.slice(0, body.p_limit);
+      return r.fulfill({json: {on: true, none: body.p_after ? null : points.map(rowNow).filter(x => x[4] === null).length, next: part.length === body.p_limit ? part.at(-1)[0] : null, rows: part}});
     });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_user_places_put', async r => {
       const rows = r.request().postDataJSON().p_rows; sent.push(rows); if (slow) await new Promise(ok => setTimeout(ok, slow));
@@ -44,7 +51,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
     });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_user_places', r => {
       const q = new URL(r.request().url()).searchParams; seen.gets.push(q.toString()); if (old) return r.fulfill({status: 404, json: {message: 'x'}});
-      const id = q.get('item_id')?.slice(3), list = id ? (db.has(id) ? [db.get(id)] : []) : [...new Map([...db.values()].map(v => [v.join(), v])).values()];
+      const list = [...new Map([...db.values()].map(v => [v.join(), v])).values()];
       return r.fulfill({json: list.map(([lat, lon]) => ({lat, lon, updated_at: '2026-12-01T00:00:00Z'}))});
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/photo-places', async r => {
@@ -56,7 +63,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
   }});
   await openPhotos(page, width);
   const root = page.locator('#photosRoot'), sel = page.locator('[data-sf-tools="photos"] [data-photos-view]');
-  await expect(sel).toBeVisible(); await sel.selectOption('map'); await expect(root.locator('[data-photos-places]')).toBeVisible();
+  await expect(sel).toBeVisible(); if (map) { await sel.selectOption('map'); await expect(root.locator('[data-photos-places]')).toBeVisible(); }
   const c = {page, root, sel, state, db, sent, seen, points, go: root.locator('[data-pl-noloc]'), total: root.locator('[data-nl-total]'), cells: root.locator('[data-photos-noloc] [data-photos-open]'), win: page.locator('#photosPlacePick'), say: page.locator('#photosPlacePick .photos-pk-say'), ok: page.locator('#photosPlacePick [data-sfm-ok]'), note: page.locator('#kptuNotice'), bar: root.locator('[data-photos-noloc-act]')};
   c.open = async () => { await c.go.click(); await expect(c.root.locator('[data-photos-noloc]')).toBeVisible(); };
   c.often = name => c.win.locator('[data-pk-spot="often"]', {hasText: name});
@@ -64,6 +71,7 @@ async function start(page, width, {app = width < 1200, points = photos(), old = 
 }
 const phoneUse = (width, height = 860) => ({userAgent: ANDROID, viewport: {width, height}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
 const inside = async (page, l) => { const b = await l.boundingBox(), w = await page.evaluate(() => [innerWidth, innerHeight]); expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.x + b.width).toBeLessThanOrEqual(w[0] + 0.5); expect(b.y).toBeGreaterThanOrEqual(-0.5); expect(b.y + b.height).toBeLessThanOrEqual(w[1] + 0.5); };
+const side = async (page, l) => { const b = await l.boundingBox(), w = await page.evaluate(() => innerWidth); expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.x + b.width).toBeLessThanOrEqual(w + 0.5); };
 const barTop = page => page.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll('nav.mobile-tabs, .menu-sub-tabs-dock')].filter(n => n.getClientRects().length && getComputedStyle(n).position === 'fixed').map(n => n.getBoundingClientRect().top)));
 
 for (const width of [1280, 884, 690, 412]) {
@@ -142,6 +150,49 @@ test.describe('폰 412', () => {
     await c.note.getByRole('button', {name: '되돌리기'}).click(); await expect(spot).toContainText('가짜동'); await expect.poll(() => c.db.size).toBe(1);
     await page.goBack(); await expect(view).toHaveCount(0); await expect(c.total).toHaveText('135장'); await page.goBack(); await expect(c.go).toHaveText('위치 없는 사진 135장'); expect(c.state.errors).toEqual([]);
   });
+
+  test('정보 칸: 지도를 안 열고 [사진]에서 열어도, [위치 없는 사진]을 지나온 뒤에도 같은 답(넣을 것 · 원래 위치 · 폰 사본 위치 · 밖에서 고친 위치). 한 장만 묻는다', async ({page}) => {
+    const od = (id, name, day, at, size) => row(id, name, Date.parse(`${day}T03:00:00Z`), at, size), own = [od('O1', 'a.jpg', '2026-10-30', undefined, 111), od('O2', 'b.jpg', '2026-10-28', A, 222), od('O3', 'IMG_9.jpg', '2026-10-26', undefined, 999)];
+    const c = await start(page, 412, {points: [...photos(), ...own], phone: [['9', 'IMG_9.jpg', Date.parse('2026-10-26T03:00:00Z'), '2026-10-26', ...B, 999, 40, 30, false]], map: false});
+    const view = page.locator('[data-diary-viewer]').first(), spot = view.locator('[data-photos-spot]');
+    const look = async id => { await c.root.locator(`[data-photos-id="${id}"]`).first().click(); await expect(view).toBeVisible(); await view.getByRole('button', {name: '메뉴', exact: true}).click(); await page.locator('#photoBarMenu').getByRole('button', {name: '정보', exact: true}).click(); };
+    const all = async () => { for (const [id, text] of [['O1', '없음넣기'], ['O2', '가상시 가상구 가짜동'], ['O3', '가상시 가상구 샘동']]) { await look(id); await expect(spot, id).toHaveText(text); await page.goBack(); await expect(view).toHaveCount(0); } };
+    await all(); expect(c.seen.reads.length, '한 장씩 세 번').toBe(3); expect(c.seen.reads.every(r => r.p_all && r.p_limit <= 20 && r.p_after)).toBe(true);
+    await c.sel.selectOption('map'); await c.open(); await page.goBack(); await c.sel.selectOption('all'); await all();
+    // 여기서 바로 넣고 되돌려도 지도 장수와 맞는다.
+    await look('O1'); await spot.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await c.ok.click(); await expect(spot).toHaveText('가상시 가상구 샘동내가 넣음바꾸기지우기'); await expect.poll(() => c.db.size).toBe(1); expect(c.state.errors).toEqual([]);
+  });
+
+  test('정보 칸에서 바로 넣기(지도를 연 적 없음): 넣은 사진만 지도에 더해지고 장수가 맞다. 밖에서 원본 위치를 고치면 정보 칸도 원본을 말한다', async ({page}) => {
+    const own = row('O1', 'a.jpg', Date.parse('2026-10-30T03:00:00Z'), undefined, 111), c = await start(page, 412, {points: [...photos(), own], mine: {}, map: false});
+    const view = page.locator('[data-diary-viewer]').first(), spot = view.locator('[data-photos-spot]'), info = async () => { await c.root.locator('[data-photos-id="O1"]').first().click(); await view.getByRole('button', {name: '메뉴', exact: true}).click(); await page.locator('#photoBarMenu').getByRole('button', {name: '정보', exact: true}).click(); };
+    await info(); await spot.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await c.ok.click(); await expect(spot).toContainText('샘동내가 넣음'); await page.goBack(); await expect(view).toHaveCount(0);
+    await c.sel.selectOption('map'); await expect(c.go).toHaveText('위치 없는 사진 136장'); await expect.poll(() => c.db.size).toBe(1);
+    own[4] = A[0]; own[5] = A[1]; await page.evaluate(() => window.KPTUPhotos.refresh()); await c.sel.selectOption('all'); await info(); await expect(spot).toHaveText('가상시 가상구 가짜동'); expect(c.state.errors).toEqual([]);
+  });
+
+  test('못 읽으면 [다시]와 함께 ‹ 지도가 있다', async ({page}) => {
+    const c = await start(page, 412); c.seen.failRead = b => b.p_all; await c.go.click(); await expect(c.root.locator('[data-nl-retry]')).toBeVisible(); await shot(page, 'loc-fail-412'); const back = c.root.locator('[data-photos-place-back]'); await expect(back).toBeVisible();
+    c.seen.failRead = () => false; await c.root.locator('[data-nl-retry]').click(); await expect(c.total).toHaveText('136장'); await back.click(); await expect(c.root.locator('[data-photos-places]')).toBeVisible();
+    await page.goBack(); await expect(c.sel).toHaveValue('all'); expect(c.state.errors.filter(x => !/photo_places|500/.test(x))).toEqual([]);
+  });
+
+  test('고르는 동안 묶음 줄 [위치 넣기]는 쉬고 아래 막대 하나가 고른 것만 넣는다', async ({page}) => {
+    const c = await start(page, 412); await c.open(); const put = c.root.locator('[data-nl-put]').first(); await expect(put).toBeEnabled(); await hold(page, c.cells.first()); await expect(put).toBeDisabled(); await shot(page, 'loc-sel-run-412');
+    await c.bar.getByRole('button', {name: '위치 넣기'}).click(); await c.often('샘동').click(); await expect(c.say).toHaveText('1장에 가상시 가상구 샘동'); await page.goBack(); await page.goBack(); await expect(c.bar).toBeHidden(); await expect(put).toBeEnabled(); expect(c.state.errors).toEqual([]);
+  });
+
+  test('창 단추 줄이 카드 끝에 붙고(빈 띠 없음), 묶음을 연 채 폭을 바꿔도 접힌 묶음은 꽉 찬 두 줄, 344에서 넓이 고르기 글이 잘리지 않는다', async ({page}) => {
+    const c = await start(page, 412, {points: photos(1234)}); await c.open(); const grid = c.root.locator('[data-nl-part]').first(), look = () => grid.evaluate(g => [new Set([...g.children].map(x => Math.round(x.getBoundingClientRect().top))).size, g.children.length % getComputedStyle(g).gridTemplateColumns.split(' ').length]);
+    for (const w of [412, 884, 690, 344]) { await page.setViewportSize({width: w, height: 860}); await expect.poll(look, `폭 ${w}`).toEqual([2, 0]); }
+    await c.root.locator('[data-nl-put]').first().click(); await expect(c.win.locator('[data-fake-mark]').first()).toBeVisible();
+    for (const w of [344, 412, 690]) {
+      await page.setViewportSize({width: w, height: 860});
+      const g = await c.win.evaluate(m => { const box = q => m.querySelector(q).getBoundingClientRect(), b = [...m.querySelectorAll('[data-pk-scope]')]; return {gap: box('.sfm-card').bottom - box('.sfm-foot').bottom, over: b.map(x => x.scrollWidth - x.clientWidth), right: b.at(-1).getBoundingClientRect().right, row: new Set(b.map(x => Math.round(x.getBoundingClientRect().top))).size}; });
+      expect(g.gap, `폭 ${w} 단추 줄 아래`).toBeLessThanOrEqual(1); expect(g.right, `폭 ${w} 셋째 칸`).toBeLessThanOrEqual(w - 8); expect(g.row).toBe(1); for (const o of g.over) expect(o).toBeLessThanOrEqual(0); await shot(page, `loc-scope-${w}`);
+    }
+    expect(c.state.errors).toEqual([]);
+  });
 });
 
 test.describe('PC 1280', () => {
@@ -164,6 +215,13 @@ test.describe('PC 1280', () => {
     const a = await c.cells.nth(1).boundingBox(), b = await c.cells.nth(4).boundingBox(); await page.mouse.move(a.x + 40, a.y + 40); await page.mouse.down(); await page.mouse.move(a.x + 80, a.y + 45, {steps: 3}); await page.mouse.move(b.x + 40, b.y + 40, {steps: 6}); await page.mouse.up(); await expect(c.bar).toContainText('5개 선택됨');
     const was = await c.cells.count(), cols = await grid.evaluate(g => getComputedStyle(g).gridTemplateColumns.split(' ').length); await grid.locator('[data-nl-more]').click(); await expect.poll(() => c.cells.count()).toBe(was + cols * 15); expect(await full()).toBe(0); await expect(c.bar).toContainText('5개 선택됨');
     await page.locator('[data-sf-tools="photos"] [data-photos-head-more]').click(); await page.locator('#photosHeadMenu [data-photo-size="-1"]').click(); await expect.poll(() => grid.evaluate(g => getComputedStyle(g).gridTemplateColumns.split(' ').length)).toBeGreaterThan(cols); expect(await full()).toBe(0); expect(c.state.errors).toEqual([]);
+  });
+
+  test('여러 묶음을 적는 중에 새로고침하려 하면 브라우저가 묻고 앱은 저절로 새로 열지 않는다. 다 적으면 묻지 않는다', async ({page}) => {
+    const c = await start(page, 1280, {points: photos(2500), slow: 400}); await c.open(); await c.root.locator('[data-nl-put]').first().click(); await c.often('샘동').click();
+    const ask = () => page.evaluate(() => [new Event('beforeunload', {cancelable: true}), new CustomEvent('kptu:before-reload', {cancelable: true, detail: {}})].map(e => !window.dispatchEvent(e)));
+    expect(await ask()).toEqual([false, false]); await c.ok.click(); await expect(c.root.locator('[data-nl-busy]')).toContainText('저장 중'); expect(await ask()).toEqual([true, true]);
+    await expect(c.note).toContainText('2,500장을'); expect(c.db.size).toBe(2500); expect(await ask()).toEqual([false, false]); expect(c.state.errors).toEqual([]);
   });
 
   test('장소 격자: 내가 넣은 것을 골라 [위치 지우기], 원래 위치가 있는 것은 그대로', async ({page}) => {
@@ -217,5 +275,73 @@ test.describe('PC 1280', () => {
     await page.evaluate(() => scrollTo(0, 0)); await c.cells.first().click({button: 'right'}); await page.locator('#photosPhotoMenu').getByRole('button', {name: '선택', exact: true}).click();
     const pick = await page.evaluate(() => { const b = document.querySelectorAll('[data-photos-noloc] [data-photos-open]')[3], t = performance.now(); b.click(); void document.body.offsetHeight; return performance.now() - t; });
     console.log(`여는 시간 ${Math.round(ms)}ms · 전체 ${Math.round(all)}ms · 고르기 ${Math.round(pick)}ms`); expect(ms).toBeLessThan(6000); expect(all).toBeLessThan(1500); expect(pick).toBeLessThan(400); expect(c.state.errors).toEqual([]);
+  });
+});
+
+for (const width of [1280, 690, 412, 344]) {
+  test.describe(`제안 · 폭 ${width}`, () => {
+    test.use(width >= 1200 ? {viewport: {width, height: 860}, timezoneId: 'Asia/Seoul'} : phoneUse(width));
+    test(`제안 줄 [이 위치로] → 그 사진만 들어감 · [한꺼번에 넣기]는 3시간 넘는 것 체크 꺼짐 · 되돌리기 (${width})`, async ({page}) => {
+      const c = await start(page, width, {points: hints()}), fits = async l => { for (const b of await l.all()) await side(page, b); }; await c.open(); await expect(c.total).toHaveText('401장');
+      const tabs = c.root.locator('[data-nl-mode]'), sg = c.root.locator('[data-nl-sg]'), day = d => c.root.locator(`[data-nl-day="${d}"]`); await expect(tabs).toHaveText(['묶음 2', '제안 2일', '전체']); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      // 묶음 보기: 묶음 줄은 하나, 그 아래 두 곳으로 나뉜 제안 줄. 시계가 안 맞는 듯한 묶음에는 제안이 없다.
+      await expect(day('2026-11-14').locator('[data-nl-run]')).toHaveCount(1); await expect(day('2026-11-14').locator('[data-nl-run]')).toContainText('300장 · 11:30~16:29'); await expect(day('2026-11-14').locator('[data-nl-sg]')).toHaveCount(2);
+      await expect(day('2026-11-14').locator('[data-nl-sg]').first()).toContainText('가상시 나란구 언덕동'); await expect(day('2026-10-20').locator('[data-nl-sg]')).toHaveCount(0); await expect(day('2026-10-20').locator('[data-nl-clock]')).toHaveText('시계가 안 맞는 듯'); await expect(day('2026-11-14').locator('[data-nl-clock]')).toHaveCount(0);
+      await fits(c.root.locator('[data-nl-give],[data-nl-put],[data-nl-clock],[data-nl-bulk]').filter({visible: true})); await shot(page, `sg-run-${width}`);
+      await tabs.nth(1).click(); await expect(c.root.locator('[data-nl-day]')).toHaveCount(2); await expect(day('2026-12-01').locator('[data-nl-sg]')).toHaveCount(2); await expect(c.root.locator('[data-photos-id="S4"],[data-photos-id="S5"]')).toHaveCount(0);
+      await expect(day('2026-12-01').locator('[data-nl-sg] > span')).toHaveText(['같은 날 찍음 · 1장', '3시간 안에 찍음 · 2장']); await shot(page, `sg-only-${width}`); expect(c.sent, '누르지 않으면 쓰기 0번').toEqual([]);
+      await day('2026-12-01').getByRole('button', {name: '2장 이 위치로'}).click(); await expect(c.note).toContainText('2장을 가상시 나란구 숲속동에 넣었어요'); await expect(c.total).toHaveText('399장'); expect(c.sent).toEqual([[['S2', ...C], ['S1', ...C]]]); await expect(day('2026-12-01').locator('[data-nl-sg]')).toHaveCount(1);
+      // 방금 넣은 S2(14:30)는 S3(19:00)의 근거가 되지 않는다.
+      await expect(day('2026-12-01').locator('[data-nl-sg] > span')).toHaveText('같은 날 찍음 · 1장'); await c.note.getByRole('button', {name: '되돌리기'}).click(); await expect(c.total).toHaveText('401장'); await expect.poll(() => c.db.size).toBe(0);
+      const bulk = page.locator('#photosPlaceBulk'), rows = bulk.getByRole('checkbox').filter({hasText: '찍음'}); await c.root.locator('[data-nl-bulk]').click(); await expect(bulk.locator('h2')).toHaveText('제안 4건'); await expect(rows).toHaveCount(4);
+      expect(await rows.evaluateAll(l => l.map(b => [b.getAttribute('aria-checked'), b.querySelector('.photos-bulk-why').textContent]))).toEqual([['false', '12월 1일 · 같은 날 찍음'], ['true', '12월 1일 · 3시간 안에 찍음'], ['true', '11월 14일 · 3시간 안에 찍음'], ['true', '11월 14일 · 3시간 안에 찍음']]);
+      await expect(bulk.locator('.photos-pk-say')).toHaveText('3건 · 302장'); await inside(page, bulk.locator('.sfm-card')); await inside(page, bulk.locator('[data-sfm-ok]')); await expect.poll(() => bulk.locator('img').first().evaluate(i => i.complete && i.naturalWidth > 0)).toBe(true); await shot(page, `sg-bulk-${width}`);
+      const every = bulk.getByRole('checkbox', {name: '전체 선택'}); await expect(every).toHaveAttribute('aria-checked', 'mixed'); await every.click(); await expect(bulk.locator('.photos-pk-say')).toHaveText('4건 · 303장'); await every.click(); await expect(bulk.locator('[data-sfm-ok]')).toBeDisabled(); await rows.nth(1).click(); await rows.nth(2).click(); const n = Number((await rows.nth(2).locator('.photos-pk-n').textContent()).replace('장', '')) + 2;
+      await bulk.locator('[data-sfm-ok]').click(); await expect(bulk).toHaveCount(0); await expect(c.note).toContainText(`${n}장에 위치를 넣었어요`); await expect.poll(() => c.db.size).toBe(n); expect(c.db.get('S1')).toEqual(C); expect(c.db.get('H299')).toEqual(D); expect(c.db.has('S3')).toBe(false); await expect(c.total).toHaveText(`${401 - n}장`);
+      await c.note.getByRole('button', {name: '되돌리기'}).click(); await expect.poll(() => c.db.size).toBe(0); await expect(c.total).toHaveText('401장'); await expect(c.root.locator('[data-photos-noloc]')).toBeVisible(); await page.goBack(); await expect(c.root.locator('[data-photos-places]')).toBeVisible(); expect(c.state.errors).toEqual([]);
+    });
+
+    test(`시계 맞추기: 처음 값 −8시간, 밀면 맞춘 시각과 제안이 바로 바뀌고, 맞춘 뒤에만 권한다. 찍은 시각은 그대로 (${width})`, async ({page}) => {
+      const c = await start(page, width, {points: hints()}); await c.open(); const run = c.root.locator('[data-nl-day="2026-10-20"]'), win = page.locator('#photosClock'), dd = win.locator('dd');
+      await run.locator('[data-nl-clock]').click(); await expect(win.locator('.photos-clock-off')).toHaveText('−8시간'); await expect(dd.nth(0)).toHaveText('23:05~01:18'); await expect(dd.nth(2)).toHaveText('15:05~17:18'); await expect(dd.nth(3)).toHaveText('가상시 나란구 숲속동 · 96장'); await inside(page, win.locator('.sfm-card')); await shot(page, `clock-${width}`);
+      await win.getByRole('button', {name: '1시간 앞으로'}).click(); await expect(win.locator('.photos-clock-off')).toHaveText('−9시간'); await expect(dd.nth(2)).toHaveText('14:05~16:18'); for (let i = 0; i < 9; i++) await win.getByRole('button', {name: '1시간 뒤로'}).click(); await expect(win.locator('.photos-clock-off')).toHaveText('0시간'); await expect(dd.nth(3)).toHaveText('없음');
+      await page.goBack(); await expect(win).toHaveCount(0); await expect(run.locator('[data-nl-sg]')).toHaveCount(0); await run.locator('[data-nl-clock]').click(); await win.getByRole('button', {name: '맞추기', exact: true}).click(); await expect(win).toHaveCount(0);
+      await expect(run.locator('[data-nl-clock]')).toHaveText('시계 −8시간'); await expect(run.locator('[data-nl-run]')).toContainText('96장 · 15:05~17:18'); await expect(run.locator('[data-nl-sg]')).toContainText('1시간 안에 찍음 · 96장'); expect(c.sent, '맞추기는 아무것도 적지 않는다').toEqual([]); await shot(page, `clock-done-${width}`);
+      await run.getByRole('button', {name: '96장 이 위치로'}).click(); await expect.poll(() => c.db.size).toBe(96); expect(c.db.get('N95')).toEqual(C); await expect(run).toHaveCount(0); expect(c.state.errors).toEqual([]);
+    });
+  });
+}
+
+test.describe('제안 · 좁은 폭 344', () => {
+  test.use(phoneUse(344));
+  test('묶음 줄의 시각과 근거의 뜻·장수가 잘리지 않는다', async ({page}) => {
+    const c = await start(page, 344, {points: hints()}); await c.open(); const run = c.root.locator('[data-nl-day="2026-10-20"] [data-nl-run]'), cut = l => l.evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== 'visible').map(e => e.textContent)); await expect(run).toContainText('23:05~01:18');
+    expect(await cut(c.root.locator('[data-nl-run] > span'))).toEqual([]); expect(await cut(c.root.locator('[data-nl-sg] span'))).toEqual([]); await side(page, run.locator('[data-nl-clock]')); await side(page, run.locator('[data-nl-put]')); await shot(page, 'sg-narrow-344');
+    await c.root.locator('[data-nl-mode="sg"]').click(); const why = c.root.locator('[data-nl-day="2026-12-01"] [data-nl-sg] > span'); await expect(why.first()).toBeVisible(); expect(await why.evaluateAll(l => l.map(e => e.innerText))).toEqual(['같은 날 · 1장', '3시간 안 · 2장']); expect(await cut(c.root.locator('[data-nl-sg] span'))).toEqual([]); expect(c.state.errors).toEqual([]);
+  });
+});
+
+test.describe('제안 · 빠르기와 고르기', () => {
+  test.use({viewport: {width: 1280, height: 860}, timezoneId: 'Asia/Seoul'});
+  test('고르는 동안 제안 단추는 쉰다. 묶음의 일부에 넣어도 남은 줄은 그대로', async ({page}) => {
+    const c = await start(page, 1280, {points: hints()}); await c.open(); await c.cells.first().click({button: 'right'}); await page.locator('#photosPhotoMenu').getByRole('button', {name: '선택', exact: true}).click(); for (const q of ['[data-nl-give]', '[data-nl-bulk]', '[data-nl-put]']) await expect(c.root.locator(q).first()).toBeDisabled();
+    await c.root.locator('[data-photos-sel-off]').filter({visible: true}).first().click(); const give = c.root.locator('[data-nl-give]'); await expect(give.first()).toBeEnabled(); await give.first().click(); await expect(c.root.locator('[data-nl-day="2026-11-14"] [data-nl-run]')).toHaveCount(1); await expect(c.root.locator('[data-nl-day="2026-11-14"] [data-nl-sg]')).toHaveCount(1); expect(c.state.errors).toEqual([]);
+  });
+  test('권하지 않는 사진은 그날 맨 앞에 있어 제안 줄 아래에 붙지 않는다', async ({page}) => {
+    const c = await start(page, 1280, {points: hints()}); await c.open(); await c.root.locator('[data-nl-mode="all"]').click(); const day = c.root.locator('[data-nl-day="2026-12-01"]'); await expect(day.locator('[data-photos-id="S5"]')).toBeVisible(); await shot(page, 'sg-all-1280');
+    // 사진마다 바로 위에 있는 줄: 스크린샷 위에는 제안 줄이 없고, 제안 줄 아래에는 적힌 장수만큼만 있다.
+    expect(await day.evaluate(d => { const out = []; let line = ''; for (const el of d.children) { if (el.dataset.nlSg) line = el.querySelector(':scope > span').textContent; else if (el.dataset.nlPart) out.push([line, [...el.querySelectorAll('[data-photos-id]')].map(x => x.dataset.photosId).join()]); } return out; })).toEqual([['', 'S5'], ['같은 날 찍음 · 1장', 'S3'], ['3시간 안에 찍음 · 2장', 'S2,S1']]); expect(c.state.errors).toEqual([]);
+  });
+  test('[한꺼번에 넣기]로 넣은 곳도 위치 창 \'최근\'에 나온다', async ({page}) => {
+    const c = await start(page, 1280, {points: hints()}), recent = c.win.locator('[data-pk-spot="recent"]'); await c.open(); const put = c.root.locator('[data-nl-day="2026-10-20"] [data-nl-put]'); await put.click(); await expect(c.often('숲속동')).toBeVisible(); await expect(recent).toHaveCount(0); await page.goBack(); await expect(c.win).toHaveCount(0);
+    await c.root.locator('[data-nl-bulk]').click(); await page.locator('#photosPlaceBulk [data-sfm-ok]').click(); await expect(c.note).toContainText('302장에 위치를 넣었어요'); await put.click(); await expect(recent).toHaveText([/숲속동/, /언덕동/]); expect(c.state.errors).toEqual([]);
+  });
+  test('1만 5천 장에 위치 있는 사진 7천 장: 제안을 더해도 여는 시간과 그리는 칸 수가 그대로', async ({page}) => {
+    const start0 = t0('2026-07-30', '12:00'), loose = Array.from({length: 9700}, (_, i) => row(`D${i}`, `2026${i}.jpg`, start0 - i * 2 * 3600000, undefined, 90000 + i)), refs = Array.from({length: 7000}, (_, i) => row(`E${i}`, `e${i}.jpg`, start0 - i * 2.7 * 3600000, [10 + (i % 90) / 20, 127 + (i % 70) / 20], 200000 + i));
+    const c = await start(page, 1280, {points: [...photos(5270), ...loose, ...refs]}), ms = await page.evaluate(async () => { const t = performance.now(); document.querySelector('[data-pl-noloc]').click(); while (!document.querySelector('[data-nl-run]')) await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; });
+    const turn = m => page.evaluate(async m => { const t = performance.now(); document.querySelector(`[data-nl-mode="${m}"]`).click(); await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; }, m), sg = await turn('sg'); expect(await c.cells.count()).toBeLessThan(400); const all = await turn('all');
+    const open = await page.evaluate(async () => { const t = performance.now(); document.querySelector('[data-nl-bulk]').click(); while (!document.querySelector('.photos-bulk-row')) await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; }); const rows = await page.locator('.photos-bulk-row').count(); expect(rows).toBeLessThanOrEqual(120);
+    await page.locator('.photos-bulk-list').evaluate(l => l.scrollTo(0, l.scrollHeight)); await expect.poll(() => page.locator('.photos-bulk-row').count()).toBeGreaterThan(rows);
+    console.log(`여는 시간 ${Math.round(ms)}ms · 제안 ${Math.round(sg)}ms · 전체 ${Math.round(all)}ms · 한꺼번에 ${Math.round(open)}ms`); expect(ms).toBeLessThan(6000); expect(sg).toBeLessThan(1500); expect(all).toBeLessThan(1500); expect(c.state.errors).toEqual([]);
   });
 });
