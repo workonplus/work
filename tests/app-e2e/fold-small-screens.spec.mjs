@@ -51,6 +51,17 @@ for (const [name, S] of Object.entries(LISTS)) for (const width of S.widths) tes
   await page.keyboard.press('Escape'); await expect(bar(page)).toHaveCount(0); await settle(page); expect(await tops()).toEqual(was);
 });
 
+test('① 저장한 글 412: 막대 자리 파일이 늦게 와도 오류·빈 막대·줄 밀림 없이 기다렸다가 선다', async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  let free; const gate = new Promise(r => { free = r; });
+  await page.route(/\/row-pick-seat\.js/, async r => { await gate; await r.continue(); });
+  await size(page, 412); await openReading(page); const rows = page.locator('#readingView .rd-row'), top = () => rows.first().evaluate(e => Math.round(e.getBoundingClientRect().top)), was = await top();
+  await pick(page, rows.first(), true);
+  await rows.last().evaluate(e => { e.parentElement.append(document.createElement('i')); }); await settle(page); // 고르는 동안 목록이 바뀜
+  expect(errors).toEqual([]); await expect(bar(page)).toHaveCount(0); expect(await top(), '기다리는 동안 줄 자리').toBe(was);
+  free(); await expect(bar(page)).toBeVisible(); await settle(page); expect(await top(), '막대가 선 뒤 줄 자리').toBe(was); expect(errors).toEqual([]);
+});
+
 // 막대가 덮는 자리에 적는 칸·[+]가 있으면 비켜 선다.
 const touches = (a, b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 for (const width of [412, 690]) test(`① 잊지 말기 ${width}: '기억할 것' 입력칸 바로 아래 줄을 골라도 막대가 입력칸을 덮지 않고 머리 줄 자리에 선다 · 내리면 화면 위에 붙는다`, async ({ page }) => {

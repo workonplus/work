@@ -328,7 +328,7 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   function remark() { marks = {open:open && mark(open.el), drag:drag && (drag.el === open?.el ? null : mark(drag.el))}; if (drag && !marks.drag) marks.drag = marks.open; }
   function guard() { remark(); watch.observe(root, {childList:true, subtree:true}); }
   function follow() {
-    if (picking()) seatBar();
+    if (picking() && seat) seatBar(); // 아직 안 왔으면 loadSeat 뒤 paintPick이 세운다
     if (!open && !drag) { if (!picking()) watch.disconnect(); return; }
     const was = open, d = drag, at = marks, x = d?.state?.x || 0, onOpen = !!d && !!was && d.state === was;
     let moved = null; // 옛 열린 칸 → 새 열린 칸
