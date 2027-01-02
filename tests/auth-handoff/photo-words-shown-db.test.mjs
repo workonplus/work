@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic(가짜 열쇠, 사전 낱말).
-// 이슈 5626번(20270216000000_photo_words_shown, 설계 docs/design/photo-clip-words.md 15절): 믿을 수 없는 자동 말은 찾기에 쓰지 않는다.
+// 이슈 5626번(20270217000000_photo_words_shown, 설계 docs/design/photo-clip-words.md 15절): 믿을 수 없는 자동 말은 찾기에 쓰지 않는다.
 // 지킬 것: ① 고치기 전에는 옛 인식기·낮은 점수·빼는 낱말이 찾기에 걸린다(원인 재현). ② 적용 뒤 걸리지 않고, 내 말·높은 점수·글자 말·앨범 이름은 그대로 걸린다.
 // ③ 새 모델이 옛 인식기와 같은 말을 내면 그 줄이 새 결과가 된다(지운 말·내 말은 그대로). ④ 줄은 하나도 지우지 않고, 권한·주인만·입력 검사 그대로, 되돌리면 전과 같다.
 // ⑤ 24만 줄에서도 색인으로만 읽고 빠르다(규칙 함수가 질의 안으로 풀려 들어간다). ⑥ 빼는 낱말은 app/photo-labels/ko-dict-off.tsv와 같다.
@@ -16,7 +16,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration,toDryRun} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const version='20270216000000',name='photo_words_shown',stem=version+'_'+name;
+const version='20270217000000',name='photo_words_shown',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
