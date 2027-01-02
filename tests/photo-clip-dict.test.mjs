@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {findWords, parseList} from '../scripts/check-public-words.mjs';
 
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -118,6 +119,31 @@ test('평가표: 모든 정답 낱말이 사전에 있다', () => {
       for (const w of ws) assert.ok(kos.has(w), `${part}/${k}: 사전에 없음`);
     }
   }
+});
+
+// 이슈 5626번(설계 15절): 사진으로 알 수 없는 낱말 목록. 사전은 모델 준비물과 줄 순서로 묶여 있어 고치지 않고 이 목록으로만 뺀다.
+const offLines = read('app/photo-labels/ko-dict-off.tsv').split('\n').filter(l => l);
+const off = offLines.filter(l => !l.startsWith('#')).map(l => l.split('\t'));
+
+test('빼는 낱말: 사전의 id·낱말과 같고, 까닭과 대신 찾을 수 있는 말(빠지지 않은 사전 낱말)이 낱말마다 있다', () => {
+  const byId = new Map(dict.rows.map(r => [r.id, r.ko])), gone = new Set(off.map(r => r[1]));
+  const why = new Set(offLines.flatMap(l => l.match(/^# 까닭 ([a-z]+) = /)?.[1] ?? []));
+  const kos = new Set(dict.rows.map(r => r.ko)), bad = [];
+  off.forEach(([id, ko, reason, instead, ...more], i) => {
+    if (byId.get(id) !== ko) bad.push(`${i}: id`);
+    if (!why.has(reason) || more.length) bad.push(`${i}: 까닭`);
+    if (!instead?.split(';').every(w => kos.has(w) && !gone.has(w))) bad.push(`${i}: 대신 찾을 말`);
+  });
+  assert.deepEqual(bad, []);
+  assert.equal(new Set(off.map(r => r[0])).size, off.length, '겹침');
+});
+
+test('빼는 낱말: 서버 규칙 함수의 목록과 같고, 사전 지문은 모델을 만든 때 그대로다', () => {
+  const sql = read('supabase/migrations/20270216000000_photo_words_shown.sql');
+  const body = sql.slice(sql.indexOf('create function public.app_photo_word_shown('), sql.indexOf('revoke all on function public.app_photo_word_shown('));
+  assert.deepEqual([...body.matchAll(/'([a-z]+-\d{4})'/g)].map(m => m[1]), off.map(r => r[0]));
+  const lock = JSON.parse(read('android-app/app/src/github/assets/photo-clip/lock.json'));
+  assert.equal(createHash('sha256').update(dictText).digest('hex'), lock.dict_sha256);
 });
 
 const wf = read('.github/workflows/photo-clip-build.yml');

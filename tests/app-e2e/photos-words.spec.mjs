@@ -35,12 +35,14 @@ function wordsServer() {
   return { rows, add };
 }
 
+// 쓸 자동 말인지의 서버 규칙(app_photo_word_shown)을 줄인 것: 옛 인식기 줄은 쓰지 않는다. 진짜 규칙은 tests/auth-handoff/photo-words-shown-db.test.mjs가 본다.
+const shown = x => x.origin === 'me' || !/^mlkit:/.test(x.label || '');
 async function fixture(page, { many = false } = {}) {
   const state = { errors: [], lib: [], picks: [], posts: [], patches: [], deletes: [], idAsks: [], finds: [], learns: [], skips: [], skipPosts: [], alikes: [], alikeGets: [], alikesMissing: false, failPost: false };
   const first = many ? [PAGE[0], ...MANY, PAGE[1]] : PAGE;
   const words = wordsServer();
   words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'OLD1', word: '가짜말', origin: 'me' });
-  words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', label: 'mlkit:1' });
+  words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', label: 'clip:1:animal-0001', score: 0.9 });
   words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜산책', origin: 'me' });
   state.words = words;
   page.on('pageerror', e => state.errors.push(e.message));
@@ -57,7 +59,7 @@ async function fixture(page, { many = false } = {}) {
       const b = r.request().postDataJSON();
       state.finds.push(b);
       const keys = new Map();
-      for (const w of words.rows.filter(x => !x.hidden_at)) {
+      for (const w of words.rows.filter(x => !x.hidden_at && shown(x))) {
         const k = `${w.source}|${w.item_key}`;
         if (!keys.has(k)) keys.set(k, { s: w.source, k: w.item_key, set: new Set() });
         for (const q of b.p_words) if (w.word.toLowerCase().startsWith(q.toLowerCase())) keys.get(k).set.add(q);
@@ -96,7 +98,8 @@ async function fixture(page, { many = false } = {}) {
         // item_key=in.("a","b") — 여러 장 공통 말 읽기.
         const keys = keyQ.startsWith('in.(') ? [...keyQ.slice(4, -1).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => x[1].replace(/\\(.)/g, '$1')) : [eq('item_key')];
         const live = u.searchParams.get('hidden_at') === 'is.null', origin = u.searchParams.get('origin') ? eq('origin') : null;
-        return r.fulfill({ json: words.rows.filter(x => x.workspace_id === eq('workspace_id') && x.source === eq('source') && keys.includes(x.item_key) && (!live || !x.hidden_at) && (!origin || x.origin === origin)) });
+        return r.fulfill({ json: words.rows.filter(x => x.workspace_id === eq('workspace_id') && x.source === eq('source') && keys.includes(x.item_key) && (!live || !x.hidden_at) && (!origin || x.origin === origin) && (!u.searchParams.has('app_photo_word_shown') || shown(x)))
+          .map(x => (/app_photo_word_shown/.test(u.searchParams.get('select') || '') ? { ...x, shown: shown(x) } : x)) });
       }
       if (m === 'POST') {
         if (state.failPost) return r.fulfill({ status: 403, json: { code: '42501', message: 'permission denied' } });
@@ -271,6 +274,23 @@ for (const [name, viewport, mobile] of [['폰 412', { width: 412, height: 915 },
       expect(state.errors).toEqual([]);
     });
 
+    test('요청 5626 옛 인식기가 붙인 말: 칩에 없고, 직접 추가하면 그 줄이 내 말이 된다', async ({ page }) => {
+      const state = await fixture(page);
+      state.words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜안경', origin: 'auto', label: 'mlkit:9', score: 0.9 });
+      await openPhotos(page);
+      await expect(cells(page).first()).toBeVisible();
+      const dlg = await openInfo(page, 'O1');
+      await expect.poll(() => chipTexts(dlg)).toEqual(['자동가짜개×', '가짜산책×']);
+      await dlg.locator('[data-pi-words]').getByRole('button', { name: '+ 추가' }).click();
+      const input = dlg.locator('[data-pi-word-input="new"]');
+      await input.fill('가짜안경');
+      await input.press('Enter');
+      await expect.poll(() => chipTexts(dlg)).toEqual(['자동가짜개×', '가짜산책×', '가짜안경×']);
+      expect(state.posts).toEqual([]); // 같은 줄을 내 말로 바꾼다(겹침으로 실패하지 않는다)
+      expect(state.words.rows.filter(r => r.word === '가짜안경').map(r => r.origin)).toEqual(['me']);
+      expect(state.errors).toEqual([]);
+    });
+
     test('E2 정보 수정 찾는 말 칩: 더하기·수정·삭제 → 서버 요청 · 새로 열어도 그대로 · 삭제한 자동 말은 다시 안 보임', async ({ page }) => {
       const state = await fixture(page);
       await openPhotos(page);
@@ -315,7 +335,7 @@ for (const [name, viewport, mobile] of [['폰 412', { width: 412, height: 915 },
       await dlg.locator('[data-pi-close]').click();
       await expect(dlg).toBeHidden();
       // 폰이 같은 자동 말을 다시 넣으려 해도(겹침 무시) 숨긴 줄은 살아나지 않는다.
-      state.words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', label: 'mlkit:1' }, { ignore: true });
+      state.words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', label: 'clip:1:animal-0001', score: 0.9 }, { ignore: true });
       dlg = await openInfo(page, 'O1');
       await expect.poll(() => chipTexts(dlg)).toEqual(['가짜한강×']);
       // 지운 자동 말은 찾기에도 안 걸린다.
