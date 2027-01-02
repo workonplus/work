@@ -8,7 +8,12 @@
 #appView #photosView .photos-places.no-map .photos-pl-side{ flex:1 1 0; }
 #appView #photosView .photos-places.is-wide:not(.no-map){ display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,34%); grid-template-rows:minmax(0,1fr); }
 #appView #photosView .photos-places.is-wide:not(.no-map) .photos-pl-side{ border-top:0; border-left:var(--ds-line-width) solid var(--ds-line); }
-#appView #photosView .photos-pl-line{ display:block; width:100%; height:var(--kptu-touch-target); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); overflow:hidden; border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); text-align:left; text-overflow:ellipsis; white-space:nowrap; touch-action:none; }
+#appView #photosView .photos-pl-bar{ display:flex; flex:none; min-width:0; }
+#appView #photosView .photos-pl-go{ position:relative; flex:none; max-width:60%; height:var(--kptu-touch-target); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); overflow:hidden; border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:400; text-decoration:underline; text-underline-offset:3px; text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-pl-go[hidden]{ display:none; }
+#appView #photosView .photos-places:is(.is-wide,.no-map) .photos-pl-go{ height:auto; padding-block:var(--ds-gap-bar); }
+#appView #photosView .photos-places:is(.is-wide,.no-map) .photos-pl-go::after{ content:""; position:absolute; inset:-9px 0; }
+#appView #photosView .photos-pl-line{ display:block; flex:1 1 0; width:auto; min-width:0; height:var(--kptu-touch-target); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); overflow:hidden; border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); text-align:left; text-overflow:ellipsis; white-space:nowrap; touch-action:none; }
 #appView #photosView .photos-pl-line .kptu-chev{ margin-right:var(--ds-gap-bar); }
 #appView #photosView .photos-pl-line:disabled{ height:auto; padding-block:var(--ds-gap-bar); opacity:1; color:var(--kptu-muted); }
 #appView #photosView .photos-pl-note{ flex:none; padding:0 var(--ds-compact-pad-x); }
